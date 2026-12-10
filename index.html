@@ -1,0 +1,1029 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="best-print-width" content="1920">
+<meta name="best-print-height" content="1080">
+<meta name="device-type" content="pc">
+<title>AI 内容指挥台</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif; background: linear-gradient(180deg, #e9f2fb 0%, #eef4f9 40%, #f2f6fa 100%); color: #123a5c; min-height: 100vh; padding: 16px; }
+  .page { max-width: 1640px; margin: 0 auto; }
+  .panel { border-radius: 16px; padding: 18px 22px 22px; margin-bottom: 16px; }
+  .panel.overall { background: linear-gradient(135deg, #e0f1fc 0%, #ddf3f8 55%, #e6f6f0 100%); border: 1px solid #cde5f4; }
+  .panel.ad { background: #ffffff; border: 1px solid #e3ecf4; }
+  .muted { color: #7d95ab; }
+  .spacer { flex: 1; }
+  button { font-family: inherit; cursor: pointer; }
+  input, select { font-family: inherit; }
+  .hidden { display: none !important; }
+
+  .statusbar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: 13px; color: #4a6a84; margin-bottom: 14px; }
+  .run-dot { width: 10px; height: 10px; border-radius: 50%; background: #22c55e; display: inline-block; animation: pulse 2s infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(34,197,94,.45); } 70% { box-shadow: 0 0 0 7px rgba(34,197,94,0); } 100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); } }
+  .run-text { color: #16a34a; font-weight: 600; }
+  .chip-btn { background: #fff; border: 1px solid #cfe0ee; border-radius: 8px; padding: 4px 12px; color: #33566e; font-size: 13px; }
+  .chip-btn:hover { border-color: #8fc3e8; }
+  .btn { border-radius: 8px; padding: 6px 14px; font-size: 13px; border: 1px solid transparent; }
+  .btn.primary { background: #2f86d6; color: #fff; }
+  .btn.primary:hover { background: #2472bb; }
+  .btn.ghost { background: #fff; border-color: #c9dcea; color: #3b647f; }
+  .btn.ghost:hover { border-color: #8fc3e8; }
+  .btn.sm { padding: 3px 10px; font-size: 12px; }
+  .btn.danger { background: #fff; border-color: #f3c1c1; color: #dc2626; }
+
+  .overall-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(340px, 1fr); gap: 24px; }
+  .title-row { display: flex; align-items: center; gap: 10px; }
+  h1 { font-size: 26px; color: #0d3352; }
+  .view-badge { background: #d6ecfa; color: #1d6fa5; border: 1px solid #b7dcf5; border-radius: 6px; padding: 2px 9px; font-size: 12px; }
+  .desc { font-size: 13px; color: #5f7d95; margin: 6px 0 12px; }
+  .todo-strip { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: #5f7d95; margin: 0 0 12px; }
+  .todo-chip { display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 1px solid #fcd34d; color: #d97706; border-radius: 14px; padding: 3px 10px; }
+  .todo-chip button { border: none; background: #fef3c7; color: #d97706; border-radius: 10px; padding: 1px 8px; font-size: 11px; }
+  .todo-empty { color: #16a34a; }
+  .kpi-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .kpi { background: linear-gradient(180deg, #ffffff, #f2faff); border: 1px solid #d5e6f2; border-top: 3px solid var(--ac, #2f7fd1); border-radius: 12px; padding: 12px 16px 14px; }
+  .kpi.accent { border-color: #7cc7e8; border-top-color: #17a2b8; box-shadow: 0 0 0 1px #7cc7e8; }
+  .kpi.pace-bad { border-top-color: #dc2626; }
+  .kpi.pace-warn { border-top-color: #f59e0b; }
+  .kpi.pace-ok { border-top-color: #22c55e; }
+  .k-name { font-size: 13px; color: #4a6a84; display: flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ac, #2f7fd1); display: inline-block; flex: none; }
+  .pace-badge { margin-left: auto; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 8px; }
+  .pace-badge.bad { background: #fee2e2; color: #dc2626; }
+  .pace-badge.warn { background: #fef3c7; color: #d97706; }
+  .pace-badge.ok { background: #dcfce7; color: #16a34a; }
+  .k-val { font-size: 30px; font-weight: 700; margin-top: 6px; letter-spacing: .5px; }
+  .k-val.navy { color: #0d3352; } .k-val.green { color: #16a34a; } .k-val.teal { color: #0e7490; }
+  .k-foot { font-size: 12px; color: #8aa2b8; margin-top: 6px; }
+  .k-foot2 { font-size: 11px; margin-top: 3px; color: #8aa2b8; }
+  .k-foot2.bad { color: #dc2626; } .k-foot2.warn { color: #d97706; } .k-foot2.ok { color: #16a34a; }
+  .chart-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: #4a6a84; margin: 16px 0 6px; }
+  #barChart svg, #trendChart svg { width: 100%; height: auto; display: block; }
+
+  .cal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; flex-wrap: wrap; }
+  .cal-title { font-size: 14px; font-weight: 700; color: #33566e; }
+  .cal-hint { font-size: 11px; font-weight: 400; color: #7d95ab; margin-left: 6px; }
+  .cal-hint b { font-weight: 700; }
+  .cal-hint .hg { color: #16a34a; } .cal-hint .hb { color: #3b82f6; }
+  .cal-summary { margin-left: auto; font-size: 12px; color: #5f7d95; white-space: nowrap; }
+  .cal-summary b { font-weight: 700; }
+  .cal-summary .ok { color: #16a34a; } .cal-summary .bad { color: #dc2626; }
+  .cal-nav { display: flex; align-items: center; gap: 6px; }
+  .cal-nav b { font-size: 13px; color: #33566e; min-width: 86px; text-align: center; }
+  .nav-btn { width: 26px; height: 26px; border-radius: 6px; border: 1px solid #c9dcea; background: #fff; color: #3b647f; font-size: 14px; line-height: 1; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: #5f7d95; margin-bottom: 8px; align-items: center; }
+  .legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .lg-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .lg-sq { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  .weekdays { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; font-size: 12px; color: #7d95ab; text-align: center; margin-bottom: 6px; }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+  .cal-cell { background: #fff; border: 1px solid #dde8f1; border-radius: 8px; min-height: 76px; padding: 5px 6px; cursor: pointer; display: flex; flex-direction: column; gap: 3px; }
+  .cal-cell:hover { border-color: #8fc3e8; }
+  .cal-cell.empty { background: rgba(255,255,255,.55); cursor: default; border-color: #e6eef5; }
+  .cal-cell.selected { border-color: #2f9fd8; box-shadow: 0 0 0 1px #2f9fd8 inset; background: #f0faff; }
+  .cal-cell.today .dnum { color: #0ea5e9; font-weight: 700; }
+  .dline { display: flex; gap: 5px; align-items: baseline; }
+  .dnum { font-size: 12px; color: #64809a; }
+  .damts { display: flex; flex-direction: column; gap: 1px; }
+  .damt { font-size: 11px; font-weight: 700; line-height: 1.25; white-space: nowrap; }
+  .damt.gmv { color: #16a34a; } .damt.spend { color: #3b82f6; } .damt.spend.loss { color: #dc2626; }
+  .pl-badge { margin-left: auto; font-size: 10px; line-height: 1; padding: 2px 5px; border-radius: 8px; font-weight: 600; white-space: nowrap; }
+  .pl-badge.ok { background: #dcfce7; color: #16a34a; } .pl-badge.bad { background: #fee2e2; color: #dc2626; }
+  .chips { display: flex; flex-wrap: wrap; gap: 2px; }
+  .chip { font-size: 10px; line-height: 1; padding: 2px 4px; border-radius: 4px; border: 1px solid; background: #fff; }
+  .chip.plan { color: #2563eb; border-color: #93c5fd; } .chip.plan.done { background: #dbeafe; }
+  .chip.check { color: #d97706; border-color: #fcd34d; } .chip.check.done { background: #fef3c7; }
+  .chip.review { color: #7c3aed; border-color: #c4b5fd; } .chip.review.done { background: #ede9fe; }
+  .chip.publish { color: #16a34a; border-color: #86efac; } .chip.publish.done { background: #dcfce7; }
+
+  .ad-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+  h2 { font-size: 18px; color: #0d3352; }
+  .ad-head .desc { margin: 4px 0 0; }
+  .range { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #5f7d95; flex-wrap: wrap; }
+  .range input[type=date] { padding: 6px 8px; border: 1px solid #c9dcea; border-radius: 8px; background: #fff; color: #33566e; font-size: 13px; }
+  .presets { display: flex; gap: 6px; }
+  .metric-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; }
+  .metric { background: linear-gradient(160deg, #ffffff 55%, var(--tint)); border: 1px solid var(--bd); border-radius: 12px; padding: 12px 14px; }
+  .m-blue { --ac: #3b82f6; --tint: #eaf2fe; --bd: #cfe0fa; }
+  .m-green { --ac: #22c55e; --tint: #e9f9ef; --bd: #c8ecd4; }
+  .m-orange { --ac: #f59e0b; --tint: #fdf4e3; --bd: #f5e3bd; }
+  .m-indigo { --ac: #6366f1; --tint: #eef0fe; --bd: #d8dcfa; }
+  .m-cyan { --ac: #0ea5e9; --tint: #e6f6fd; --bd: #c6e8f8; }
+  .m-violet { --ac: #a855f7; --tint: #f6edfe; --bd: #e6d2fa; }
+  .m-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12px; }
+  .m-name { color: #33566e; display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
+  .m-sub { color: var(--ac); font-size: 12px; white-space: nowrap; }
+  .m-val { font-size: 26px; font-weight: 700; color: var(--ac); margin-top: 8px; letter-spacing: .3px; }
+  .m-foot { font-size: 11px; color: #8aa2b8; margin-top: 12px; padding-top: 8px; position: relative; }
+  .m-foot::before { content: ""; position: absolute; top: 0; left: 0; width: 46px; height: 2px; background: var(--ac); opacity: .55; border-radius: 2px; }
+  .trend-title { font-size: 14px; font-weight: 700; color: #33566e; margin: 18px 0 4px; }
+  .trend-hint { font-size: 11px; font-weight: 400; color: #7d95ab; margin-left: 8px; }
+  .loss-dot { width: 8px; height: 8px; border-radius: 50%; background: #dc2626; display: inline-block; margin-right: 3px; vertical-align: middle; }
+  .foot-note { font-size: 12px; color: #93a9bd; text-align: center; margin: 12px 0 4px; }
+  .foot-note.warn { color: #b45309; }
+
+  .overlay { position: fixed; inset: 0; background: rgba(13,42,66,.45); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
+  .modal { background: #fff; border-radius: 14px; width: min(980px, 96vw); max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 18px 50px rgba(13,42,66,.25); }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid #e5eef5; font-size: 15px; }
+  .close-btn { width: 28px; height: 28px; border-radius: 6px; border: 1px solid #c9dcea; background: #fff; color: #3b647f; font-size: 15px; line-height: 1; }
+  .tabs { display: flex; gap: 6px; padding: 12px 18px 0; flex-wrap: wrap; }
+  .tab-btn { padding: 7px 14px; border-radius: 8px; border: 1px solid transparent; background: #f4f8fb; color: #5f7d95; font-size: 13px; }
+  .tab-btn.active { background: #e3f2fd; color: #1d6fa5; border-color: #b7dcf5; font-weight: 600; }
+  .modal-body { padding: 16px 18px 18px; overflow: auto; }
+  .pane { display: none; } .pane.active { display: block; }
+  .day-summary { background: #f0faff; border: 1px solid #b7dcf5; border-radius: 8px; padding: 8px 12px; font-size: 13px; margin-bottom: 12px; display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+  .day-summary b { font-weight: 700; }
+  .entry-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; background: #f6fafd; border: 1px solid #e3ecf4; border-radius: 10px; padding: 12px; }
+  .entry-form.editing { border-color: #f59e0b; background: #fffbeb; }
+  .field label { display: block; font-size: 12px; color: #5f7d95; margin-bottom: 4px; }
+  .field input, .field select { padding: 6px 8px; border: 1px solid #c9dcea; border-radius: 8px; font-size: 13px; color: #33566e; background: #fff; }
+  .field input[type=date] { width: 142px; }
+  .field input[type=number] { width: 110px; }
+  .field select { width: 110px; }
+  .field.grow { flex: 1; min-width: 150px; } .field.grow input { width: 100%; }
+  .form-hint { font-size: 12px; color: #8aa2b8; margin: 8px 0 0; }
+  .list-filter { display: flex; gap: 8px; align-items: center; margin: 12px 0 8px; font-size: 12px; color: #5f7d95; flex-wrap: wrap; }
+  .list-filter input[type=date] { padding: 4px 6px; border: 1px solid #c9dcea; border-radius: 6px; font-size: 12px; }
+  .table-wrap { max-height: 320px; overflow: auto; border: 1px solid #e5eef5; border-radius: 8px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { font-size: 12px; color: #7d95ab; text-align: left; padding: 7px 9px; border-bottom: 1px solid #e5eef5; background: #f8fbfd; position: sticky; top: 0; }
+  td { font-size: 13px; color: #33566e; padding: 6px 9px; border-bottom: 1px solid #f0f5fa; }
+  tr:hover td { background: #f6fafd; }
+  .del-btn { color: #dc2626; background: none; border: none; font-size: 12px; }
+  .edit-btn { color: #2f86d6; background: none; border: none; font-size: 12px; }
+  .tag { font-size: 11px; padding: 2px 7px; border-radius: 10px; }
+  .tag-settled { background: #dcfce7; color: #16a34a; } .tag-refund { background: #fef3c7; color: #d97706; } .tag-other { background: #eef2f6; color: #64748b; }
+  .tag-done { background: #dcfce7; color: #16a34a; } .tag-todo { background: #fff7ed; color: #d97706; }
+  .tag-agg { background: #e0e7ff; color: #4f46e5; }
+  .settings-form { display: grid; gap: 12px; max-width: 430px; }
+  .settings-form .field input { width: 100%; }
+  .data-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; padding-top: 14px; border-top: 1px solid #e5eef5; }
+  .empty-tip { font-size: 13px; color: #93a9bd; padding: 18px; text-align: center; }
+
+  #toasts { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 99; }
+  .toast { background: #0d3352; color: #fff; padding: 8px 14px; border-radius: 8px; font-size: 13px; box-shadow: 0 6px 18px rgba(13,42,66,.3); max-width: 320px; }
+  .toast.ok { background: #16a34a; } .toast.warn { background: #b45309; }
+
+  @media (max-width: 1400px) { .metric-row { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 1100px) { .overall-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 760px) { .kpi-row { grid-template-columns: 1fr; } .metric-row { grid-template-columns: repeat(2, 1fr); } body { padding: 8px; } .panel { padding: 14px; } }
+
+  /* ===== 移动端适配（≤640px 手机主档） ===== */
+  @media (max-width: 640px) {
+    body { padding: 6px; -webkit-tap-highlight-color: transparent; }
+    button, .cal-cell, .tab-btn { touch-action: manipulation; }
+    .panel { padding: 12px; border-radius: 12px; margin-bottom: 12px; }
+    .overall-grid { gap: 16px; }
+    .statusbar { gap: 8px; font-size: 12px; margin-bottom: 10px; }
+    .statusbar .btn.primary { flex: 1 1 auto; }
+    h1 { font-size: 20px; }
+    h2 { font-size: 16px; }
+    .desc { font-size: 12px; }
+    .btn { padding: 8px 14px; min-height: 34px; }
+    .btn.sm { padding: 6px 10px; min-height: 30px; font-size: 12px; }
+    .btn:active, .nav-btn:active, .tab-btn:active { opacity: .8; }
+    .chip-btn { padding: 6px 12px; }
+    .todo-chip { padding: 4px 10px; }
+    .todo-chip button { padding: 3px 10px; font-size: 12px; }
+    .kpi-row { gap: 10px; }
+    .kpi { padding: 10px 14px 12px; }
+    .k-val { font-size: 26px; }
+    .chart-head { flex-wrap: wrap; gap: 4px; font-size: 12px; }
+    /* 图表横向滑动，保证坐标文字可读 */
+    #barChart, #trendChart { overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+    #barChart svg { min-width: 560px; }
+    #trendChart svg { min-width: 820px; }
+    /* 日历：紧凑单元格 + 紧凑金额（完整金额在 title 与当日摘要中） */
+    .cal-head { flex-direction: column; align-items: stretch; gap: 6px; }
+    .cal-title { font-size: 13px; }
+    .cal-hint { display: block; margin-left: 0; margin-top: 2px; font-size: 10px; }
+    .cal-nav { width: 100%; }
+    .cal-nav b { flex: 1; min-width: 0; }
+    .nav-btn { width: 32px; height: 32px; font-size: 16px; }
+    .legend { gap: 8px; font-size: 11px; }
+    .cal-summary { margin-left: 0; flex-basis: 100%; }
+    .weekdays { gap: 3px; font-size: 11px; }
+    .cal-grid { gap: 3px; }
+    .cal-cell { min-height: 72px; padding: 3px 2px; border-radius: 6px; gap: 2px; }
+    .cal-cell:active { border-color: #2f9fd8; background: #f0faff; }
+    .dline { gap: 2px; }
+    .dnum { font-size: 10px; }
+    .pl-badge { font-size: 8px; padding: 1px 3px; border-radius: 6px; }
+    .damt { font-size: 9px; }
+    .chip { font-size: 9px; padding: 1px 3px; }
+    /* 微投视图 */
+    .ad-head { gap: 8px; margin-bottom: 10px; }
+    .range { gap: 6px; width: 100%; }
+    .range input[type=date] { flex: 1; min-width: 0; font-size: 16px; padding: 6px; }
+    #rangeLabel { display: none; }
+    .presets { width: 100%; }
+    .presets .btn { flex: 1; }
+    .metric-row { gap: 10px; }
+    .metric { padding: 10px 12px; }
+    .m-top { flex-direction: column; align-items: flex-start; gap: 2px; }
+    .m-sub { font-size: 10px; }
+    .m-sub:empty { display: none; }
+    .m-val { font-size: 20px; margin-top: 6px; word-break: break-all; }
+    .m-foot { font-size: 10px; margin-top: 8px; padding-top: 6px; }
+    .trend-title { font-size: 13px; margin: 14px 0 4px; }
+    .trend-hint { display: block; margin-left: 0; margin-top: 2px; }
+    .foot-note { font-size: 11px; }
+    /* 弹窗：底部抽屉，全屏宽 + 安全区 */
+    .overlay { padding: 0; align-items: flex-end; }
+    .modal { width: 100%; max-height: 94vh; border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+    .modal-head { padding: 12px 14px; font-size: 14px; }
+    .close-btn { width: 32px; height: 32px; font-size: 17px; }
+    .tabs { flex-wrap: nowrap; overflow-x: auto; padding: 10px 14px 0; gap: 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab-btn { flex: none; white-space: nowrap; padding: 8px 12px; }
+    .modal-body { padding: 12px 14px 14px; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+    .day-summary { font-size: 12px; gap: 8px; padding: 8px 10px; }
+    /* 录入表单：两列网格，16px 输入防 iOS 聚焦缩放 */
+    .entry-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; padding: 12px; }
+    .entry-form .field input, .entry-form .field select { width: 100%; font-size: 16px; padding: 8px; }
+    .entry-form .field.grow { grid-column: 1 / -1; min-width: 0; }
+    .entry-form button[type=submit], .entry-form #ordCancelEdit { grid-column: 1 / -1; }
+    .form-hint { font-size: 11px; }
+    .list-filter input[type=date] { font-size: 16px; padding: 6px; }
+    .table-wrap { max-height: 46vh; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+    .table-wrap table { min-width: 560px; }
+    th { font-size: 11px; padding: 6px 8px; }
+    td { font-size: 12px; padding: 6px 8px; }
+    .del-btn, .edit-btn { font-size: 12px; padding: 4px 6px; }
+    .settings-form { max-width: none; }
+    .settings-form .field input { font-size: 16px; padding: 8px; }
+    .data-actions .btn { flex: 1 1 calc(50% - 5px); }
+    #toasts { left: 12px; right: 12px; bottom: 12px; }
+    .toast { max-width: none; }
+  }
+  /* ===== 小屏手机（≤380px）微调 ===== */
+  @media (max-width: 380px) {
+    .k-val { font-size: 23px; }
+    .m-val { font-size: 18px; }
+    .damt { font-size: 8.5px; }
+    .pl-badge { font-size: 7.5px; padding: 1px 2px; }
+    .cal-cell { padding: 3px 1px; }
+    .entry-form { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <section class="panel overall">
+    <div class="statusbar">
+      <span class="run-dot"></span><span class="run-text">运行中</span>
+      <span id="clock" class="muted"></span>
+      <span class="muted">刷新于 <b id="refreshTime"></b></span>
+      <button id="accountChip" class="chip-btn" type="button" title="点击修改账号名称"></button>
+      <span class="spacer"></span>
+      <button id="openModalBtn" class="btn primary" type="button">数据录入 / 管理 →</button>
+    </div>
+
+    <div class="overall-grid">
+      <div class="left">
+        <div class="title-row"><h1>AI 内容指挥台</h1><span class="view-badge">总体视图</span></div>
+        <p class="desc">每天一行快速记录 GMV 与微投，处理今日待办，按角色推进工作：选题 → 选品 → 文案 → 成片 → 发布 → 复盘</p>
+        <div id="todoStrip" class="todo-strip"></div>
+
+        <div class="kpi-row">
+          <div class="kpi" id="kAnnualCard" style="--ac:#2f7fd1">
+            <div class="k-name"><i class="dot"></i>年度目标<span id="kPaceBadge" class="pace-badge ok"></span></div>
+            <div class="k-val navy" id="kAnnual"></div>
+            <div class="k-foot" id="kAnnualFoot">年度 GMV 目标</div>
+            <div class="k-foot2" id="kAnnualFoot2"></div>
+          </div>
+          <div class="kpi" style="--ac:#22c55e">
+            <div class="k-name"><i class="dot"></i>已完成</div>
+            <div class="k-val green" id="kYear"></div>
+            <div class="k-foot" id="kYearFoot"></div>
+          </div>
+          <div class="kpi accent" style="--ac:#17a2b8">
+            <div class="k-name"><i class="dot"></i>今日完成</div>
+            <div class="k-val teal" id="kToday"></div>
+            <div class="k-foot" id="kTodayFoot"></div>
+          </div>
+        </div>
+
+        <div class="chart-head"><span>近 14 天 GMV 走势</span><span id="barStats" class="muted"></span></div>
+        <div id="barChart"></div>
+      </div>
+
+      <div class="right">
+        <div class="cal-head">
+          <span class="cal-title">按月跟踪<span class="cal-hint"><b class="hg">单</b>=订单GMV · <b class="hb">投</b>=微投消耗 · 盈利=当日佣金≥微投</span></span>
+          <div class="cal-nav">
+            <button id="prevM" class="nav-btn" type="button">‹</button>
+            <b id="calLabel"></b>
+            <button id="nextM" class="nav-btn" type="button">›</button>
+            <button id="todayBtn" class="btn ghost sm" type="button">回到今天</button>
+          </div>
+        </div>
+        <div class="legend">
+          <span><i class="lg-dot" style="background:#3b82f6"></i>计划</span>
+          <span><i class="lg-dot" style="background:#f59e0b"></i>巡检</span>
+          <span><i class="lg-dot" style="background:#8b5cf6"></i>复盘</span>
+          <span><i class="lg-dot" style="background:#22c55e"></i>发布</span>
+          <span><i class="lg-sq" style="background:#9db4c8"></i>已完成</span>
+          <span><i class="lg-sq" style="border:1.5px solid #9db4c8;background:#fff"></i>待处理</span>
+          <span id="calSummary" class="cal-summary"></span>
+        </div>
+        <div class="weekdays"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+        <div id="calGrid" class="cal-grid"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel ad">
+    <div class="ad-head">
+      <div>
+        <h2>微投视图</h2>
+        <p class="desc">微投金额取「微投订单」里视频号加热投放的消耗合计；GMV、退款金额与预计佣金来自订单数据。</p>
+      </div>
+      <div class="range">
+        <div class="presets">
+          <button class="btn ghost sm" type="button" data-preset="month">本月</button>
+          <button class="btn ghost sm" type="button" data-preset="lastmonth">上月</button>
+          <button class="btn ghost sm" type="button" data-preset="7">近7天</button>
+          <button class="btn ghost sm" type="button" data-preset="30">近30天</button>
+        </div>
+        <input type="date" id="adStart"><span>→</span><input type="date" id="adEnd">
+        <span id="rangeLabel" class="muted"></span>
+      </div>
+    </div>
+
+    <div class="metric-row">
+      <div class="metric m-blue">
+        <div class="m-top"><span class="m-name"><i class="dot"></i>微投金额</span><span class="m-sub" id="mSpendSub"></span></div>
+        <div class="m-val" id="mSpend"></div>
+        <div class="m-foot" id="mSpendFoot"></div>
+      </div>
+      <div class="metric m-green">
+        <div class="m-top"><span class="m-name"><i class="dot"></i>GMV 金额</span><span class="m-sub" id="mGmvSub"></span></div>
+        <div class="m-val" id="mGmv"></div>
+        <div class="m-foot">成交订单金额合计</div>
+      </div>
+      <div class="metric m-orange">
+        <div class="m-top"><span class="m-name"><i class="dot"></i>退款金额</span><span class="m-sub" id="mRefundSub"></span></div>
+        <div class="m-val" id="mRefund"></div>
+        <div class="m-foot">退款订单金额合计</div>
+      </div>
+      <div class="metric m-indigo">
+        <div class="m-top"><span class="m-name"><i class="dot"></i>预计佣金</span><span class="m-sub" id="mCommSub"></span></div>
+        <div class="m-val" id="mComm"></div>
+        <div class="m-foot">订单数据 · 佣金字段</div>
+      </div>
+      <div class="metric m-cyan">
+        <div class="m-top"><span class="m-name"><i class="dot"></i>投资回报比</span><span class="m-sub"></span></div>
+        <div class="m-val" id="mRoi"></div>
+        <div class="m-foot">预计佣金 ÷ 微投金额</div>
+      </div>
+      <div class="metric m-violet">
+        <div class="m-top"><span class="m-name"><i class="dot"></i>盈亏</span><span class="m-sub"></span></div>
+        <div class="m-val" id="mProfit"></div>
+        <div class="m-foot">预计佣金 − 微投金额</div>
+      </div>
+    </div>
+
+    <h3 class="trend-title">GMV 趋势<span class="trend-hint"><i class="loss-dot"></i>红点 = 亏本日（佣金 &lt; 微投）</span></h3>
+    <div id="trendChart"></div>
+  </section>
+
+  <p class="foot-note" id="footNote">数据仅保存在当前浏览器 localStorage · 建议在「数据录入 / 管理 → 设置」中定期导出备份</p>
+</div>
+
+<div class="overlay hidden" id="overlay">
+  <div class="modal">
+    <div class="modal-head"><b>数据录入 / 管理</b><button id="closeModal" class="close-btn" type="button">×</button></div>
+    <div class="tabs">
+      <button class="tab-btn" data-tab="quick" type="button">快速记今天</button>
+      <button class="tab-btn" data-tab="orders" type="button">订单</button>
+      <button class="tab-btn" data-tab="spends" type="button">微投订单</button>
+      <button class="tab-btn" data-tab="tasks" type="button">任务</button>
+      <button class="tab-btn" data-tab="settings" type="button">设置</button>
+    </div>
+    <div class="modal-body">
+      <div id="daySummary" class="day-summary hidden"></div>
+
+      <div class="pane" id="pane-quick">
+        <form id="quickForm" class="entry-form">
+          <div class="field"><label>日期</label><input type="date" id="qDate" required></div>
+          <div class="field"><label>GMV 金额 ¥</label><input type="number" id="qGmv" step="0.01" min="0" value="0"></div>
+          <div class="field"><label>成交单量</label><input type="number" id="qUnits" step="1" min="1" value="1"></div>
+          <div class="field"><label>预计佣金 ¥</label><input type="number" id="qComm" step="0.01" min="0" value="0"></div>
+          <div class="field"><label>微投消耗 ¥</label><input type="number" id="qSpend" step="0.01" min="0" value="0"></div>
+          <button class="btn primary" type="submit">＋ 记录当日汇总</button>
+        </form>
+        <p class="form-hint">一天只需填一行：GMV / 单量 / 佣金 / 微投。生成带「汇总」标记的记录，单量按填写值计入订单量指标；同日期重复提交会覆盖当日汇总。佣金按默认佣金率自动带出、可改。</p>
+      </div>
+
+      <div class="pane" id="pane-orders">
+        <form id="orderForm" class="entry-form">
+          <div class="field"><label>日期</label><input type="date" id="ordDate" required></div>
+          <div class="field"><label>金额 ¥</label><input type="number" id="ordAmount" step="0.01" min="0.01" required></div>
+          <div class="field"><label>状态</label>
+            <select id="ordStatus"><option value="settled">成交</option><option value="refund">退款</option><option value="other">其他</option></select>
+          </div>
+          <div class="field"><label>预计佣金 ¥</label><input type="number" id="ordCommission" step="0.01" min="0" value="0"></div>
+          <div class="field grow"><label>备注</label><input type="text" id="ordNote" maxlength="60" placeholder="选填"></div>
+          <button class="btn primary" type="submit" id="ordSubmit">＋ 添加订单</button>
+          <button class="btn ghost hidden" type="button" id="ordCancelEdit">取消编辑</button>
+        </form>
+        <div class="list-filter">按日期筛选 <input type="date" id="ordFilter"><button class="btn ghost sm" type="button" data-clear="orders">全部</button><span id="ordCount" class="muted"></span></div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>日期</th><th>金额</th><th>单量</th><th>状态</th><th>佣金</th><th>备注</th><th>操作</th></tr></thead>
+          <tbody id="ordRows"></tbody>
+        </table></div>
+      </div>
+
+      <div class="pane" id="pane-spends">
+        <form id="spendForm" class="entry-form">
+          <div class="field"><label>日期</label><input type="date" id="spdDate" required></div>
+          <div class="field"><label>消耗金额 ¥</label><input type="number" id="spdAmount" step="0.01" min="0.01" required></div>
+          <div class="field grow"><label>备注</label><input type="text" id="spdNote" maxlength="60" placeholder="如：视频号加热"></div>
+          <button class="btn primary" type="submit">＋ 添加微投订单</button>
+        </form>
+        <div class="list-filter">按日期筛选 <input type="date" id="spdFilter"><button class="btn ghost sm" type="button" data-clear="spends">全部</button><span id="spdCount" class="muted"></span></div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>日期</th><th>消耗金额</th><th>备注</th><th></th></tr></thead>
+          <tbody id="spdRows"></tbody>
+        </table></div>
+      </div>
+
+      <div class="pane" id="pane-tasks">
+        <form id="taskForm" class="entry-form">
+          <div class="field"><label>日期</label><input type="date" id="tskDate" required></div>
+          <div class="field"><label>类型</label>
+            <select id="tskType"><option value="plan">计划</option><option value="check">巡检</option><option value="review">复盘</option><option value="publish">发布</option></select>
+          </div>
+          <div class="field"><label>状态</label>
+            <select id="tskStatus"><option value="todo">待处理</option><option value="done">已完成</option></select>
+          </div>
+          <button class="btn primary" type="submit">＋ 添加任务</button>
+        </form>
+        <div class="list-filter">按日期筛选 <input type="date" id="tskFilter"><button class="btn ghost sm" type="button" data-clear="tasks">全部</button><span id="tskCount" class="muted"></span></div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>日期</th><th>类型</th><th>状态</th><th></th></tr></thead>
+          <tbody id="tskRows"></tbody>
+        </table></div>
+      </div>
+
+      <div class="pane" id="pane-settings">
+        <form id="settingsForm" class="settings-form">
+          <div class="field"><label>年度 GMV 目标 ¥</label><input type="number" id="setAnnual" step="100" min="0" required></div>
+          <div class="field"><label>每日 GMV 目标 ¥</label><input type="number" id="setDaily" step="10" min="0" required></div>
+          <div class="field"><label>默认佣金率 %</label><input type="number" id="setRate" step="1" min="0" max="100" required></div>
+          <div class="field"><label>账号 / 店铺名称</label><input type="text" id="setAccount" maxlength="30" required></div>
+          <div><button class="btn primary" type="submit">保存设置</button></div>
+        </form>
+        <div class="data-actions">
+          <button id="exportBtn" class="btn ghost" type="button">导出备份 (JSON)</button>
+          <button id="importBtn" class="btn ghost" type="button">导入备份</button>
+          <button id="demoBtn" class="btn ghost" type="button">载入演示数据</button>
+          <button id="clearBtn" class="btn danger" type="button">清空全部数据</button>
+          <input type="file" id="importFile" accept=".json,application/json" hidden>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<div id="toasts"></div>
+
+<script id="wb-core">
+const WB = (function () {
+  const r2 = v => Math.round(v * 100) / 100;
+  const pad = n => String(n).padStart(2, '0');
+  function dateKey(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function parseKey(k) { const p = k.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); }
+  function addDays(k, n) { const d = parseKey(k); d.setDate(d.getDate() + n); return dateKey(d); }
+  function todayKey() { return dateKey(new Date()); }
+  function monthEndKey(k) { const d = parseKey(k); return dateKey(new Date(d.getFullYear(), d.getMonth() + 1, 0)); }
+  function fmtMoney(v) { return '¥' + Number(v || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function fmtMoneyTrim(v) { v = r2(Number(v || 0)); return '¥' + v.toLocaleString('zh-CN', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 }); }
+  function fmtWan(v) { return v >= 10000 ? '¥' + (v / 10000).toFixed(1) + '万' : fmtMoney(v); }
+  function fmtCompact(v) { v = r2(Number(v) || 0); if (v < 10000) return String(Math.round(v)); const w = v / 10000; return (w >= 99.95 ? String(Math.round(w)) : w.toFixed(1)) + '万'; }
+  function sum(list, fn) { return r2(list.reduce((a, x) => a + (fn ? fn(x) : x), 0)); }
+  function inRange(k, s, e) { return k >= s && k <= e; }
+  function rangeDays(s, e) { const out = []; let k = s, guard = 0; while (k <= e && guard < 366) { out.push(k); k = addDays(k, 1); guard++; } return out; }
+  function monthMatrix(y, m) {
+    const offset = (new Date(y, m, 1).getDay() + 6) % 7;
+    const days = new Date(y, m + 1, 0).getDate();
+    const cells = [];
+    for (let i = 0; i < offset; i++) cells.push(null);
+    for (let d = 1; d <= days; d++) cells.push(dateKey(new Date(y, m, d)));
+    while (cells.length % 7) cells.push(null);
+    return cells;
+  }
+  function settledOrders(data) { return data.orders.filter(o => o.status === 'settled'); }
+  function gmvByDay(data) { const map = {}; for (const o of settledOrders(data)) map[o.date] = r2((map[o.date] || 0) + o.amount); return map; }
+  function spendByDay(data) { const map = {}; for (const s of data.spends) map[s.date] = r2((map[s.date] || 0) + s.amount); return map; }
+  function commissionByDay(data) { const map = {}; for (const o of settledOrders(data)) map[o.date] = r2((map[o.date] || 0) + (Number(o.commission) || 0)); return map; }
+  const unitsOf = o => Number(o.units) || 1;
+
+  function computeOverall(data, tKey) {
+    const year = tKey.slice(0, 4);
+    const settled = settledOrders(data);
+    const yearGmv = sum(settled.filter(o => o.date.slice(0, 4) === year), o => o.amount);
+    const todayGmv = sum(settled.filter(o => o.date === tKey), o => o.amount);
+    const annual = Number(data.settings.annualTarget) || 0;
+    const daily = Number(data.settings.dailyTarget) || 0;
+    const yearRate = annual > 0 ? Math.round(yearGmv / annual * 100) : 0;
+    const dayRate = daily > 0 ? Math.round(todayGmv / daily * 100) : 0;
+    const over = r2(Math.max(0, todayGmv - daily));
+    const days = rangeDays(addDays(tKey, -13), tKey);
+    const map = gmvByDay(data);
+    const series = days.map(k => ({ key: k, value: map[k] || 0 }));
+    const total = sum(series, s => s.value);
+    const avg = series.length ? total / series.length : 0;
+    const peak = series.reduce((a, s) => Math.max(a, s.value), 0);
+    return { yearGmv, todayGmv, yearRate, dayRate, over, series, total, avg, peak };
+  }
+
+  function yearPace(tKey, yearGmv, annual, avg14) {
+    const d = parseKey(tKey); const y = d.getFullYear();
+    const dayOfYear = Math.round((d - new Date(y, 0, 1)) / 86400000) + 1;
+    const daysInYear = Math.round((new Date(y + 1, 0, 1) - new Date(y, 0, 1)) / 86400000);
+    const timeRate = Math.round(dayOfYear / daysInYear * 100);
+    const yearRate = annual > 0 ? Math.round(yearGmv / annual * 100) : 0;
+    const gapPp = timeRate - yearRate;
+    const remainDays = daysInYear - dayOfYear;
+    const remainGap = r2(Math.max(0, annual - yearGmv));
+    const needDaily = remainDays > 0 ? r2(remainGap / remainDays) : remainGap;
+    const status = gapPp > 20 ? 'bad' : gapPp > 5 ? 'warn' : 'ok';
+    const label = status === 'bad' ? '严重滞后' : status === 'warn' ? '滞后' : (yearRate > timeRate ? '超前' : '正常');
+    return { timeRate, yearRate, gapPp, remainDays, remainGap, needDaily, status, label, avg14 };
+  }
+
+  function computeAdView(data, s, e) {
+    const orders = data.orders.filter(o => inRange(o.date, s, e));
+    const settled = orders.filter(o => o.status === 'settled');
+    const refunds = orders.filter(o => o.status === 'refund');
+    const spends = data.spends.filter(x => inRange(x.date, s, e));
+    const spend = sum(spends, x => x.amount);
+    const gmv = sum(settled, o => o.amount);
+    const refund = sum(refunds, o => o.amount);
+    const commission = sum(settled, o => Number(o.commission) || 0);
+    const roi = spend > 0 ? commission / spend : null;
+    const profit = r2(commission - spend);
+    return { spend, spendCount: spends.length, gmv, settledCount: sum(settled, unitsOf), totalCount: sum(orders, unitsOf), refund, refundCount: sum(refunds, unitsOf), commission, roi, profit };
+  }
+
+  function buildAggregate(date, f) {
+    const order = (Number(f.gmv) || 0) > 0 ? { date, amount: r2(f.gmv), status: 'settled', commission: r2(Number(f.commission) || 0), units: Math.max(1, Math.round(Number(f.units) || 1)), note: '汇总录入', agg: true } : null;
+    const spend = (Number(f.spend) || 0) > 0 ? { date, amount: r2(f.spend), note: '汇总录入', agg: true } : null;
+    return { order, spend };
+  }
+
+  function seedData(tKey) {
+    const orders = [], spends = [], tasks = [];
+    let seq = 0; const nid = p => p + (++seq);
+    const dayA = addDays(tKey, -2), dayB = addDays(tKey, -1), dayC = tKey;
+    const settledList = [];
+    const plan = [[dayA, 16, 1005], [dayB, 8, 388.10], [dayC, 12, 834.50]];
+    for (const [d, n, total] of plan) {
+      const base = Math.floor(total / n * 100) / 100;
+      for (let i = 0; i < n; i++) {
+        const amount = i === n - 1 ? r2(total - base * (n - 1)) : base;
+        const o = { id: nid('o'), date: d, amount, status: 'settled', commission: r2(amount * 0.5247), units: 1, note: '演示订单', createdAt: seq };
+        orders.push(o); settledList.push(o);
+      }
+    }
+    const othersComm = sum(settledList.slice(0, -1), o => o.commission);
+    settledList[settledList.length - 1].commission = r2(1168.89 - othersComm);
+    for (const [d, a] of [[dayA, 125.50], [dayB, 100], [dayC, 152]]) orders.push({ id: nid('o'), date: d, amount: a, status: 'refund', commission: 0, units: 1, note: '演示退款', createdAt: seq });
+    for (const [d, n] of [[dayA, 4], [dayB, 3], [dayC, 3]]) for (let i = 0; i < n; i++) orders.push({ id: nid('o'), date: d, amount: 59.9, status: 'other', commission: 0, units: 1, note: '演示未付款/取消', createdAt: seq });
+    const spendPlan = [[addDays(tKey, -3), [50, 60, 70]], [dayA, [80, 90, 100, 85]], [dayB, [40, 50, 45]], [dayC, [78, 78, 77.99]]];
+    for (const [d, arr] of spendPlan) for (const a of arr) spends.push({ id: nid('s'), date: d, amount: a, note: '视频号加热', createdAt: seq });
+    for (let i = 8; i >= 3; i--) {
+      const d = addDays(tKey, -i);
+      tasks.push({ id: nid('t'), date: d, type: 'plan', status: 'done', createdAt: seq });
+      tasks.push({ id: nid('t'), date: d, type: 'check', status: 'done', createdAt: seq });
+      tasks.push({ id: nid('t'), date: d, type: 'review', status: i === 3 ? 'todo' : 'done', createdAt: seq });
+    }
+    tasks.push({ id: nid('t'), date: dayB, type: 'review', status: 'todo', createdAt: seq });
+    tasks.push({ id: nid('t'), date: dayC, type: 'review', status: 'todo', createdAt: seq });
+    return { settings: { annualTarget: 120000, dailyTarget: 400, commissionRate: 50, accountName: '我的视频号' }, orders, spends, tasks };
+  }
+
+  return { r2, dateKey, parseKey, addDays, todayKey, monthEndKey, fmtMoney, fmtMoneyTrim, fmtWan, fmtCompact, sum, inRange, rangeDays, monthMatrix, gmvByDay, spendByDay, commissionByDay, unitsOf, computeOverall, yearPace, computeAdView, buildAggregate, seedData };
+})();
+</script>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const LS_KEY = 'ai-workbench-v1';
+  const TYPE_LABEL = { plan: '计划', check: '巡检', review: '复盘', publish: '发布' };
+  const TYPE_CHIP = { plan: '计', check: '巡', review: '复', publish: '发' };
+  const TYPE_ORDER = ['plan', 'check', 'review', 'publish'];
+  const STATUS_LABEL = { settled: '成交', refund: '退款', other: '其他' };
+  let storageOk = true;
+
+  function toast(msg, type) {
+    const box = $('toasts');
+    const el = document.createElement('div');
+    el.className = 'toast' + (type ? ' ' + type : '');
+    el.textContent = msg;
+    box.appendChild(el);
+    while (box.children.length > 3) box.removeChild(box.firstChild);
+    setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 2600);
+  }
+  function persist(d) { try { localStorage.setItem(LS_KEY, JSON.stringify(d)); } catch (e) { storageOk = false; } }
+  function loadData() {
+    let raw = null;
+    try { raw = localStorage.getItem(LS_KEY); } catch (e) { storageOk = false; }
+    if (raw) { try { const d = JSON.parse(raw); if (d && d.settings && Array.isArray(d.orders) && Array.isArray(d.spends) && Array.isArray(d.tasks)) return d; } catch (e) {} }
+    const d = WB.seedData(WB.todayKey());
+    if (!raw) persist(d);
+    return d;
+  }
+  const rateOf = () => { const r = Number(state.data.settings.commissionRate); return Number.isFinite(r) ? r : 50; };
+
+  const today = WB.todayKey();
+  const mqCompact = window.matchMedia('(max-width: 640px)');
+  const state = {
+    data: loadData(), selectedKey: today, dayKey: null, editingOrderId: null,
+    calY: Number(today.slice(0, 4)), calM: Number(today.slice(5, 7)) - 1,
+    adStart: today.slice(0, 8) + '01', adEnd: WB.monthEndKey(today),
+    tab: 'quick', filters: { orders: '', spends: '', tasks: '' }
+  };
+  const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+  function touchRefresh() { const d = new Date(); $('refreshTime').textContent = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+  function mutate(fn) { fn(state.data); persist(state.data); touchRefresh(); renderAll(); if (!$('overlay').classList.contains('hidden')) renderLists(); }
+
+  function renderKpis() {
+    const o = WB.computeOverall(state.data, today);
+    const annual = Number(state.data.settings.annualTarget) || 0;
+    const daily = Number(state.data.settings.dailyTarget) || 0;
+    const pace = WB.yearPace(today, o.yearGmv, annual, o.avg);
+    $('kAnnual').textContent = WB.fmtWan(annual);
+    $('kAnnualCard').className = 'kpi pace-' + pace.status;
+    const badge = $('kPaceBadge'); badge.textContent = pace.label; badge.className = 'pace-badge ' + pace.status;
+    $('kAnnualFoot').textContent = '时间进度 ' + pace.timeRate + '% · 剩余 ' + WB.fmtMoneyTrim(pace.remainGap);
+    const f2 = $('kAnnualFoot2');
+    f2.textContent = '剩 ' + pace.remainDays + ' 天 · 需日均 ' + WB.fmtMoneyTrim(pace.needDaily) + ' · 当前日均 ¥' + Math.round(o.avg);
+    f2.className = 'k-foot2 ' + pace.status;
+    $('kYear').textContent = WB.fmtMoney(o.yearGmv);
+    $('kYearFoot').textContent = '完成率 ' + o.yearRate + '%';
+    $('kToday').textContent = WB.fmtMoney(o.todayGmv);
+    $('kTodayFoot').textContent = o.dayRate + '% · 日目标 ' + WB.fmtMoneyTrim(daily) + (o.over > 0 ? ' · 超额 ' + WB.fmtMoney(o.over) : ' · 订单 ' + WB.fmtMoney(o.todayGmv));
+    $('barStats').textContent = '合计 ' + WB.fmtMoney(o.total) + ' · 日均 ¥' + Math.round(o.avg) + ' · 峰值 ' + WB.fmtMoneyTrim(o.peak);
+    $('barChart').innerHTML = barSvg(o.series);
+  }
+
+  function renderTodos() {
+    const pend = {};
+    for (const t of state.data.tasks) if (t.date === today && t.status === 'todo') pend[t.type] = (pend[t.type] || 0) + 1;
+    const types = TYPE_ORDER.filter(t => pend[t]);
+    $('todoStrip').innerHTML = types.length
+      ? '<span>今日待办：</span>' + types.map(t => '<span class="todo-chip">' + TYPE_LABEL[t] + ' ' + pend[t] + '<button type="button" data-todo="' + t + '">完成</button></span>').join('')
+      : '<span class="todo-empty">今日待办已清空 ✓</span>';
+  }
+
+  function barSvg(series) {
+    const W = 980, H = 150, padT = 8, padB = 22, padL = 4, padR = 4;
+    const n = series.length, slot = (W - padL - padR) / n, h = H - padT - padB;
+    const peak = Math.max.apply(null, series.map(s => s.value).concat([1]));
+    let body = '';
+    series.forEach((s, i) => {
+      const x = padL + i * slot;
+      body += '<rect x="' + (x + 2) + '" y="' + padT + '" width="' + (slot - 4) + '" height="' + h + '" rx="3" fill="rgba(255,255,255,.5)"/>';
+      const bw = slot * 0.42, bx = x + (slot - bw) / 2;
+      const label = s.key.slice(5).replace('-', '/') + '  ' + WB.fmtMoney(s.value);
+      if (s.value <= 0) body += '<rect x="' + bx + '" y="' + (padT + h - 3) + '" width="' + bw + '" height="3" rx="1.5" fill="#8fd4e8"><title>' + label + '</title></rect>';
+      else { const bh = Math.max(4, s.value / peak * h); const fill = s.value === peak ? '#2fbf71' : '#35b0d0'; body += '<rect x="' + bx + '" y="' + (padT + h - bh) + '" width="' + bw + '" height="' + bh + '" rx="3" fill="' + fill + '"><title>' + label + '</title></rect>'; }
+    });
+    const first = series[0].key.slice(5).replace('-', '/'), last = series[n - 1].key.slice(5).replace('-', '/');
+    body += '<text x="' + (padL + 2) + '" y="' + (H - 6) + '" font-size="11" fill="#8aa2b8">' + first + '</text>';
+    body += '<text x="' + (W - padR - 2) + '" y="' + (H - 6) + '" font-size="11" fill="#8aa2b8" text-anchor="end">' + last + '</text>';
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="近14天GMV柱状图">' + body + '</svg>';
+  }
+
+  function renderCalendar() {
+    $('calLabel').textContent = state.calY + '年' + (state.calM + 1) + '月';
+    const compact = mqCompact.matches;
+    const fmtDay = compact ? WB.fmtCompact : WB.fmtMoneyTrim;
+    const spendMap = WB.spendByDay(state.data), gmvMap = WB.gmvByDay(state.data), commMap = WB.commissionByDay(state.data);
+    const tasksByDay = {};
+    for (const t of state.data.tasks) (tasksByDay[t.date] = tasksByDay[t.date] || []).push(t);
+    const cells = WB.monthMatrix(state.calY, state.calM);
+    $('calGrid').innerHTML = cells.map(k => {
+      if (!k) return '<div class="cal-cell empty"></div>';
+      const cls = ['cal-cell'];
+      if (k === today) cls.push('today');
+      if (k === state.selectedKey) cls.push('selected');
+      const gmv = gmvMap[k] || 0, spend = spendMap[k] || 0, comm = commMap[k] || 0;
+      const dayProfit = spend > 0 ? WB.r2(comm - spend) : null;
+      const plTitle = '当日佣金 ' + WB.fmtMoney(comm) + ' · 微投 ' + WB.fmtMoney(spend) + ' · 盈亏 ' + (dayProfit != null && dayProfit < 0 ? '-' : '+') + WB.fmtMoney(Math.abs(dayProfit || 0));
+      const badge = dayProfit == null ? '' : '<span class="pl-badge ' + (dayProfit >= 0 ? 'ok' : 'bad') + '" title="' + plTitle + '">' + (dayProfit >= 0 ? '盈利' : '亏本') + '</span>';
+      const ts = (tasksByDay[k] || []).slice().sort((a, b) => TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type));
+      const chips = ts.map(t => '<span class="chip ' + t.type + (t.status === 'done' ? ' done' : '') + '" title="' + TYPE_LABEL[t.type] + ' · ' + (t.status === 'done' ? '已完成' : '待处理') + '">' + TYPE_CHIP[t.type] + '</span>').join('');
+      const amts = (gmv > 0 ? '<span class="damt gmv" title="当日订单成交总额 ' + WB.fmtMoney(gmv) + '">单 ' + fmtDay(gmv) + '</span>' : '') +
+        (spend > 0 ? '<span class="damt spend' + (dayProfit < 0 ? ' loss' : '') + '" title="当日微投消耗合计 ' + WB.fmtMoney(spend) + '">投 ' + fmtDay(spend) + '</span>' : '');
+      return '<div class="' + cls.join(' ') + '" data-key="' + k + '">' +
+        '<div class="dline"><span class="dnum">' + Number(k.slice(8)) + '</span>' + badge + '</div>' +
+        (amts ? '<div class="damts">' + amts + '</div>' : '') +
+        (chips ? '<div class="chips">' + chips + '</div>' : '') + '</div>';
+    }).join('');
+    let win = 0, lose = 0;
+    for (const k of cells) { if (!k) continue; const sp = spendMap[k] || 0; if (sp > 0) { if ((commMap[k] || 0) >= sp) win++; else lose++; } }
+    $('calSummary').innerHTML = (win + lose) === 0 ? (state.calM + 1) + '月 无投放' : (state.calM + 1) + '月 盈利 <b class="ok">' + win + '</b> 天 · 亏本 <b class="bad">' + lose + '</b> 天';
+  }
+
+  function renderAd() {
+    const a = WB.computeAdView(state.data, state.adStart, state.adEnd);
+    $('adStart').value = state.adStart; $('adEnd').value = state.adEnd;
+    $('rangeLabel').textContent = state.adStart + ' ~ ' + state.adEnd;
+    $('mSpend').textContent = WB.fmtMoney(a.spend);
+    $('mSpendSub').textContent = '微投订单量 ' + a.spendCount;
+    $('mSpendFoot').textContent = a.spendCount + ' 笔投放订单消耗';
+    $('mGmv').textContent = WB.fmtMoney(a.gmv);
+    $('mGmvSub').textContent = '订单量:' + a.settledCount + '/' + a.totalCount;
+    $('mRefund').textContent = WB.fmtMoney(a.refund);
+    $('mRefundSub').textContent = '退款订单量 ' + a.refundCount;
+    $('mComm').textContent = WB.fmtMoney(a.commission);
+    $('mCommSub').textContent = '实际成交订单量 ' + a.settledCount;
+    $('mRoi').textContent = a.roi == null ? '—' : a.roi.toFixed(2) + 'x';
+    const p = $('mProfit');
+    p.textContent = (a.profit >= 0 ? '+' : '-') + WB.fmtMoney(Math.abs(a.profit));
+    p.style.color = a.profit >= 0 ? '#16a34a' : '#dc2626';
+    const days = WB.rangeDays(state.adStart, state.adEnd);
+    const map = WB.gmvByDay(state.data);
+    const sm = WB.spendByDay(state.data), cm = WB.commissionByDay(state.data);
+    const lossMap = {};
+    for (const k of days) { const sp = sm[k] || 0; if (sp > 0) { const pf = WB.r2((cm[k] || 0) - sp); if (pf < 0) lossMap[k] = { spend: sp, comm: cm[k] || 0, profit: pf }; } }
+    $('trendChart').innerHTML = trendSvg(days.map(k => ({ key: k, value: map[k] || 0 })), lossMap);
+  }
+
+  function niceStep(max) { const steps = [10, 20, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000, 50000]; for (const s of steps) if (max / s <= 5) return s; return 100000; }
+  function smoothPath(pts, yTop, yBase) {
+    if (!pts.length) return '';
+    const clamp = v => Math.min(yBase, Math.max(yTop, v));
+    let d = 'M' + pts[0].x + ',' + pts[0].y;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+      const c1x = p1.x + (p2.x - p0.x) / 6, c1y = clamp(p1.y + (p2.y - p0.y) / 6);
+      const c2x = p2.x - (p3.x - p1.x) / 6, c2y = clamp(p2.y - (p3.y - p1.y) / 6);
+      d += ' C' + c1x.toFixed(1) + ',' + c1y.toFixed(1) + ' ' + c2x.toFixed(1) + ',' + c2y.toFixed(1) + ' ' + p2.x + ',' + p2.y;
+    }
+    return d;
+  }
+  function trendSvg(series, lossMap) {
+    lossMap = lossMap || {};
+    const W = 980, H = 260, padL = 46, padR = 12, padT = 12, padB = 26;
+    const n = series.length, h = H - padT - padB, w = W - padL - padR;
+    const max = Math.max.apply(null, series.map(s => s.value).concat([1]));
+    const step = niceStep(max), top = Math.max(step, Math.ceil(max / step) * step);
+    let body = '<defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2aa7c9" stop-opacity=".28"/><stop offset="1" stop-color="#2aa7c9" stop-opacity=".03"/></linearGradient></defs>';
+    for (let v = 0; v <= top; v += step) { const y = padT + h - v / top * h; body += '<line x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y + '" stroke="#dfe9f2" stroke-dasharray="3 3"/>'; body += '<text x="' + (padL - 6) + '" y="' + (y + 3) + '" font-size="10" fill="#8aa2b8" text-anchor="end">' + v + '</text>'; }
+    const xOf = i => n === 1 ? padL + w / 2 : padL + i / (n - 1) * w;
+    const yOf = v => padT + h - v / top * h;
+    const pts = series.map((s, i) => ({ x: Number(xOf(i).toFixed(1)), y: Number(yOf(s.value).toFixed(1)) }));
+    const line = smoothPath(pts, padT, padT + h);
+    body += '<path d="' + line + ' L' + pts[pts.length - 1].x + ',' + (padT + h) + ' L' + pts[0].x + ',' + (padT + h) + ' Z" fill="url(#tg)"/>';
+    body += '<path d="' + line + '" fill="none" stroke="#2aa7c9" stroke-width="2"/>';
+    const every = n <= 31 ? 1 : Math.ceil(n / 16);
+    series.forEach((s, i) => {
+      if (i % every === 0 || i === n - 1) body += '<text x="' + xOf(i) + '" y="' + (H - 8) + '" font-size="9.5" fill="#8aa2b8" text-anchor="middle">' + s.key.slice(5).replace('-', '/') + '</text>';
+      const bw = n === 1 ? w : w / (n - 1);
+      body += '<rect x="' + (xOf(i) - bw / 2) + '" y="' + padT + '" width="' + bw + '" height="' + h + '" fill="transparent"><title>' + s.key + '  ' + WB.fmtMoney(s.value) + '</title></rect>';
+    });
+    series.forEach((s, i) => { const info = lossMap[s.key]; if (!info) return; body += '<circle cx="' + xOf(i) + '" cy="' + yOf(s.value) + '" r="4" fill="#dc2626" stroke="#fff" stroke-width="1.5"><title>' + s.key + ' 亏本 · 佣金 ' + WB.fmtMoney(info.comm) + ' · 微投 ' + WB.fmtMoney(info.spend) + ' · 盈亏 -' + WB.fmtMoney(Math.abs(info.profit)) + '</title></circle>'; });
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="GMV趋势面积图">' + body + '</svg>';
+  }
+
+  function renderAccount() { $('accountChip').textContent = state.data.settings.accountName || '未命名账号'; }
+  function renderAll() {
+    renderAccount(); renderKpis(); renderTodos(); renderCalendar(); renderAd();
+    $('footNote').classList.toggle('warn', !storageOk);
+    if (!storageOk) $('footNote').textContent = '⚠ 当前浏览器 localStorage 不可用，数据仅保留在内存中，关闭页面会丢失，请及时导出备份';
+  }
+
+  function renderDaySummary() {
+    const box = $('daySummary');
+    if (!state.dayKey) { box.classList.add('hidden'); return; }
+    const k = state.dayKey;
+    const gmv = WB.gmvByDay(state.data)[k] || 0, sp = WB.spendByDay(state.data)[k] || 0, cm = WB.commissionByDay(state.data)[k] || 0;
+    const pf = WB.r2(cm - sp);
+    box.classList.remove('hidden');
+    box.innerHTML = '<b>' + k + '</b><span>GMV <b style="color:#16a34a">' + WB.fmtMoney(gmv) + '</b></span><span>微投 <b style="color:#3b82f6">' + WB.fmtMoney(sp) + '</b></span><span>佣金 <b style="color:#6366f1">' + WB.fmtMoney(cm) + '</b></span><span>盈亏 <b style="color:' + (pf >= 0 ? '#16a34a' : '#dc2626') + '">' + (pf >= 0 ? '+' : '-') + WB.fmtMoney(Math.abs(pf)) + '</b></span>';
+  }
+  function openModal(tab, dateKey) {
+    state.tab = tab || state.tab;
+    state.dayKey = dateKey || null;
+    if (dateKey) { state.filters = { orders: dateKey, spends: dateKey, tasks: dateKey }; $('ordDate').value = dateKey; $('spdDate').value = dateKey; $('tskDate').value = dateKey; $('qDate').value = dateKey; }
+    $('overlay').classList.remove('hidden');
+    syncTabs(); renderLists(); fillSettings(); renderDaySummary();
+  }
+  function closeModal() { $('overlay').classList.add('hidden'); }
+  function syncTabs() {
+    document.querySelectorAll('.tab-btn').forEach(b => {
+      const t = b.dataset.tab;
+      b.classList.toggle('active', t === state.tab);
+      const counts = { orders: state.data.orders.length, spends: state.data.spends.length, tasks: state.data.tasks.length };
+      const names = { quick: '快速记今天', orders: '订单', spends: '微投订单', tasks: '任务', settings: '设置' };
+      b.textContent = names[t] + (counts[t] != null ? ' (' + counts[t] + ')' : '');
+    });
+    document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.id === 'pane-' + state.tab));
+  }
+  function fillSettings() { $('setAnnual').value = state.data.settings.annualTarget; $('setDaily').value = state.data.settings.dailyTarget; $('setRate').value = rateOf(); $('setAccount').value = state.data.settings.accountName; }
+  function sorted(list) { return list.slice().sort((a, b) => b.date === a.date ? (b.createdAt || 0) - (a.createdAt || 0) : (b.date > a.date ? 1 : -1)); }
+  function renderLists() {
+    syncTabs();
+    const f = state.filters;
+    $('ordFilter').value = f.orders; $('spdFilter').value = f.spends; $('tskFilter').value = f.tasks;
+    const ords = sorted(state.data.orders).filter(o => !f.orders || o.date === f.orders);
+    $('ordCount').textContent = '共 ' + ords.length + ' 条' + (f.orders ? '（' + f.orders + '）' : '');
+    $('ordRows').innerHTML = ords.slice(0, 300).map(o =>
+      '<tr><td>' + o.date + '</td><td>' + WB.fmtMoney(o.amount) + '</td><td>' + WB.unitsOf(o) + '</td><td><span class="tag tag-' + o.status + '">' + STATUS_LABEL[o.status] + '</span>' + (o.agg ? ' <span class="tag tag-agg">汇总</span>' : '') + '</td><td>' + WB.fmtMoney(o.commission || 0) + '</td><td>' + esc(o.note) + '</td><td>' +
+      '<button class="edit-btn" type="button" data-edit="' + o.id + '">编辑</button> ' +
+      (o.status === 'settled' ? '<button class="del-btn" type="button" data-refund="' + o.id + '">标记退款</button> ' : '') +
+      '<button class="del-btn" type="button" data-del="orders" data-id="' + o.id + '">删除</button></td></tr>'
+    ).join('') || '<tr><td colspan="7" class="empty-tip">暂无记录</td></tr>';
+    const spds = sorted(state.data.spends).filter(o => !f.spends || o.date === f.spends);
+    $('spdCount').textContent = '共 ' + spds.length + ' 条' + (f.spends ? '（' + f.spends + '）' : '');
+    $('spdRows').innerHTML = spds.slice(0, 300).map(o =>
+      '<tr><td>' + o.date + '</td><td>' + WB.fmtMoney(o.amount) + '</td><td>' + esc(o.note) + (o.agg ? ' <span class="tag tag-agg">汇总</span>' : '') + '</td><td><button class="del-btn" type="button" data-del="spends" data-id="' + o.id + '">删除</button></td></tr>'
+    ).join('') || '<tr><td colspan="4" class="empty-tip">暂无记录</td></tr>';
+    const tsks = sorted(state.data.tasks).filter(o => !f.tasks || o.date === f.tasks);
+    $('tskCount').textContent = '共 ' + tsks.length + ' 条' + (f.tasks ? '（' + f.tasks + '）' : '');
+    $('tskRows').innerHTML = tsks.slice(0, 300).map(o =>
+      '<tr><td>' + o.date + '</td><td>' + TYPE_LABEL[o.type] + '</td><td><span class="tag tag-' + o.status + '">' + (o.status === 'done' ? '已完成' : '待处理') + '</span></td><td><button class="del-btn" type="button" data-toggle="tasks" data-id="' + o.id + '">切换状态</button> <button class="del-btn" type="button" data-del="tasks" data-id="' + o.id + '">删除</button></td></tr>'
+    ).join('') || '<tr><td colspan="4" class="empty-tip">暂无记录</td></tr>';
+    renderDaySummary();
+  }
+
+  function autoCommission() {
+    if (state.editingOrderId) return;
+    if ($('ordStatus').value !== 'settled') return;
+    const amt = Number($('ordAmount').value) || 0;
+    $('ordCommission').value = WB.r2(amt * rateOf() / 100);
+  }
+  function startEditOrder(id) {
+    const o = state.data.orders.find(x => x.id === id); if (!o) return;
+    state.editingOrderId = id;
+    $('ordDate').value = o.date; $('ordAmount').value = o.amount; $('ordStatus').value = o.status; $('ordCommission').value = o.commission || 0; $('ordNote').value = o.note || '';
+    $('ordSubmit').textContent = '保存修改'; $('ordCancelEdit').classList.remove('hidden'); $('orderForm').classList.add('editing');
+    state.tab = 'orders'; syncTabs();
+  }
+  function cancelEdit() {
+    state.editingOrderId = null;
+    $('ordSubmit').textContent = '＋ 添加订单'; $('ordCancelEdit').classList.add('hidden'); $('orderForm').classList.remove('editing');
+    $('ordAmount').value = ''; $('ordCommission').value = '0'; $('ordNote').value = '';
+  }
+
+  $('openModalBtn').addEventListener('click', () => openModal('quick'));
+  $('accountChip').addEventListener('click', () => openModal('settings'));
+  $('closeModal').addEventListener('click', closeModal);
+  $('overlay').addEventListener('click', e => { if (e.target === $('overlay')) closeModal(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+  document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => { state.tab = b.dataset.tab; syncTabs(); }));
+
+  $('prevM').addEventListener('click', () => { state.calM--; if (state.calM < 0) { state.calM = 11; state.calY--; } renderCalendar(); });
+  $('nextM').addEventListener('click', () => { state.calM++; if (state.calM > 11) { state.calM = 0; state.calY++; } renderCalendar(); });
+  $('todayBtn').addEventListener('click', () => { state.selectedKey = today; state.calY = Number(today.slice(0, 4)); state.calM = Number(today.slice(5, 7)) - 1; renderCalendar(); });
+  $('calGrid').addEventListener('click', e => { const c = e.target.closest('[data-key]'); if (!c) return; state.selectedKey = c.dataset.key; renderCalendar(); openModal('orders', c.dataset.key); });
+  $('todoStrip').addEventListener('click', e => {
+    const b = e.target.closest('[data-todo]'); if (!b) return;
+    const t = b.dataset.todo; let n = 0;
+    mutate(d => { for (const x of d.tasks) if (x.date === today && x.type === t && x.status === 'todo') { x.status = 'done'; n++; } });
+    toast('已完成 ' + n + ' 个「' + TYPE_LABEL[t] + '」待办', 'ok');
+  });
+
+  document.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => {
+    const p = b.dataset.preset; let s, e;
+    if (p === 'month') { s = today.slice(0, 8) + '01'; e = WB.monthEndKey(today); }
+    else if (p === 'lastmonth') { const d = WB.parseKey(today.slice(0, 8) + '01'); d.setMonth(d.getMonth() - 1); s = WB.dateKey(d); e = WB.monthEndKey(s); }
+    else if (p === '7') { s = WB.addDays(today, -6); e = today; }
+    else { s = WB.addDays(today, -29); e = today; }
+    state.adStart = s; state.adEnd = e; renderAd();
+  }));
+  $('adStart').addEventListener('change', onRangeChange);
+  $('adEnd').addEventListener('change', onRangeChange);
+  function onRangeChange() { let s = $('adStart').value, e = $('adEnd').value; if (!s || !e) return; if (s > e) { const t = s; s = e; e = t; } state.adStart = s; state.adEnd = e; renderAd(); }
+
+  $('quickForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const date = $('qDate').value; if (!date) return;
+    const gmv = Number($('qGmv').value) || 0, units = Number($('qUnits').value) || 1, comm = Number($('qComm').value) || 0, spend = Number($('qSpend').value) || 0;
+    if (gmv <= 0 && spend <= 0) { toast('请至少填写 GMV 或微投消耗', 'warn'); return; }
+    const hasAgg = state.data.orders.some(o => o.agg && o.date === date) || state.data.spends.some(s => s.agg && s.date === date);
+    if (hasAgg && !confirm('该日期已有汇总记录，继续将覆盖当日汇总，确认？')) return;
+    mutate(d => {
+      d.orders = d.orders.filter(o => !(o.agg && o.date === date));
+      d.spends = d.spends.filter(s => !(s.agg && s.date === date));
+      const r = WB.buildAggregate(date, { gmv, units, commission: comm, spend });
+      if (r.order) { r.order.id = uid('o'); r.order.createdAt = Date.now(); d.orders.push(r.order); }
+      if (r.spend) { r.spend.id = uid('s'); r.spend.createdAt = Date.now(); d.spends.push(r.spend); }
+    });
+    toast('已记录 ' + date + ' 汇总', 'ok');
+    $('qGmv').value = '0'; $('qUnits').value = '1'; $('qComm').value = '0'; $('qSpend').value = '0';
+  });
+  $('qGmv').addEventListener('input', () => { $('qComm').value = WB.r2((Number($('qGmv').value) || 0) * rateOf() / 100); });
+
+  $('ordAmount').addEventListener('input', autoCommission);
+  $('ordStatus').addEventListener('change', autoCommission);
+  $('ordCancelEdit').addEventListener('click', cancelEdit);
+  $('orderForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const amount = Number($('ordAmount').value), commission = Number($('ordCommission').value) || 0;
+    if (!(amount > 0) || !$('ordDate').value) return;
+    if (state.editingOrderId) {
+      const id = state.editingOrderId;
+      mutate(d => { const o = d.orders.find(x => x.id === id); if (o) { o.date = $('ordDate').value; o.amount = WB.r2(amount); o.status = $('ordStatus').value; o.commission = WB.r2(commission); o.note = $('ordNote').value.trim(); } });
+      toast('已保存订单修改', 'ok'); cancelEdit();
+    } else {
+      mutate(d => d.orders.push({ id: uid('o'), date: $('ordDate').value, amount: WB.r2(amount), status: $('ordStatus').value, commission: WB.r2(commission), units: 1, note: $('ordNote').value.trim(), createdAt: Date.now() }));
+      toast('已添加订单 ' + WB.fmtMoney(amount), 'ok');
+      $('ordAmount').value = ''; $('ordCommission').value = '0'; $('ordNote').value = '';
+    }
+  });
+  $('spendForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const amount = Number($('spdAmount').value);
+    if (!(amount > 0) || !$('spdDate').value) return;
+    mutate(d => d.spends.push({ id: uid('s'), date: $('spdDate').value, amount: WB.r2(amount), note: $('spdNote').value.trim() || '视频号加热', createdAt: Date.now() }));
+    toast('已添加微投 ' + WB.fmtMoney(amount), 'ok');
+    $('spdAmount').value = ''; $('spdNote').value = '';
+  });
+  $('taskForm').addEventListener('submit', e => {
+    e.preventDefault();
+    if (!$('tskDate').value) return;
+    mutate(d => d.tasks.push({ id: uid('t'), date: $('tskDate').value, type: $('tskType').value, status: $('tskStatus').value, createdAt: Date.now() }));
+    toast('已添加任务', 'ok');
+  });
+  $('settingsForm').addEventListener('submit', e => {
+    e.preventDefault();
+    mutate(d => { d.settings.annualTarget = Number($('setAnnual').value) || 0; d.settings.dailyTarget = Number($('setDaily').value) || 0; d.settings.commissionRate = Number($('setRate').value) || 0; d.settings.accountName = $('setAccount').value.trim() || '未命名账号'; });
+    toast('设置已保存', 'ok');
+  });
+
+  $('ordFilter').addEventListener('change', () => { state.filters.orders = $('ordFilter').value; renderLists(); });
+  $('spdFilter').addEventListener('change', () => { state.filters.spends = $('spdFilter').value; renderLists(); });
+  $('tskFilter').addEventListener('change', () => { state.filters.tasks = $('tskFilter').value; renderLists(); });
+  document.querySelectorAll('[data-clear]').forEach(b => b.addEventListener('click', () => { state.filters[b.dataset.clear] = ''; renderLists(); }));
+
+  document.querySelector('.modal-body').addEventListener('click', e => {
+    const ed = e.target.closest('[data-edit]'); if (ed) { startEditOrder(ed.dataset.edit); return; }
+    const rf = e.target.closest('[data-refund]');
+    if (rf) { if (!confirm('标记为退款将冲销该订单佣金，确认？')) return; mutate(d => { const o = d.orders.find(x => x.id === rf.dataset.refund); if (o) { o.status = 'refund'; o.commission = 0; } }); toast('已标记退款并冲销佣金', 'warn'); return; }
+    const tog = e.target.closest('[data-toggle]');
+    if (tog) { mutate(d => { const t = d.tasks.find(x => x.id === tog.dataset.id); if (t) t.status = t.status === 'done' ? 'todo' : 'done'; }); return; }
+    const btn = e.target.closest('[data-del]'); if (!btn) return;
+    if (!confirm('确认删除这条记录？')) return;
+    const list = btn.dataset.del, id = btn.dataset.id;
+    mutate(d => { d[list] = d[list].filter(x => x.id !== id); });
+    toast('已删除记录');
+  });
+
+  $('exportBtn').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(state.data, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'workbench-backup-' + today.replace(/-/g, '') + '.json'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+    toast('已导出备份', 'ok');
+  });
+  $('importBtn').addEventListener('click', () => $('importFile').click());
+  $('importFile').addEventListener('change', () => {
+    const file = $('importFile').files[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const d = JSON.parse(String(reader.result));
+        if (!d || !d.settings || !Array.isArray(d.orders) || !Array.isArray(d.spends) || !Array.isArray(d.tasks)) throw new Error('格式不符');
+        if (!confirm('导入将覆盖当前全部数据，确认继续？')) return;
+        state.data = d; persist(d); touchRefresh(); renderAll(); renderLists(); fillSettings();
+        toast('导入成功', 'ok');
+      } catch (err) { alert('导入失败：' + err.message); }
+      $('importFile').value = '';
+    };
+    reader.readAsText(file);
+  });
+  $('demoBtn').addEventListener('click', () => {
+    if (!confirm('载入演示数据将覆盖当前全部数据，确认继续？')) return;
+    state.data = WB.seedData(WB.todayKey()); persist(state.data); touchRefresh(); renderAll(); renderLists(); fillSettings();
+    toast('已载入演示数据', 'ok');
+  });
+  $('clearBtn').addEventListener('click', () => {
+    if (!confirm('确认清空全部订单、微投与任务记录？（目标设置保留）')) return;
+    mutate(d => { d.orders = []; d.spends = []; d.tasks = []; });
+    toast('已清空记录', 'warn');
+  });
+
+  function tick() { const d = new Date(); $('clock').textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日 · ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+  setInterval(tick, 1000);
+  tick(); touchRefresh();
+  $('ordDate').value = today; $('spdDate').value = today; $('tskDate').value = today; $('qDate').value = today;
+  if (mqCompact.addEventListener) mqCompact.addEventListener('change', () => renderCalendar());
+  else if (mqCompact.addListener) mqCompact.addListener(() => renderCalendar());
+  renderAll();
+})();
+</script>
+</body>
+</html>
