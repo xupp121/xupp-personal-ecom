@@ -89,7 +89,7 @@
   .dnum { font-size: 12px; color: #64809a; }
   .damts { display: flex; flex-direction: column; gap: 1px; }
   .damt { font-size: 11px; font-weight: 700; line-height: 1.25; white-space: nowrap; }
-  .damt.gmv { color: #16a34a; } .damt.spend { color: #3b82f6; } .damt.spend.loss { color: #dc2626; }
+.damt.gmv { color: #16a34a; } .damt.spend { color: #3b82f6; } .damt.spend.loss { color: #dc2626; } .damt.comm { color: #f59e0b; }
   .pl-badge { margin-left: auto; font-size: 10px; line-height: 1; padding: 2px 5px; border-radius: 8px; font-weight: 600; white-space: nowrap; }
   .pl-badge.ok { background: #dcfce7; color: #16a34a; } .pl-badge.bad { background: #fee2e2; color: #dc2626; }
   .chips { display: flex; flex-wrap: wrap; gap: 2px; }
@@ -450,7 +450,7 @@
 
       <div class="right">
         <div class="cal-head">
-          <span class="cal-title">按月跟踪<span class="cal-hint"><b class="hg">单</b>=订单GMV · <b class="hb">投</b>=微投消耗 · 盈利=当日佣金≥微投</span></span>
+<span class="cal-title">按月跟踪<span class="cal-hint"><b class="hg">单</b>=订单GMV · <b class="hb">投</b>=微投消耗 · <b style="color:#f59e0b">佣</b>=佣金 · 盈利=当日佣金≥微投</span></span>
           <div class="cal-nav">
             <button id="prevM" class="nav-btn" type="button">‹</button>
             <b id="calLabel"></b>
@@ -1079,6 +1079,7 @@ const WB = (function () {
       const ts = (tasksByDay[k] || []).slice().sort((a, b) => TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type));
       const chips = ts.map(t => '<span class="chip ' + t.type + (t.status === 'done' ? ' done' : '') + '" title="' + TYPE_LABEL[t.type] + ' · ' + (t.status === 'done' ? '已完成' : '待处理') + '">' + TYPE_CHIP[t.type] + '</span>').join('');
       const amts = (gmv > 0 ? '<span class="damt gmv" title="当日订单成交总额 ' + WB.fmtMoney(gmv) + '">单 ' + fmtDay(gmv) + '</span>' : '') +
+        (comm > 0 ? '<span class="damt comm" title="当日佣金合计 ' + WB.fmtMoney(comm) + '">佣 ' + fmtDay(comm) + '</span>' : '') +
         (spend > 0 ? '<span class="damt spend' + (dayProfit < 0 ? ' loss' : '') + '" title="当日微投消耗合计 ' + WB.fmtMoney(spend) + '">投 ' + fmtDay(spend) + '</span>' : '');
       return '<div class="' + cls.join(' ') + '" data-key="' + k + '">' +
         '<div class="dline"><span class="dnum">' + Number(k.slice(8)) + '</span>' + badge + '</div>' +
