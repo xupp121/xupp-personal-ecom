@@ -1,0 +1,7 @@
+# 静态资源安全响应头（Workers Assets 原生支持 _headers；/api/* 的响应头在 worker.js 中设置）
+# noindex 防止搜索引擎收录经营数据页；DENY 防点击劫持；nosniff 防 MIME 嗅探
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Robots-Tag: noindex, nofollow

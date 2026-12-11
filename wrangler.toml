@@ -14,3 +14,6 @@ run_worker_first = ["/api/*"]               # /api/* 走 worker.js，其余直�
 binding = "DB"
 database_name = "xupppersonale"             # 你的 D1 数据库名称
 database_id = "c743aead-2609-4516-9a5f-d5228058416e" # 你的 D1 Database ID
+
+[observability]
+enabled = true                              # Workers Logs：Dashboard → Worker → Logs 可查线上请求与报错

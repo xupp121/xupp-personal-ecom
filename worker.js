@@ -1,5 +1,5 @@
 /**
- * AI 内容指挥台 · Cloudflare Workers 入口
+ * 电商数据驾驶舱 · Cloudflare Workers 入口
  * - 静态资源（index.html 等）由 ASSETS 绑定提供
  * - /api/data 提供云端存储（D1），请求头 X-Access-Token 校验访问口令
  *
@@ -7,17 +7,27 @@
  *   DB           — D1 数据库绑定（wrangler.toml [[d1_databases]] binding = "DB"）
  *   ACCESS_TOKEN — 访问口令（Dashboard → Worker → Settings → Variables and Secrets，类型 Secret）
  *
- * 存储设计：每个视频号的数据 JSON 按 20 万字符分片存入 account_parts，
- * 远低于 D1 单条语句 100KB / 单行 2MB 限制，长期使用不会触顶。
+ * 存储设计：每个视频号的数据 JSON 按 20 万字符分片存入 account_parts。
+ * 大文本走绑定参数（不占 SQL 语句 100KB 长度限制），单片 UTF-8 最大约 600KB，
+ * 低于 D1 单行 2MB 限制。读取合并为一次 batch()；写入为「1 次版本读取 + 1 次 batch」。
+ * 按 D1 规则一次 batch 无论多少条语句都只计 1 次查询（免费档单次调用上限 50 次），写入是原子事务。
+ * PUT 携带 base_rev 做乐观锁：版本不一致返回 409，客户端拉取合并后重推，避免多设备静默覆盖。
  */
 const PART_SIZE = 200000;
 const MAX_BODY = 8 * 1024 * 1024;
 const MAX_ACCOUNTS = 50;
-const MAX_STMTS = 900;
+const MAX_STMTS = 900; // 保守自限：官方单 batch 可容纳数千条语句（仍计 1 次查询），900 远低于该能力
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
   status,
-  headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
+  headers: {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'X-Robots-Tag': 'noindex, nofollow'
+  }
 });
 
 let schemaPromise = null;
@@ -35,9 +45,15 @@ function ensureSchema(env) {
 const validData = d => !!(d && d.settings && Array.isArray(d.orders) && Array.isArray(d.spends) && Array.isArray(d.tasks));
 
 async function handleGet(env) {
-  const { results: accs } = await env.DB.prepare('SELECT id, name, created_at, parts FROM accounts').all();
-  const { results: parts } = await env.DB.prepare('SELECT account_id, idx, part FROM account_parts ORDER BY account_id, idx').all();
-  const revRow = await env.DB.prepare("SELECT v FROM meta WHERE k = 'rev'").first();
+  // 3 条读取合并为 1 次 batch：按 D1 规则只计 1 次查询，且同一事务内快照一致
+  const [accRes, partRes, revRes] = await env.DB.batch([
+    env.DB.prepare('SELECT id, name, created_at, parts FROM accounts'),
+    env.DB.prepare('SELECT account_id, idx, part FROM account_parts ORDER BY account_id, idx'),
+    env.DB.prepare("SELECT v FROM meta WHERE k = 'rev'")
+  ]);
+  const accs = accRes.results;
+  const parts = partRes.results;
+  const revRow = revRes.results[0];
   const byId = {};
   for (const p of parts) (byId[p.account_id] = byId[p.account_id] || []).push(p.part);
   const accounts = {};
@@ -58,6 +74,11 @@ async function handlePut(request, env) {
   const entries = Object.entries((body && body.accounts) || {});
   if (!entries.length) return json({ error: '至少需要一个视频号' }, 400);
   if (entries.length > MAX_ACCOUNTS) return json({ error: '视频号数量超出限制' }, 400);
+  // 乐观锁：客户端带上它上次见到的版本号 base_rev；与服务端不一致说明别的设备/标签页已更新 → 409 让客户端先合并
+  const baseRev = Number(body.base_rev) || 0;
+  const cur = await env.DB.prepare("SELECT v FROM meta WHERE k = 'rev'").first();
+  const curRev = cur ? Number(cur.v) : 0;
+  if (curRev && baseRev !== curRev) return json({ error: '数据已被其他设备更新', code: 'conflict', updated_at: curRev }, 409);
   const now = Date.now();
   const stmts = [env.DB.prepare('DELETE FROM account_parts'), env.DB.prepare('DELETE FROM accounts')];
   for (const [id, a] of entries) {
@@ -91,7 +112,9 @@ export default {
       if (request.method === 'PUT') return await handlePut(request, env);
       return json({ error: 'method not allowed' }, 405);
     } catch (e) {
-      return json({ error: '服务端错误：' + (e && e.message ? e.message : String(e)) }, 500);
+      // 详情只进 Workers Logs（Dashboard → Worker → Logs），不回传前端，避免泄露 SQL/表结构
+      console.error('API 处理失败:', e && e.stack ? e.stack : e);
+      return json({ error: '服务异常，请稍后重试' }, 500);
     }
   }
 };

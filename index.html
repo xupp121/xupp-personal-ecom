@@ -2,11 +2,11 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="best-print-width" content="1920">
 <meta name="best-print-height" content="1080">
 <meta name="device-type" content="pc">
-<title>AI 内容指挥台</title>
+<title>电商数据驾驶舱</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif; background: linear-gradient(180deg, #e9f2fb 0%, #eef4f9 40%, #f2f6fa 100%); color: #123a5c; min-height: 100vh; padding: 16px; }
@@ -79,7 +79,7 @@
   .lg-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
   .lg-sq { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
   .weekdays { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; font-size: 12px; color: #7d95ab; text-align: center; margin-bottom: 6px; }
-  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
   .cal-cell { background: #fff; border: 1px solid #dde8f1; border-radius: 8px; min-height: 76px; padding: 5px 6px; cursor: pointer; display: flex; flex-direction: column; gap: 3px; }
   .cal-cell:hover { border-color: #8fc3e8; }
   .cal-cell.empty { background: rgba(255,255,255,.55); cursor: default; border-color: #e6eef5; }
@@ -113,8 +113,8 @@
   .m-indigo { --ac: #6366f1; --tint: #eef0fe; --bd: #d8dcfa; }
   .m-cyan { --ac: #0ea5e9; --tint: #e6f6fd; --bd: #c6e8f8; }
   .m-violet { --ac: #a855f7; --tint: #f6edfe; --bd: #e6d2fa; }
-  .m-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12px; }
-  .m-name { color: #33566e; display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
+  .m-top { display: flex; justify-content: space-between; align-items: center; gap: 2px 6px; font-size: 12px; flex-wrap: wrap; }
+  .m-name { color: #33566e; display: inline-flex; align-items: center; gap: 5px; font-weight: 600; flex: none; }
   .m-sub { color: var(--ac); font-size: 12px; white-space: nowrap; }
   .m-val { font-size: 26px; font-weight: 700; color: var(--ac); margin-top: 8px; letter-spacing: .3px; }
   .m-foot { font-size: 11px; color: #8aa2b8; margin-top: 12px; padding-top: 8px; position: relative; }
@@ -142,6 +142,7 @@
   .foot-note.warn { color: #b45309; }
 
   .overlay { position: fixed; inset: 0; background: rgba(13,42,66,.45); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
+  body.modal-open { overflow: hidden; }
   .modal { background: #fff; border-radius: 14px; width: min(980px, 96vw); max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 18px 50px rgba(13,42,66,.25); }
   .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid #e5eef5; font-size: 15px; }
   .close-btn { width: 28px; height: 28px; border-radius: 6px; border: 1px solid #c9dcea; background: #fff; color: #3b647f; font-size: 15px; line-height: 1; }
@@ -197,11 +198,70 @@
   .sync-chip.offline { color: #d97706; border-color: #f2dcb8; background: #fffbeb; }
   .sync-chip.error { color: #dc2626; border-color: #f2c4c4; background: #fef2f2; }
   .sync-chip.locked { color: #8aa2b8; }
-  .token-modal { width: min(420px, 94vw); }
-  .token-tip { font-size: 13px; color: #5f7d95; margin: 0 0 12px; line-height: 1.6; }
-  .token-modal .field input { width: 100%; }
-  .sync-err { font-size: 12px; color: #dc2626; min-height: 18px; margin: 8px 0 4px; }
-  .token-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  .login-screen { position: fixed; inset: 0; z-index: 300; display: flex; overflow: auto; background: #0a1626; padding: 20px; }
+  .login-bg { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .login-glow { position: absolute; border-radius: 50%; filter: blur(70px); opacity: .5; }
+  .login-glow.g1 { width: 480px; height: 480px; left: -140px; top: -160px; background: radial-gradient(circle, rgba(14,165,233,.55), transparent 65%); }
+  .login-glow.g2 { width: 520px; height: 520px; right: -160px; bottom: -180px; background: radial-gradient(circle, rgba(99,102,241,.5), transparent 65%); }
+  .login-gridlines { position: absolute; inset: 0; background-image: linear-gradient(rgba(148,163,184,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,.06) 1px, transparent 1px); background-size: 44px 44px; mask-image: radial-gradient(ellipse at center, #000 30%, transparent 78%); -webkit-mask-image: radial-gradient(ellipse at center, #000 30%, transparent 78%); }
+  .login-card { position: relative; margin: auto; display: grid; grid-template-columns: 1.05fr 1fr; width: min(860px, 94vw); border-radius: 20px; overflow: hidden; background: rgba(13,27,42,.78); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border: 1px solid rgba(148,163,184,.18); box-shadow: 0 30px 80px rgba(2,8,20,.6); color: #e2e8f0; }
+  .login-brand { padding: 38px 34px 30px; background: linear-gradient(160deg, rgba(14,165,233,.14), rgba(99,102,241,.08) 60%, transparent); border-right: 1px solid rgba(148,163,184,.14); display: flex; flex-direction: column; }
+  .login-logo { line-height: 0; }
+  .login-brand-name { font-size: 25px; font-weight: 800; color: #f8fafc; letter-spacing: 1.5px; margin-top: 16px; }
+  .login-brand-en { font-size: 10px; letter-spacing: 3.5px; color: #7dd3fc; margin-top: 5px; text-transform: uppercase; }
+  .login-tagline { font-size: 13px; color: #94a3b8; line-height: 1.8; margin: 14px 0 16px; }
+  .login-viz { margin-top: auto; }
+  .login-viz svg { width: 100%; height: auto; display: block; }
+  .login-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .login-tag { font-size: 11px; padding: 4px 11px; border-radius: 999px; border: 1px solid rgba(56,189,248,.35); color: #7dd3fc; background: rgba(56,189,248,.08); }
+  .login-form { padding: 38px 34px 30px; display: flex; flex-direction: column; justify-content: center; }
+  .login-title { font-size: 22px; font-weight: 700; color: #f1f5f9; }
+  .login-sub { font-size: 13px; color: #94a3b8; margin: 6px 0 22px; line-height: 1.6; }
+  .login-field label { display: block; font-size: 12px; color: #94a3b8; margin-bottom: 6px; }
+  .login-inputwrap { position: relative; display: flex; align-items: center; background: rgba(15,23,42,.6); border: 1px solid rgba(148,163,184,.25); border-radius: 10px; transition: border-color .15s, box-shadow .15s; }
+  .login-inputwrap:focus-within { border-color: #38bdf8; box-shadow: 0 0 0 3px rgba(56,189,248,.15); }
+  .login-lock { position: absolute; left: 12px; width: 16px; height: 16px; color: #64748b; pointer-events: none; }
+  .login-inputwrap input { width: 100%; background: transparent; border: none; outline: none; color: #f1f5f9; font-size: 16px; padding: 12px 44px 12px 38px; }
+  .login-inputwrap input::placeholder { color: #64748b; }
+  .login-eye { position: absolute; right: 6px; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; background: none; border: none; color: #64748b; border-radius: 8px; }
+  .login-eye:hover { color: #94a3b8; }
+  .login-eye svg { width: 18px; height: 18px; }
+  .login-eye .eye-off { display: none; }
+  .login-eye.on .eye-on { display: none; }
+  .login-eye.on .eye-off { display: block; }
+  .sync-err { font-size: 12px; color: #f87171; min-height: 18px; margin: 8px 0 4px; text-align: left; }
+  .login-btn { width: 100%; padding: 12px; border: none; border-radius: 10px; background: linear-gradient(135deg, #0ea5e9, #6366f1); color: #fff; font-size: 15px; font-weight: 600; letter-spacing: 2px; cursor: pointer; box-shadow: 0 8px 24px rgba(14,165,233,.35); transition: transform .15s, box-shadow .15s; }
+  .login-btn:hover { transform: translateY(-1px); box-shadow: 0 12px 30px rgba(14,165,233,.45); }
+  .login-btn:active { transform: translateY(0); }
+  .login-feats { display: flex; justify-content: center; gap: 16px; margin-top: 18px; font-size: 11.5px; color: #7c8ba1; flex-wrap: wrap; }
+  .login-feats span { display: inline-flex; align-items: center; gap: 5px; }
+  .login-feats svg { width: 14px; height: 14px; color: #38bdf8; opacity: .85; }
+  .login-tip { font-size: 11px; color: #64748b; margin: 14px 0 0; line-height: 1.6; text-align: center; }
+  body.app-locked .page { display: none; }
+  .boot-screen { position: fixed; inset: 0; z-index: 280; display: flex; align-items: center; justify-content: center; background: linear-gradient(180deg, #e9f2fb 0%, #f2f6fa 100%); padding: 24px; }
+  .boot-card { text-align: center; max-width: 380px; }
+  .boot-spinner { width: 38px; height: 38px; margin: 0 auto 18px; border: 3px solid #cfe0ee; border-top-color: #2f86d6; border-radius: 50%; animation: bootspin .8s linear infinite; }
+  @keyframes bootspin { to { transform: rotate(360deg); } }
+  .boot-title { font-size: 18px; font-weight: 700; color: #0d3352; line-height: 1.5; }
+  .boot-sub { font-size: 13px; color: #5f7d95; margin-top: 12px; line-height: 1.9; }
+  .boot-err { margin-top: 20px; }
+  .boot-err-text { font-size: 13px; color: #dc2626; margin-bottom: 14px; }
+  .boot-btn { width: 100%; padding: 11px; border: none; border-radius: 10px; background: linear-gradient(135deg, #0ea5e9, #6366f1); color: #fff; font-size: 14px; font-weight: 600; letter-spacing: 1px; cursor: pointer; }
+  @media (max-width: 760px) {
+    .login-card { grid-template-columns: 1fr; width: min(420px, 94vw); }
+    .login-brand { padding: 26px 24px 18px; border-right: none; border-bottom: 1px solid rgba(148,163,184,.14); }
+    .login-brand-name { font-size: 21px; margin-top: 12px; }
+    .login-tagline { margin: 8px 0 4px; font-size: 12px; }
+    .login-viz { display: none; }
+    .login-tags { margin-top: 10px; }
+    .login-form { padding: 24px 24px 26px; }
+    .login-title { font-size: 19px; }
+    .login-sub { margin-bottom: 18px; }
+  }
+  @media (max-width: 380px) {
+    .login-brand-name { font-size: 19px; }
+    .login-feats { gap: 10px; font-size: 10.5px; }
+  }
   .settings-form { display: grid; gap: 12px; max-width: 430px; }
   .settings-form .field input, .settings-form .field textarea { width: 100%; }
   .settings-form .field input[type=checkbox] { width: auto; }
@@ -221,9 +281,9 @@
   .toast { background: #0d3352; color: #fff; padding: 8px 14px; border-radius: 8px; font-size: 13px; box-shadow: 0 6px 18px rgba(13,42,66,.3); max-width: 320px; }
   .toast.ok { background: #16a34a; } .toast.warn { background: #b45309; }
 
-  @media (max-width: 1400px) { .metric-row { grid-template-columns: repeat(3, 1fr); } }
-  @media (max-width: 1100px) { .overall-grid { grid-template-columns: 1fr; } }
-  @media (max-width: 760px) { .kpi-row { grid-template-columns: 1fr; } .metric-row { grid-template-columns: repeat(2, 1fr); } body { padding: 8px; } .panel { padding: 14px; } }
+  @media (max-width: 1400px) { .metric-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 1100px) { .overall-grid { grid-template-columns: minmax(0, 1fr); } .left, .right { min-width: 0; } }
+  @media (max-width: 760px) { .kpi-row { grid-template-columns: minmax(0, 1fr); } .metric-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } body { padding: 8px; } .panel { padding: 14px; } }
 
   /* ===== 移动端适配（≤640px 手机主档） ===== */
   @media (max-width: 640px) {
@@ -266,7 +326,7 @@
     .dline { gap: 2px; }
     .dnum { font-size: 10px; }
     .pl-badge { font-size: 8px; padding: 1px 3px; border-radius: 6px; }
-    .damt { font-size: 9px; }
+    .damt { font-size: 9px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
     .chip { font-size: 9px; padding: 1px 3px; }
     /* 微投视图 */
     .ad-head { gap: 8px; margin-bottom: 10px; }
@@ -278,7 +338,7 @@
     .metric-row { gap: 10px; }
     .metric { padding: 10px 12px; }
     .m-top { flex-direction: column; align-items: flex-start; gap: 2px; }
-    .m-sub { font-size: 10px; }
+    .m-sub { font-size: 10px; white-space: normal; }
     .m-sub:empty { display: none; }
     .m-val { font-size: 20px; margin-top: 6px; word-break: break-all; }
     .m-foot { font-size: 10px; margin-top: 8px; padding-top: 6px; }
@@ -296,7 +356,7 @@
     .modal-body { padding: 12px 14px 14px; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
     .day-summary { font-size: 12px; gap: 8px; padding: 8px 10px; }
     /* 录入表单：两列网格，16px 输入防 iOS 聚焦缩放 */
-    .entry-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; padding: 12px; }
+    .entry-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: end; padding: 12px; }
     .entry-form .field input, .entry-form .field select { width: 100%; font-size: 16px; padding: 8px; }
     .entry-form .field.grow { grid-column: 1 / -1; min-width: 0; }
     .entry-form button[type=submit], .entry-form #ordCancelEdit { grid-column: 1 / -1; }
@@ -308,7 +368,7 @@
     td { font-size: 12px; padding: 6px 8px; }
     .del-btn, .edit-btn { font-size: 12px; padding: 4px 6px; }
     .acct-ops .edit-btn, .acct-ops .del-btn { padding: 6px 10px; }
-    .role-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .role-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .role-task .edit-btn { padding: 6px 10px; }
     .rank-sort select { font-size: 16px; }
     .settings-form { max-width: none; }
@@ -317,6 +377,21 @@
     .data-actions .btn { flex: 1 1 calc(50% - 5px); }
     #toasts { left: 12px; right: 12px; bottom: 12px; }
     .toast { max-width: none; }
+    /* 顶栏降噪：隐藏时钟 / 刷新时间，录入按钮独占一行 */
+    .statusbar .muted, .statusbar .spacer { display: none; }
+    .statusbar .btn.primary { flex: 1 1 100%; }
+    .overall .desc, .ad-head .desc { display: none; }
+    /* 14 天柱状图适配屏宽（仅两端日期标签，放大字号保证可读） */
+    #barChart svg { min-width: 0; }
+    #barChart svg text { font-size: 26px; }
+    /* 表格：表头与日期 / 状态标签不换行，横向滑动查看其余列 */
+    th { white-space: nowrap; }
+    td:first-child { white-space: nowrap; }
+    .tag { display: inline-block; white-space: nowrap; }
+    .del-btn, .edit-btn { padding: 6px 8px; min-height: 32px; }
+  }
+  @supports (height: 1dvh) {
+    @media (max-width: 640px) { .modal { max-height: 94dvh; } }
   }
   /* ===== 小屏手机（≤380px）微调 ===== */
   @media (max-width: 380px) {
@@ -325,8 +400,8 @@
     .damt { font-size: 8.5px; }
     .pl-badge { font-size: 7.5px; padding: 1px 2px; }
     .cal-cell { padding: 3px 1px; }
-    .entry-form { grid-template-columns: 1fr; }
-    .role-grid { grid-template-columns: 1fr; }
+    .entry-form { grid-template-columns: minmax(0, 1fr); }
+    .role-grid { grid-template-columns: minmax(0, 1fr); }
   }
 </style>
 </head>
@@ -494,7 +569,7 @@
     <p class="form-hint">付费佣金 = 微投投放后归因窗口内同标签订单的佣金；ROI = 付费佣金 ÷ 微投；未打标签的记录计入「未归属」行。排行与上方日期范围联动。</p>
   </section>
 
-  <p class="foot-note" id="footNote">AI 内容指挥台 · 数据仅保存在当前浏览器 localStorage · 建议在「数据录入 / 管理 → 设置」中定期导出备份</p>
+  <p class="foot-note" id="footNote">电商数据驾驶舱 · 数据存储在云端数据库（Cloudflare D1）· 换设备打开同一网址即可恢复</p>
 </div>
 
 <div class="overlay hidden" id="overlay">
@@ -599,9 +674,9 @@
           <div class="field check-field"><label><input type="checkbox" id="setRoles"> 显示角色视图（计划 / 巡检 / 复盘 / 发布看板）</label></div>
           <div><button class="btn primary" type="submit">保存设置</button></div>
         </form>
-        <p class="form-hint">目标、佣金率与数据按当前视频号独立保存；在「账号」页可新建 / 切换视频号。「内容 / 选品」选项在此维护：下方每行一个输入后保存即新增；点 ✎ 重命名，已用记录自动同步（改成已有名称可合并）；点 × 删除，已被记录使用的会先确认并清除记录上的该标签。下方导出 / 导入 / 演示 / 清空仅作用于当前视频号。</p>
+        <p class="form-hint">目标、佣金率与数据按当前视频号独立保存；在「账号」页可新建 / 切换视频号。「内容 / 选品」选项在此维护：下方每行一个输入后保存即新增；点 ✎ 重命名，已用记录自动同步（改成已有名称可合并）；点 × 删除，已被记录使用的会先确认并清除记录上的该标签。导出为全部视频号完整备份；导入支持整份还原（替换全部视频号）或旧版单号备份（仅覆盖当前视频号）；演示 / 清空仅作用于当前视频号。</p>
         <div class="data-actions">
-          <button id="exportBtn" class="btn ghost" type="button">导出备份 (JSON)</button>
+          <button id="exportBtn" class="btn ghost" type="button">导出全部备份 (JSON)</button>
           <button id="importBtn" class="btn ghost" type="button">导入备份</button>
           <button id="demoBtn" class="btn ghost" type="button">载入演示数据</button>
           <button id="clearBtn" class="btn danger" type="button">清空全部数据</button>
@@ -613,18 +688,90 @@
   </div>
 </div>
 
-  <div class="overlay hidden" id="tokenOverlay">
-    <div class="modal token-modal">
-      <div class="modal-head"><b>解锁云端数据</b></div>
-      <div class="modal-body">
-        <p class="token-tip">输入访问口令后自动同步云端经营数据，换浏览器、换设备打开同一网址都能恢复；本机始终保留离线副本。</p>
-        <div class="field"><label>访问口令</label><input type="password" id="tokenInput" autocomplete="current-password" placeholder="部署时在 Cloudflare 后台设置的 ACCESS_TOKEN"></div>
-        <p class="sync-err" id="tokenErr"></p>
-        <div class="token-actions">
-          <button class="btn primary" id="tokenUnlock" type="button">解锁并同步</button>
-          <button class="btn" id="tokenSkip" type="button">暂不解锁，仅本机使用</button>
+  <div class="login-screen hidden" id="tokenOverlay">
+    <div class="login-bg" aria-hidden="true">
+      <div class="login-glow g1"></div>
+      <div class="login-glow g2"></div>
+      <div class="login-gridlines"></div>
+    </div>
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="login-logo">
+          <svg width="44" height="44" viewBox="0 0 44 44" fill="none" aria-hidden="true">
+            <defs><linearGradient id="lgLogo" x1="0" y1="0" x2="44" y2="44"><stop stop-color="#0ea5e9"/><stop offset="1" stop-color="#6366f1"/></linearGradient></defs>
+            <rect x="1.5" y="1.5" width="41" height="41" rx="11" fill="url(#lgLogo)" fill-opacity=".16" stroke="url(#lgLogo)" stroke-width="1.5"/>
+            <rect x="11" y="22" width="5" height="11" rx="2" fill="#38bdf8"/>
+            <rect x="19.5" y="15" width="5" height="18" rx="2" fill="#818cf8"/>
+            <rect x="28" y="10" width="5" height="23" rx="2" fill="#34d399"/>
+          </svg>
+        </div>
+        <div class="login-brand-name">电商数据驾驶舱</div>
+        <div class="login-brand-en">E-Commerce Data Cockpit</div>
+        <p class="login-tagline">订单 · 佣金 · 微投<br>一屏掌握视频号电商经营全貌</p>
+        <div class="login-viz" aria-hidden="true">
+          <svg viewBox="0 0 300 120" fill="none">
+            <defs>
+              <linearGradient id="lgLine" x1="0" y1="0" x2="300" y2="0"><stop stop-color="#38bdf8"/><stop offset="1" stop-color="#818cf8"/></linearGradient>
+              <linearGradient id="lgArea" x1="0" y1="0" x2="0" y2="120"><stop stop-color="#38bdf8" stop-opacity=".28"/><stop offset="1" stop-color="#38bdf8" stop-opacity="0"/></linearGradient>
+            </defs>
+            <g stroke="rgba(148,163,184,.12)" stroke-width="1"><line x1="0" y1="30" x2="300" y2="30"/><line x1="0" y1="60" x2="300" y2="60"/><line x1="0" y1="90" x2="300" y2="90"/></g>
+            <g fill="rgba(56,189,248,.22)">
+              <rect x="14" y="78" width="16" height="32" rx="3"/><rect x="54" y="66" width="16" height="44" rx="3"/><rect x="94" y="82" width="16" height="28" rx="3"/><rect x="134" y="52" width="16" height="58" rx="3"/><rect x="174" y="60" width="16" height="50" rx="3"/><rect x="214" y="38" width="16" height="72" rx="3"/><rect x="254" y="26" width="16" height="84" rx="3"/>
+            </g>
+            <path d="M0 92 C40 84 60 66 90 68 S150 40 180 44 S240 22 300 12 L300 120 L0 120 Z" fill="url(#lgArea)"/>
+            <path d="M0 92 C40 84 60 66 90 68 S150 40 180 44 S240 22 300 12" stroke="url(#lgLine)" stroke-width="2.5" stroke-linecap="round"/>
+            <circle cx="180" cy="44" r="6" fill="#38bdf8" opacity=".25"/><circle cx="180" cy="44" r="3" fill="#38bdf8"/>
+            <circle cx="300" cy="12" r="6" fill="#818cf8" opacity=".25"/><circle cx="297" cy="12" r="3" fill="#818cf8"/>
+          </svg>
+        </div>
+        <div class="login-tags">
+          <span class="login-tag">GMV 统计</span><span class="login-tag">ROI 分析</span><span class="login-tag">盈亏跟踪</span>
         </div>
       </div>
+      <div class="login-form">
+        <h1 class="login-title">欢迎回来</h1>
+        <p class="login-sub">输入访问口令，登录并同步云端经营数据</p>
+        <div class="login-field">
+          <label for="tokenInput">访问口令</label>
+          <div class="login-inputwrap">
+            <svg class="login-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <input type="password" id="tokenInput" autocomplete="current-password" placeholder="请输入访问口令">
+            <button id="tokenEye" class="login-eye" type="button" aria-label="显示口令">
+              <svg class="eye-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+            </button>
+          </div>
+        </div>
+        <p class="sync-err" id="tokenErr"></p>
+        <button class="login-btn" id="tokenUnlock" type="button">登录并同步</button>
+        <div class="login-feats">
+          <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>云端同步</span>
+          <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>多设备通用</span>
+          <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>口令保护</span>
+        </div>
+        <p class="login-tip">每台设备只需登录一次 · 之后打开自动登录并同步</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 云端加载态：静态声明，仅切换显隐 -->
+  <div class="boot-screen hidden" id="loadOverlay">
+    <div class="boot-card">
+      <div class="boot-spinner" id="loadSpinner"></div>
+      <div class="boot-title">正在从云端加载数据…</div>
+      <div class="boot-sub">数据存储在云端数据库，请稍候</div>
+      <div class="boot-err hidden" id="loadErr">
+        <div class="boot-err-text">加载失败，请检查网络后重试</div>
+        <button class="boot-btn" id="loadRetry" type="button">重新加载</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- file:// 本地双击打开提示：本版本数据在云端，需通过部署后的网址访问 -->
+  <div class="boot-screen hidden" id="fileNotice">
+    <div class="boot-card">
+      <div class="boot-title">请通过部署后的网址访问</div>
+      <div class="boot-sub">本版本的数据存储在云端数据库（Cloudflare D1），<br>本地双击打开（file://）无法连接数据库。<br>请打开部署后的 https 网址登录使用。</div>
     </div>
   </div>
 
@@ -817,12 +964,10 @@ const WB = (function () {
 (function () {
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const LS_KEY = 'ai-workbench-v1';
   const TYPE_LABEL = { plan: '计划', check: '巡检', review: '复盘', publish: '发布' };
   const TYPE_CHIP = { plan: '计', check: '巡', review: '复', publish: '发' };
   const TYPE_ORDER = ['plan', 'check', 'review', 'publish'];
   const STATUS_LABEL = { settled: '成交', refund: '退款', other: '其他' };
-  let storageOk = true;
 
   function toast(msg, type) {
     const box = $('toasts');
@@ -833,46 +978,29 @@ const WB = (function () {
     while (box.children.length > 3) box.removeChild(box.firstChild);
     setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 2600);
   }
-  const ACCT_INDEX_KEY = 'ai-workbench-v1-accounts';
-  const ACTIVE_KEY = 'ai-workbench-v1-active';
-  const acctKey = id => 'ai-workbench-v1-acct-' + id;
+  const ACTIVE_KEY = 'ai-workbench-v1-active';   // 仅界面偏好：记住当前选中的视频号
   const today = WB.todayKey();
   const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const validData = d => !!(d && d.settings && Array.isArray(d.orders) && Array.isArray(d.spends) && Array.isArray(d.tasks));
-  function persistData(id, d) { try { localStorage.setItem(acctKey(id), JSON.stringify(d)); } catch (e) { storageOk = false; } }
+  // 云端唯一数据源：业务数据只存内存 dataCache + 云端数据库，不再写 localStorage。
+  // persistData/persistAccounts 先只更新内存，同步层初始化后再包一层「触发推送云端」。
+  const dataCache = {};
+  function persistData(id, d) { dataCache[id] = d; }
   function persist(d) { persistData(state.accountId, d); }
-  function persistAccounts() { try { localStorage.setItem(ACCT_INDEX_KEY, JSON.stringify(state.accounts)); } catch (e) { storageOk = false; } }
-  function readAccountData(id) { try { const raw = localStorage.getItem(acctKey(id)); if (raw) { const d = JSON.parse(raw); if (validData(d)) return d; } } catch (e) { storageOk = false; } return null; }
-  function loadAccountData(id, fallbackName) { const d = readAccountData(id); if (d) return d; const nd = WB.emptyData(fallbackName); persistData(id, nd); return nd; }
-  function initAccounts() {
-    let accounts = null;
-    try { const raw = localStorage.getItem(ACCT_INDEX_KEY); if (raw) { const arr = JSON.parse(raw); if (Array.isArray(arr) && arr.length && arr.every(a => a && a.id && a.name)) accounts = arr; } } catch (e) { storageOk = false; }
-    if (accounts) return accounts;
-    let legacy = null;
-    try { const raw = localStorage.getItem(LS_KEY); if (raw) { const d = JSON.parse(raw); if (validData(d)) legacy = d; } } catch (e) {}
-    const id = uid('a');
-    const name = (legacy && legacy.settings.accountName) || '我的视频号';
-    const d = legacy || WB.seedData(today);
-    accounts = [{ id, name, createdAt: Date.now() }];
-    try {
-      localStorage.setItem(acctKey(id), JSON.stringify(d));
-      localStorage.setItem(ACCT_INDEX_KEY, JSON.stringify(accounts));
-      localStorage.setItem(ACTIVE_KEY, id);
-    } catch (e) { storageOk = false; }
-    return accounts;
-  }
+  function persistAccounts() { /* 账号列表已在 state.accounts 内存中，由同步层推送云端 */ }
+  function readAccountData(id) { const d = dataCache[id]; return validData(d) ? d : null; }
+  function loadAccountData(id, fallbackName) { const d = readAccountData(id); if (d) return d; const nd = WB.emptyData(fallbackName); dataCache[id] = nd; return nd; }
   const rateOf = () => { const r = Number(state.data.settings.commissionRate); return Number.isFinite(r) ? r : 50; };
   const winOf = () => { const w = Number(state.data.settings.attributionDays); return Number.isFinite(w) && w >= 1 ? Math.round(w) : 7; };
   const parseOpts = v => { const out = [], seen = new Set(); String(v == null ? '' : v).split(/\r?\n/).forEach(x => { const t = x.trim(); if (t && t.length <= 40 && !seen.has(t)) { seen.add(t); out.push(t); } }); return out; };
 
   const mqCompact = window.matchMedia('(max-width: 640px)');
-  const accounts = initAccounts();
-  let activeId = null;
-  try { activeId = localStorage.getItem(ACTIVE_KEY); } catch (e) { storageOk = false; }
-  if (!accounts.some(a => a.id === activeId)) activeId = accounts[0].id;
+  // 启动时不读本地业务数据；账号与数据在登录后从云端拉取填充。preferredId 仅用于挑回上次选中的视频号。
+  let preferredId = null;
+  try { preferredId = localStorage.getItem(ACTIVE_KEY); } catch (e) {}
   const state = {
-    accountId: activeId, accounts,
-    data: loadAccountData(activeId, (accounts.find(a => a.id === activeId) || {}).name),
+    accountId: '', accounts: [],
+    data: WB.emptyData(''),
     selectedKey: today, dayKey: null, editingOrderId: null,
     calY: Number(today.slice(0, 4)), calM: Number(today.slice(5, 7)) - 1,
     adStart: today.slice(0, 8) + '01', adEnd: WB.monthEndKey(today),
@@ -1112,14 +1240,12 @@ const WB = (function () {
     $('trendChart').innerHTML = trendSvg(series, state.lineShow);
   }
 
-  function renderAccount() { const nm = state.data.settings.accountName || '我的视频号'; $('acctTitle').textContent = nm; document.title = nm + ' · AI 内容指挥台'; }
+  function renderAccount() { const nm = state.data.settings.accountName || '我的视频号'; $('acctTitle').textContent = nm; document.title = nm + ' · 电商数据驾驶舱'; }
   function renderAll() {
     renderAccount(); renderKpis(); renderTodos(); renderCalendar(); renderAd();
     $('rolesPanel').classList.toggle('hidden', !state.data.settings.showRoles);
     if (state.data.settings.showRoles) renderRoles();
     fillTagSelects(); renderOptChips();
-    $('footNote').classList.toggle('warn', !storageOk);
-    if (!storageOk) $('footNote').textContent = '⚠ 当前浏览器 localStorage 不可用，数据仅保留在内存中，关闭页面会丢失，请及时导出备份';
   }
 
   function renderDaySummary() {
@@ -1136,9 +1262,10 @@ const WB = (function () {
     state.dayKey = dateKey || null;
     if (dateKey) { state.filters = { orders: dateKey, spends: dateKey, tasks: dateKey }; $('ordDate').value = dateKey; $('spdDate').value = dateKey; $('tskDate').value = dateKey; $('qDate').value = dateKey; }
     $('overlay').classList.remove('hidden');
+    document.body.classList.add('modal-open');
     syncTabs(); renderLists(); fillSettings(); renderDaySummary();
   }
-  function closeModal() { $('overlay').classList.add('hidden'); }
+  function closeModal() { $('overlay').classList.add('hidden'); document.body.classList.remove('modal-open'); }
   function syncTabs() {
     document.querySelectorAll('.tab-btn').forEach(b => {
       const t = b.dataset.tab;
@@ -1231,7 +1358,7 @@ const WB = (function () {
     const a = state.accounts.find(x => x.id === id);
     if (!a || id === state.accountId) return;
     state.accountId = id;
-    try { localStorage.setItem(ACTIVE_KEY, id); } catch (e) { storageOk = false; }
+    try { localStorage.setItem(ACTIVE_KEY, id); } catch (e) {}
     state.data = loadAccountData(id, a.name);
     resetViewState();
     renderAll(); renderLists(); fillSettings();
@@ -1254,8 +1381,8 @@ const WB = (function () {
     if (state.accounts.length <= 1) { toast('至少保留一个视频号', 'warn'); return; }
     if (!confirm('删除视频号「' + a.name + '」及其全部订单、微投、任务数据？此操作不可恢复。')) return;
     state.accounts = state.accounts.filter(x => x.id !== id);
+    delete dataCache[id];
     persistAccounts();
-    try { localStorage.removeItem(acctKey(id)); } catch (e) { storageOk = false; }
     if (id === state.accountId) switchAccount(state.accounts[0].id);
     else renderAccounts();
     toast('已删除视频号「' + a.name + '」', 'warn');
@@ -1431,11 +1558,15 @@ const WB = (function () {
     toast('已删除记录');
   });
 
+  // 全量备份：导出全部视频号及各自数据/设置（云端之外的唯一逃生通道）；导入侧兼容旧版单视频号格式
   $('exportBtn').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify(state.data, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'workbench-backup-' + (state.data.settings.accountName || '账号').replace(/[\\/:*?"<>|\s]+/g, '_') + '-' + today.replace(/-/g, '') + '.json'; a.click();
+    const snap = buildSnapshot();
+    const backup = { format: 'ai-workbench-backup', version: 2, exportedAt: new Date().toISOString(),
+      accounts: Object.keys(snap.accounts).map(id => Object.assign({ id }, snap.accounts[id])) };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'workbench-backup-all-' + today.replace(/-/g, '') + '.json'; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 3000);
-    toast('已导出备份', 'ok');
+    toast('已导出全部 ' + backup.accounts.length + ' 个视频号备份', 'ok');
   });
   $('importBtn').addEventListener('click', () => $('importFile').click());
   $('importFile').addEventListener('change', () => {
@@ -1443,14 +1574,33 @@ const WB = (function () {
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const d = JSON.parse(String(reader.result));
-        if (!d || !d.settings || !Array.isArray(d.orders) || !Array.isArray(d.spends) || !Array.isArray(d.tasks)) throw new Error('格式不符');
-        if (!confirm('导入将覆盖当前视频号「' + (state.data.settings.accountName || '') + '」的全部数据，确认继续？')) return;
-        if (!d.settings.accountName) d.settings.accountName = state.data.settings.accountName || '我的视频号';
-        const a = state.accounts.find(x => x.id === state.accountId);
-        if (a) { a.name = d.settings.accountName; persistAccounts(); }
-        state.data = d; persist(d); touchRefresh(); renderAll(); renderLists(); fillSettings();
-        toast('导入成功', 'ok');
+        const parsed = JSON.parse(String(reader.result));
+        if (parsed && parsed.format === 'ai-workbench-backup' && Array.isArray(parsed.accounts)) {
+          // 新版全量备份：整份还原全部视频号（替换当前账号与数据，随后同步到云端）
+          const list = parsed.accounts.filter(x => x && validData(x.data));
+          if (!list.length) throw new Error('备份中没有有效的视频号数据');
+          if (list.length > 50) throw new Error('备份中视频号数量超过 50 个上限');
+          if (!confirm('导入将用备份中的 ' + list.length + ' 个视频号替换当前全部视频号与数据，并同步到云端（其他设备也会更新），确认继续？')) { $('importFile').value = ''; return; }
+          const accounts = {};
+          for (const x of list) {
+            const id = (typeof x.id === 'string' && x.id && x.id.length <= 64) ? x.id : uid('a');
+            accounts[id] = { name: String(x.name || x.data.settings.accountName || '视频号').slice(0, 60), createdAt: Number(x.createdAt) || Date.now(), data: x.data };
+          }
+          applyRemote({ accounts });
+          touchRefresh();
+          persistAccounts(); // 触发云端同步
+          toast('已还原 ' + Object.keys(accounts).length + ' 个视频号', 'ok');
+        } else {
+          // 旧版单视频号备份：仅覆盖当前视频号
+          const d = parsed;
+          if (!d || !d.settings || !Array.isArray(d.orders) || !Array.isArray(d.spends) || !Array.isArray(d.tasks)) throw new Error('格式不符');
+          if (!confirm('导入将覆盖当前视频号「' + (state.data.settings.accountName || '') + '」的全部数据，确认继续？')) { $('importFile').value = ''; return; }
+          if (!d.settings.accountName) d.settings.accountName = state.data.settings.accountName || '我的视频号';
+          const a = state.accounts.find(x => x.id === state.accountId);
+          if (a) { a.name = d.settings.accountName; persistAccounts(); }
+          state.data = d; persist(d); touchRefresh(); renderAll(); renderLists(); fillSettings();
+          toast('导入成功', 'ok');
+        }
       } catch (err) { alert('导入失败：' + err.message); }
       $('importFile').value = '';
     };
@@ -1470,12 +1620,11 @@ const WB = (function () {
     toast('已清空记录', 'warn');
   });
 
-  // ---- 云端同步（Cloudflare Workers + D1）：http(s) 打开时启用，file:// 双击打开仍为纯本机模式 ----
-  const SYNC_TOKEN_KEY = 'ai-workbench-v1-token';
-  const SYNC_BACKUP_KEY = 'ai-workbench-v1-backup';
-  const sync = { enabled: location.protocol === 'http:' || location.protocol === 'https:', token: '', status: 'off', timer: null, pushing: false, dirty: false, serverRev: 0, applying: false };
+  // ---- 云端同步（Cloudflare Workers + D1）：数据库为唯一数据源，本地不存业务数据 ----
+  const SYNC_TOKEN_KEY = 'ai-workbench-v1-token';   // 本地仅保存登录口令
+  const sync = { enabled: location.protocol === 'http:' || location.protocol === 'https:', token: '', status: 'off', timer: null, pushing: false, dirty: false, serverRev: 0, applying: false, booted: false, failNotified: false };
   try { sync.token = localStorage.getItem(SYNC_TOKEN_KEY) || ''; } catch (e) {}
-  const SYNC_TEXT = { off: '', locked: '☁ 未解锁', syncing: '☁ 同步中…', ok: '☁ 已同步', offline: '☁ 离线', error: '☁ 同步失败' };
+  const SYNC_TEXT = { off: '', locked: '☁ 未登录', syncing: '☁ 同步中…', ok: '☁ 已同步', offline: '☁ 离线', error: '☁ 同步失败' };
   const syncTime = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
   function setSyncStatus(s) {
     sync.status = s;
@@ -1483,8 +1632,25 @@ const WB = (function () {
     chip.className = 'sync-chip ' + s + (sync.enabled ? '' : ' hidden');
     const t = SYNC_TEXT[s] || '';
     chip.textContent = s === 'ok' ? t + ' ' + syncTime() : t;
-    chip.title = s === 'locked' ? '点击输入访问口令，解锁云端数据' : s === 'ok' ? '数据已保存到云端，点击立即同步' : s === 'offline' ? '当前离线，数据保存在本机，联网后自动同步' : s === 'error' ? '同步失败，点击重试' : '云端同步状态';
-    if (sync.enabled && storageOk) $('footNote').textContent = 'AI 内容指挥台 · 数据自动同步到云端（Cloudflare D1），本机保留离线副本 · 换设备打开同一网址即可恢复';
+    chip.title = s === 'locked' ? '点击重新登录' : s === 'ok' ? '数据已保存到云端，点击立即同步' : s === 'offline' ? '当前离线，修改暂存内存，联网后自动同步' : s === 'error' ? '同步失败，点击重试' : '云端同步状态';
+    const locked = sync.enabled && s === 'locked';
+    document.body.classList.toggle('app-locked', locked);
+    $('tokenOverlay').classList.toggle('hidden', !locked);
+    if (sync.enabled) $('footNote').textContent = '电商数据驾驶舱 · 数据存储在云端数据库（Cloudflare D1）· 换设备打开同一网址即可恢复 · 建议偶尔导出 JSON 备份';
+  }
+  // 启动加载态 / file:// 提示：均为静态元素，仅切换显隐
+  function showLoading() { $('loadOverlay').classList.remove('hidden'); $('loadErr').classList.add('hidden'); $('loadSpinner').classList.remove('hidden'); }
+  function showLoadError() { $('loadOverlay').classList.remove('hidden'); $('loadSpinner').classList.add('hidden'); $('loadErr').classList.remove('hidden'); }
+  function hideLoading() { $('loadOverlay').classList.add('hidden'); }
+  function markBooted() { sync.booted = true; hideLoading(); }
+  // 云端为空且本机也无账号时（首次部署），初始化一个默认视频号，避免上传空快照被服务端拒绝
+  function ensureLocalAccount() {
+    if (state.accounts.length) return;
+    const id = uid('a');
+    state.accounts = [{ id, name: '我的视频号', createdAt: Date.now() }];
+    state.accountId = id;
+    state.data = WB.emptyData('我的视频号');
+    dataCache[id] = state.data;
   }
   function buildSnapshot() {
     const accounts = {};
@@ -1494,57 +1660,91 @@ const WB = (function () {
     }
     return { accounts };
   }
-  async function syncApi(method, body) {
-    const res = await fetch('/api/data', { method, headers: { 'Content-Type': 'application/json', 'X-Access-Token': sync.token }, body: body ? JSON.stringify(body) : undefined });
+  async function syncApi(method, body, keepalive) {
+    const res = await fetch('/api/data', { method, headers: { 'Content-Type': 'application/json', 'X-Access-Token': sync.token }, body: body ? JSON.stringify(body) : undefined, keepalive: !!keepalive });
     if (res.status === 401) { setSyncStatus('locked'); const err = new Error('口令错误'); err.code = 401; throw err; }
     if (!res.ok) { const err = new Error('HTTP ' + res.status); err.code = res.status; throw err; }
     return res.json();
+  }
+  // 冲突合并：按记录 id 取并集，本机（正在编辑的一方）优先；保留双方新增，避免静默覆盖
+  function mergeAccounts(remote, local) {
+    const out = {};
+    const ids = Array.from(new Set([...Object.keys(remote || {}), ...Object.keys(local || {})]));
+    const union = (a, b) => { const m = {}; for (const x of (a || [])) m[x.id] = x; for (const x of (b || [])) m[x.id] = x; return Object.values(m); };
+    for (const id of ids) {
+      const r = remote && remote[id], l = local && local[id];
+      if (!r) { out[id] = l; continue; }
+      if (!l) { out[id] = r; continue; }
+      out[id] = { name: l.name || r.name, createdAt: l.createdAt || r.createdAt || 0,
+        data: { settings: Object.assign({}, r.data.settings, l.data.settings),
+          orders: union(r.data.orders, l.data.orders), spends: union(r.data.spends, l.data.spends), tasks: union(r.data.tasks, l.data.tasks) } };
+    }
+    return out;
   }
   function applyRemote(snap) {
     const ids = Object.keys(snap.accounts || {});
     if (!ids.length) return false;
     sync.applying = true;
     try {
-      try { localStorage.setItem(SYNC_BACKUP_KEY, JSON.stringify({ at: Date.now(), accounts: buildSnapshot().accounts })); } catch (e) {}
       const accounts = ids.map(id => ({ id, name: String(snap.accounts[id].name || '视频号'), createdAt: Number(snap.accounts[id].createdAt) || 0 }));
       state.accounts = accounts;
-      persistAccounts();
-      for (const id of ids) { const d = snap.accounts[id].data; if (validData(d)) persistData(id, d); }
-      if (!accounts.some(a => a.id === state.accountId)) {
-        state.accountId = accounts[0].id;
-        try { localStorage.setItem(ACTIVE_KEY, state.accountId); } catch (e) {}
-      }
-      state.data = loadAccountData(state.accountId, (accounts.find(a => a.id === state.accountId) || {}).name);
+      for (const id of ids) { const d = snap.accounts[id].data; if (validData(d)) dataCache[id] = d; }
+      let activeId = state.accountId;
+      if (!accounts.some(a => a.id === activeId)) activeId = (preferredId && accounts.some(a => a.id === preferredId)) ? preferredId : accounts[0].id;
+      state.accountId = activeId;
+      try { localStorage.setItem(ACTIVE_KEY, activeId); } catch (e) {}
+      state.data = loadAccountData(activeId, (accounts.find(a => a.id === activeId) || {}).name);
       resetViewState();
       renderAll(); renderLists(); fillSettings();
       return true;
     } finally { sync.applying = false; }
   }
-  async function pushRemote() {
+  async function pushRemote(allowRetry) {
     if (!sync.enabled || !sync.token || sync.applying || sync.pushing) return;
     sync.pushing = true; sync.dirty = false;
     setSyncStatus('syncing');
     try {
-      const res = await syncApi('PUT', buildSnapshot());
+      const payload = buildSnapshot(); payload.base_rev = sync.serverRev;
+      const res = await syncApi('PUT', payload);
       sync.serverRev = Number(res.updated_at) || Date.now();
+      sync.failNotified = false;
       setSyncStatus('ok');
     } catch (e) {
+      if (e.code === 409 && allowRetry !== false) {
+        try {
+          const snap = await syncApi('GET');
+          const merged = mergeAccounts(snap.accounts, buildSnapshot().accounts);
+          sync.serverRev = Number(snap.updated_at) || 0;
+          applyRemote({ accounts: merged });
+          sync.pushing = false;
+          await pushRemote(false);
+          if (!sync.dirty) toast('已合并其他设备的更新', 'ok');
+          return;
+        } catch (e2) { /* 合并失败则落到下方失败处理 */ }
+      }
       sync.dirty = true;
-      if (sync.status !== 'locked') setSyncStatus(navigator.onLine === false ? 'offline' : 'error');
+      if (sync.status !== 'locked') {
+        const offline = navigator.onLine === false;
+        setSyncStatus(offline ? 'offline' : 'error');
+        // 失败提示只弹一次（恢复成功后重置），避免弱网下每次重试都刷屏
+        if (!sync.failNotified) { sync.failNotified = true; toast(offline ? '当前离线，修改已暂存，联网后自动同步' : '云端保存失败，将自动重试，也可点顶栏☁手动重试', 'warn'); }
+      }
     } finally { sync.pushing = false; }
   }
-  async function pullRemote() {
+  async function pullRemote(isBoot) {
     if (!sync.enabled || !sync.token || sync.applying) return;
     setSyncStatus('syncing');
     try {
       const snap = await syncApi('GET');
       const hasServer = snap && snap.accounts && Object.keys(snap.accounts).length > 0;
-      if (!hasServer || sync.dirty) { await pushRemote(); return; }
+      if (!hasServer) { ensureLocalAccount(); sync.serverRev = 0; await pushRemote(); markBooted(); return; }
       const rev = Number(snap.updated_at) || 0;
-      if (rev !== sync.serverRev) { sync.serverRev = rev; applyRemote(snap); }
-      setSyncStatus('ok');
+      if (isBoot || rev !== sync.serverRev) { sync.serverRev = rev; applyRemote(snap); }
+      sync.failNotified = false;
+      setSyncStatus('ok'); markBooted();
     } catch (e) {
       if (sync.status !== 'locked') setSyncStatus(navigator.onLine === false ? 'offline' : 'error');
+      if (isBoot && !sync.booted) showLoadError();
     }
   }
   function scheduleSync(delay) {
@@ -1552,12 +1752,30 @@ const WB = (function () {
     sync.dirty = true;
     if (!sync.token) return;
     clearTimeout(sync.timer);
-    sync.timer = setTimeout(() => { sync.timer = null; pushRemote(); }, delay == null ? 800 : delay);
+    sync.timer = setTimeout(() => { sync.timer = null; pushRemote(); }, delay == null ? 500 : delay);
+  }
+  // 页面隐藏/关闭时的兜底上传：keepalive 请求可在页面卸载后继续发送，
+  // 覆盖 iOS Safari beforeunload 不可靠、防抖窗口内关页丢录入的场景。
+  function flushOnHide() {
+    if (!sync.enabled || !sync.token || !sync.booted || sync.applying || sync.status === 'locked') return;
+    if (!sync.dirty && !sync.pushing) return;
+    try {
+      const payload = buildSnapshot(); payload.base_rev = sync.serverRev;
+      // keepalive 有 64KB 配额：超限则保留正常防抖 + beforeunload 提醒兜底
+      if (new Blob([JSON.stringify(payload)]).size > 60000) return;
+      if (sync.timer) { clearTimeout(sync.timer); sync.timer = null; }
+      syncApi('PUT', payload, true).then(res => {
+        const rev = Number(res.updated_at) || 0;
+        if (rev > sync.serverRev) sync.serverRev = rev;
+        // 页面若仍存活：无在途推送、无新编辑时才清 dirty，避免误清隐藏期间的新改动
+        if (!sync.pushing && !sync.timer) { sync.dirty = false; sync.failNotified = false; setSyncStatus('ok'); }
+      }).catch(() => {});
+    } catch (e) {}
   }
   const localPersistData = persistData, localPersistAccounts = persistAccounts;
   persistData = function (id, d) { localPersistData(id, d); scheduleSync(); };
   persistAccounts = function () { localPersistAccounts(); scheduleSync(); };
-  function openTokenOverlay() { $('tokenErr').textContent = ''; $('tokenInput').value = ''; $('tokenOverlay').classList.remove('hidden'); setTimeout(() => $('tokenInput').focus(), 50); }
+  function openTokenOverlay() { $('tokenErr').textContent = ''; $('tokenInput').value = ''; $('tokenInput').type = 'password'; $('tokenEye').classList.remove('on'); $('tokenEye').setAttribute('aria-label', '显示口令'); $('tokenOverlay').classList.remove('hidden'); setTimeout(() => $('tokenInput').focus(), 50); }
   function closeTokenOverlay() { $('tokenOverlay').classList.add('hidden'); }
   async function tryUnlock() {
     const v = $('tokenInput').value.trim();
@@ -1570,15 +1788,17 @@ const WB = (function () {
       closeTokenOverlay();
       const hasServer = snap && snap.accounts && Object.keys(snap.accounts).length > 0;
       if (hasServer) {
-        if (sync.dirty && !confirm('云端已有数据，解锁将用云端数据覆盖本机未同步的修改（本机会自动留一份备份），继续？')) { sync.token = ''; setSyncStatus('locked'); return; }
         sync.serverRev = Number(snap.updated_at) || 0;
         applyRemote(snap);
         sync.dirty = false;
-        setSyncStatus('ok');
-        toast('已解锁，云端数据已同步', 'ok');
+        sync.failNotified = false;
+        setSyncStatus('ok'); markBooted();
+        toast('已登录，云端数据已同步', 'ok');
       } else {
-        await pushRemote();
-        toast('已解锁，本机数据已上传云端', 'ok');
+        ensureLocalAccount();
+        sync.serverRev = 0;
+        await pushRemote(); markBooted();
+        toast('已登录，已初始化云端数据', 'ok');
       }
     } catch (e) {
       if (e.code === 401) { sync.token = ''; $('tokenErr').textContent = '口令不正确，请重试'; }
@@ -1586,7 +1806,7 @@ const WB = (function () {
     }
   }
   function initSync() {
-    if (!sync.enabled) { setSyncStatus('off'); return; }
+    if (!sync.enabled) { setSyncStatus('off'); $('fileNotice').classList.remove('hidden'); document.body.classList.add('app-locked'); return; }
     setSyncStatus(sync.token ? 'syncing' : 'locked');
     $('syncChip').addEventListener('click', () => {
       if (!sync.token || sync.status === 'locked') { openTokenOverlay(); return; }
@@ -1595,12 +1815,21 @@ const WB = (function () {
     $('syncChip').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('syncChip').click(); } });
     $('tokenUnlock').addEventListener('click', tryUnlock);
     $('tokenInput').addEventListener('keydown', e => { if (e.key === 'Enter') tryUnlock(); });
-    $('tokenSkip').addEventListener('click', () => { closeTokenOverlay(); toast('暂用本机模式，点顶部「☁ 未解锁」可随时解锁', 'warn'); });
+    $('tokenEye').addEventListener('click', () => {
+      const inp = $('tokenInput'); const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      $('tokenEye').classList.toggle('on', show);
+      $('tokenEye').setAttribute('aria-label', show ? '隐藏口令' : '显示口令');
+      inp.focus();
+    });
+    $('loadRetry').addEventListener('click', () => { showLoading(); pullRemote(true); });
     window.addEventListener('online', () => { if (sync.token) { if (sync.dirty) pushRemote(); else pullRemote(); } });
-    window.addEventListener('focus', () => { if (sync.token) { if (sync.dirty) pushRemote(); else pullRemote(); } });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && sync.token) { if (sync.dirty) pushRemote(); else pullRemote(); } });
-    setInterval(() => { if (sync.token && sync.dirty && navigator.onLine !== false && !sync.pushing) pushRemote(); }, 30000);
-    if (sync.token) pullRemote(); else openTokenOverlay();
+    window.addEventListener('focus', () => { if (sync.token && sync.booted) { if (sync.dirty) pushRemote(); else pullRemote(); } });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { flushOnHide(); return; } if (sync.token && sync.booted) { if (sync.dirty) pushRemote(); else pullRemote(); } });
+    window.addEventListener('pagehide', flushOnHide);
+    setInterval(() => { if (sync.token && sync.dirty && navigator.onLine !== false && !sync.pushing) pushRemote(); }, 15000);
+    window.addEventListener('beforeunload', e => { if (sync.dirty) { e.preventDefault(); e.returnValue = ''; } });
+    if (sync.token) { showLoading(); pullRemote(true); } else { openTokenOverlay(); }
   }
 
   function tick() { const d = new Date(); $('clock').textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日 · ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
