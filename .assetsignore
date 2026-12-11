@@ -1,0 +1,12 @@
+# 静态资源忽略清单（语法同 .gitignore）：以下文件不会被上传为公开可访问的静态资源
+worker.js
+wrangler.toml
+schema.sql
+.assetsignore
+.git
+.gitignore
+.wrangler
+node_modules
+xupp
+*.md
+_verify.mjs

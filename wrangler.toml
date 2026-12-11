@@ -1,0 +1,16 @@
+# Cloudflare Workers 部署配置（推 GitHub 后由 Workers Builds 自动部署）
+# ✅ 已按你提供的值填好，无需再改
+
+name = "xupppersonale"                      # 你连接了 GitHub 的 Worker 名称
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "./"                            # 仓库根目录作为静态资源（index.html 在根目录）
+binding = "ASSETS"
+run_worker_first = ["/api/*"]               # /api/* 走 worker.js，其余直接返回静态文件
+
+[[d1_databases]]
+binding = "DB"
+database_name = "xupppersonale"             # 你的 D1 数据库名称
+database_id = "c743aead-2609-4516-9a5f-d5228058416e" # 你的 D1 Database ID

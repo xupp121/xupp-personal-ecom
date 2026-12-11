@@ -35,8 +35,8 @@
   .btn.danger { background: #fff; border-color: #f3c1c1; color: #dc2626; }
 
   .overall-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(340px, 1fr); gap: 24px; }
-  .title-row { display: flex; align-items: center; gap: 10px; }
-  h1 { font-size: 26px; color: #0d3352; }
+  .title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  h1 { font-size: 26px; color: #0d3352; line-height: 1.3; overflow-wrap: anywhere; }
   .view-badge { background: #d6ecfa; color: #1d6fa5; border: 1px solid #b7dcf5; border-radius: 6px; padding: 2px 9px; font-size: 12px; }
   .desc { font-size: 13px; color: #5f7d95; margin: 6px 0 12px; }
   .todo-strip { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: #5f7d95; margin: 0 0 12px; }
@@ -122,6 +122,22 @@
   .trend-title { font-size: 14px; font-weight: 700; color: #33566e; margin: 18px 0 4px; }
   .trend-hint { font-size: 11px; font-weight: 400; color: #7d95ab; margin-left: 8px; }
   .loss-dot { width: 8px; height: 8px; border-radius: 50%; background: #dc2626; display: inline-block; margin-right: 3px; vertical-align: middle; }
+
+  .panel.roles { background: #ffffff; border: 1px solid #e3ecf4; }
+  .role-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .role-col { background: #f6fafd; border: 1px solid #e3ecf4; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; min-height: 120px; }
+  .role-head { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #33566e; }
+  .role-head b { font-size: 14px; }
+  .role-head .btn { margin-left: auto; }
+  .role-task { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #fff; border: 1px solid #e5eef5; border-radius: 8px; padding: 6px 8px; }
+  .role-task.done { opacity: .75; }
+  .role-empty { font-size: 12px; color: #93a9bd; text-align: center; padding: 12px 0; }
+  .rank-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 6px 0 8px; }
+  .rank-sort { font-size: 12px; color: #5f7d95; display: inline-flex; align-items: center; gap: 6px; }
+  .rank-sort select { padding: 5px 8px; border: 1px solid #c9dcea; border-radius: 8px; font-size: 12px; color: #33566e; background: #fff; }
+  .presets .btn.active { background: #e3f2fd; color: #1d6fa5; border-color: #b7dcf5; font-weight: 600; }
+  .rank-wrap { max-height: 360px; }
+  .rank-un td { color: #8aa2b8; background: #f8fbfd; }
   .foot-note { font-size: 12px; color: #93a9bd; text-align: center; margin: 12px 0 4px; }
   .foot-note.warn { color: #b45309; }
 
@@ -139,10 +155,12 @@
   .entry-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; background: #f6fafd; border: 1px solid #e3ecf4; border-radius: 10px; padding: 12px; }
   .entry-form.editing { border-color: #f59e0b; background: #fffbeb; }
   .field label { display: block; font-size: 12px; color: #5f7d95; margin-bottom: 4px; }
-  .field input, .field select { padding: 6px 8px; border: 1px solid #c9dcea; border-radius: 8px; font-size: 13px; color: #33566e; background: #fff; }
+  .field input, .field select, .field textarea { padding: 6px 8px; border: 1px solid #c9dcea; border-radius: 8px; font-size: 13px; color: #33566e; background: #fff; }
+  .field textarea { font-family: inherit; line-height: 1.6; resize: vertical; min-height: 64px; }
   .field input[type=date] { width: 142px; }
   .field input[type=number] { width: 110px; }
   .field select { width: 110px; }
+  .field select.tag-select { width: 170px; }
   .field.grow { flex: 1; min-width: 150px; } .field.grow input { width: 100%; }
   .form-hint { font-size: 12px; color: #8aa2b8; margin: 8px 0 0; }
   .list-filter { display: flex; gap: 8px; align-items: center; margin: 12px 0 8px; font-size: 12px; color: #5f7d95; flex-wrap: wrap; }
@@ -158,10 +176,46 @@
   .tag-settled { background: #dcfce7; color: #16a34a; } .tag-refund { background: #fef3c7; color: #d97706; } .tag-other { background: #eef2f6; color: #64748b; }
   .tag-done { background: #dcfce7; color: #16a34a; } .tag-todo { background: #fff7ed; color: #d97706; }
   .tag-agg { background: #e0e7ff; color: #4f46e5; }
+  .tag-cell { max-width: 150px; word-break: break-all; }
+  .tag-cell .tc-p { color: #8aa2b8; font-size: 12px; }
+  .opt-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  .opt-chip { display: inline-flex; align-items: center; gap: 4px; background: #eef6fb; border: 1px solid #d5e5f0; color: #33566e; border-radius: 12px; padding: 2px 6px 2px 10px; font-size: 12px; }
+  .opt-chip button { border: none; background: none; color: #dc2626; font-size: 13px; cursor: pointer; padding: 0 2px; line-height: 1; }
+  .opt-chip .ren-btn { color: #2f86d6; }
+  .opt-empty { font-size: 12px; color: #93a9bd; }
+  .dual-bar { display: flex; gap: 8px; margin: 6px 0 8px; }
+  .line-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #c9dcea; background: #fff; color: #8aa2b8; border-radius: 14px; padding: 3px 12px; font-size: 12px; cursor: pointer; }
+  .line-chip.active { color: #33566e; border-color: #9fc3dd; background: #f2f9fd; }
+  .line-chip .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .dot-gmv { background: #2aa7c9; }
+  .dot-comm { background: #6366f1; }
+  .dot-spend { background: #3b82f6; }
+  .line-chip:not(.active) .dot { background: #c3d2de; }
+  .sync-chip { font-size: 12px; padding: 3px 10px; border-radius: 12px; border: 1px solid #c9dcea; background: #fff; color: #8aa2b8; cursor: pointer; user-select: none; white-space: nowrap; }
+  .sync-chip.ok { color: #16a34a; border-color: #bbe6c8; background: #f0fdf4; }
+  .sync-chip.syncing { color: #2f86d6; border-color: #bcd9f2; background: #f0f8ff; }
+  .sync-chip.offline { color: #d97706; border-color: #f2dcb8; background: #fffbeb; }
+  .sync-chip.error { color: #dc2626; border-color: #f2c4c4; background: #fef2f2; }
+  .sync-chip.locked { color: #8aa2b8; }
+  .token-modal { width: min(420px, 94vw); }
+  .token-tip { font-size: 13px; color: #5f7d95; margin: 0 0 12px; line-height: 1.6; }
+  .token-modal .field input { width: 100%; }
+  .sync-err { font-size: 12px; color: #dc2626; min-height: 18px; margin: 8px 0 4px; }
+  .token-actions { display: flex; gap: 10px; flex-wrap: wrap; }
   .settings-form { display: grid; gap: 12px; max-width: 430px; }
-  .settings-form .field input { width: 100%; }
+  .settings-form .field input, .settings-form .field textarea { width: 100%; }
+  .settings-form .field input[type=checkbox] { width: auto; }
+  .check-field label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #33566e; cursor: pointer; }
   .data-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; padding-top: 14px; border-top: 1px solid #e5eef5; }
   .empty-tip { font-size: 13px; color: #93a9bd; padding: 18px; text-align: center; }
+
+  .acct-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+  .acct-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #f6fafd; border: 1px solid #e3ecf4; border-radius: 10px; padding: 10px 12px; flex-wrap: wrap; }
+  .acct-row.active { border-color: #7cc7e8; background: #f0faff; }
+  .acct-info { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: #33566e; }
+  .acct-meta { font-size: 12px; color: #8aa2b8; }
+  .acct-ops { display: flex; gap: 4px; }
+  .acct-ops .edit-btn, .acct-ops .del-btn { padding: 4px 8px; }
 
   #toasts { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 99; }
   .toast { background: #0d3352; color: #fff; padding: 8px 14px; border-radius: 8px; font-size: 13px; box-shadow: 0 6px 18px rgba(13,42,66,.3); max-width: 320px; }
@@ -253,8 +307,13 @@
     th { font-size: 11px; padding: 6px 8px; }
     td { font-size: 12px; padding: 6px 8px; }
     .del-btn, .edit-btn { font-size: 12px; padding: 4px 6px; }
+    .acct-ops .edit-btn, .acct-ops .del-btn { padding: 6px 10px; }
+    .role-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .role-task .edit-btn { padding: 6px 10px; }
+    .rank-sort select { font-size: 16px; }
     .settings-form { max-width: none; }
-    .settings-form .field input { font-size: 16px; padding: 8px; }
+  .settings-form .field input, .settings-form .field textarea { font-size: 16px; padding: 8px; }
+  .opt-chip button { padding: 2px 6px; font-size: 15px; }
     .data-actions .btn { flex: 1 1 calc(50% - 5px); }
     #toasts { left: 12px; right: 12px; bottom: 12px; }
     .toast { max-width: none; }
@@ -267,6 +326,7 @@
     .pl-badge { font-size: 7.5px; padding: 1px 2px; }
     .cal-cell { padding: 3px 1px; }
     .entry-form { grid-template-columns: 1fr; }
+    .role-grid { grid-template-columns: 1fr; }
   }
 </style>
 </head>
@@ -278,14 +338,15 @@
       <span class="run-dot"></span><span class="run-text">运行中</span>
       <span id="clock" class="muted"></span>
       <span class="muted">刷新于 <b id="refreshTime"></b></span>
-      <button id="accountChip" class="chip-btn" type="button" title="点击修改账号名称"></button>
+      <span id="syncChip" class="sync-chip hidden" role="button" tabindex="0" title="云端同步状态">☁</span>
+      <button id="accountChip" class="chip-btn" type="button" title="点击切换 / 管理视频号">切换视频号 ▾</button>
       <span class="spacer"></span>
       <button id="openModalBtn" class="btn primary" type="button">数据录入 / 管理 →</button>
     </div>
 
     <div class="overall-grid">
       <div class="left">
-        <div class="title-row"><h1>AI 内容指挥台</h1><span class="view-badge">总体视图</span></div>
+        <div class="title-row"><h1 id="acctTitle">我的视频号</h1><span class="view-badge">总体视图</span></div>
         <p class="desc">每天一行快速记录 GMV 与微投，处理今日待办，按角色推进工作：选题 → 选品 → 文案 → 成片 → 发布 → 复盘</p>
         <div id="todoStrip" class="todo-strip"></div>
 
@@ -335,6 +396,21 @@
         <div id="calGrid" class="cal-grid"></div>
       </div>
     </div>
+  </section>
+
+<section class="panel roles hidden" id="rolesPanel">
+    <div class="ad-head">
+      <div>
+        <h2>角色视图</h2>
+        <p class="desc">按工作流查看当日各角色任务与完成度：计划 → 巡检 → 复盘 → 发布；行内一键完成 / 重开，每列可快捷添加。</p>
+      </div>
+      <div class="range">
+        <input type="date" id="roleDate">
+        <button id="roleToday" class="btn ghost sm" type="button">今天</button>
+        <span id="roleStats" class="muted"></span>
+      </div>
+    </div>
+    <div id="roleGrid" class="role-grid"></div>
   </section>
 
   <section class="panel ad">
@@ -388,11 +464,37 @@
       </div>
     </div>
 
-    <h3 class="trend-title">GMV 趋势<span class="trend-hint"><i class="loss-dot"></i>红点 = 亏本日（佣金 &lt; 微投）</span></h3>
+    <h3 class="trend-title">GMV · 佣金 · 微投（按日）<span class="trend-hint">点图例可显示 / 隐藏 · <i class="loss-dot"></i>红点 = 亏本日（佣金 &lt; 微投）</span></h3>
+    <div class="dual-bar">
+      <button class="line-chip active" type="button" data-line="gmv"><i class="dot dot-gmv"></i>GMV</button>
+      <button class="line-chip active" type="button" data-line="comm"><i class="dot dot-comm"></i>佣金</button>
+      <button class="line-chip active" type="button" data-line="spend"><i class="dot dot-spend"></i>微投</button>
+    </div>
     <div id="trendChart"></div>
+
+    <h3 class="trend-title">选品 / 内容 ROI 排行<span class="trend-hint" id="rankHint"></span></h3>
+    <div class="rank-bar">
+      <div class="presets">
+        <button class="btn ghost sm active" type="button" data-dim="content">内容 ROI</button>
+        <button class="btn ghost sm" type="button" data-dim="product">选品 ROI</button>
+      </div>
+      <label class="rank-sort">排序
+        <select id="rankSort">
+          <option value="roi">ROI 降序</option>
+          <option value="commission">佣金降序</option>
+          <option value="gmv">GMV 降序</option>
+          <option value="profit">盈亏降序</option>
+        </select>
+      </label>
+    </div>
+    <div class="table-wrap rank-wrap"><table>
+      <thead><tr><th id="rankNameTh">内容</th><th>单量</th><th>GMV</th><th>佣金</th><th>付费佣金</th><th>微投</th><th>ROI</th><th>盈亏</th></tr></thead>
+      <tbody id="rankRows"></tbody>
+    </table></div>
+    <p class="form-hint">付费佣金 = 微投投放后归因窗口内同标签订单的佣金；ROI = 付费佣金 ÷ 微投；未打标签的记录计入「未归属」行。排行与上方日期范围联动。</p>
   </section>
 
-  <p class="foot-note" id="footNote">数据仅保存在当前浏览器 localStorage · 建议在「数据录入 / 管理 → 设置」中定期导出备份</p>
+  <p class="foot-note" id="footNote">AI 内容指挥台 · 数据仅保存在当前浏览器 localStorage · 建议在「数据录入 / 管理 → 设置」中定期导出备份</p>
 </div>
 
 <div class="overlay hidden" id="overlay">
@@ -403,6 +505,7 @@
       <button class="tab-btn" data-tab="orders" type="button">订单</button>
       <button class="tab-btn" data-tab="spends" type="button">微投订单</button>
       <button class="tab-btn" data-tab="tasks" type="button">任务</button>
+      <button class="tab-btn" data-tab="accounts" type="button">账号</button>
       <button class="tab-btn" data-tab="settings" type="button">设置</button>
     </div>
     <div class="modal-body">
@@ -428,13 +531,15 @@
             <select id="ordStatus"><option value="settled">成交</option><option value="refund">退款</option><option value="other">其他</option></select>
           </div>
           <div class="field"><label>预计佣金 ¥</label><input type="number" id="ordCommission" step="0.01" min="0" value="0"></div>
+          <div class="field"><label>内容 / 视频</label><select id="ordContent" class="tag-select" data-tag="content"></select></div>
+          <div class="field"><label>选品</label><select id="ordProduct" class="tag-select" data-tag="product"></select></div>
           <div class="field grow"><label>备注</label><input type="text" id="ordNote" maxlength="60" placeholder="选填"></div>
           <button class="btn primary" type="submit" id="ordSubmit">＋ 添加订单</button>
           <button class="btn ghost hidden" type="button" id="ordCancelEdit">取消编辑</button>
         </form>
         <div class="list-filter">按日期筛选 <input type="date" id="ordFilter"><button class="btn ghost sm" type="button" data-clear="orders">全部</button><span id="ordCount" class="muted"></span></div>
         <div class="table-wrap"><table>
-          <thead><tr><th>日期</th><th>金额</th><th>单量</th><th>状态</th><th>佣金</th><th>备注</th><th>操作</th></tr></thead>
+          <thead><tr><th>日期</th><th>金额</th><th>单量</th><th>状态</th><th>佣金</th><th>内容 / 选品</th><th>备注</th><th>操作</th></tr></thead>
           <tbody id="ordRows"></tbody>
         </table></div>
       </div>
@@ -443,12 +548,14 @@
         <form id="spendForm" class="entry-form">
           <div class="field"><label>日期</label><input type="date" id="spdDate" required></div>
           <div class="field"><label>消耗金额 ¥</label><input type="number" id="spdAmount" step="0.01" min="0.01" required></div>
+          <div class="field"><label>内容 / 视频</label><select id="spdContent" class="tag-select" data-tag="content"></select></div>
+          <div class="field"><label>选品</label><select id="spdProduct" class="tag-select" data-tag="product"></select></div>
           <div class="field grow"><label>备注</label><input type="text" id="spdNote" maxlength="60" placeholder="如：视频号加热"></div>
           <button class="btn primary" type="submit">＋ 添加微投订单</button>
         </form>
         <div class="list-filter">按日期筛选 <input type="date" id="spdFilter"><button class="btn ghost sm" type="button" data-clear="spends">全部</button><span id="spdCount" class="muted"></span></div>
         <div class="table-wrap"><table>
-          <thead><tr><th>日期</th><th>消耗金额</th><th>备注</th><th></th></tr></thead>
+          <thead><tr><th>日期</th><th>消耗金额</th><th>内容 / 选品</th><th>备注</th><th></th></tr></thead>
           <tbody id="spdRows"></tbody>
         </table></div>
       </div>
@@ -471,14 +578,28 @@
         </table></div>
       </div>
 
+      <div class="pane" id="pane-accounts">
+        <form id="accountForm" class="entry-form">
+          <div class="field grow"><label>新视频号名称</label><input type="text" id="acctName" maxlength="30" placeholder="如：美妆号 02" required></div>
+          <button class="btn primary" type="submit">＋ 创建并切换</button>
+        </form>
+        <p class="form-hint">每个视频号的订单、微投、任务与目标设置完全独立，互不影响。新账号从空数据开始，可在「设置」中载入演示数据或导入备份。至少保留一个视频号。</p>
+        <div id="acctList" class="acct-list"></div>
+      </div>
+
       <div class="pane" id="pane-settings">
         <form id="settingsForm" class="settings-form">
           <div class="field"><label>年度 GMV 目标 ¥</label><input type="number" id="setAnnual" step="100" min="0" required></div>
           <div class="field"><label>每日 GMV 目标 ¥</label><input type="number" id="setDaily" step="10" min="0" required></div>
           <div class="field"><label>默认佣金率 %</label><input type="number" id="setRate" step="1" min="0" max="100" required></div>
-          <div class="field"><label>账号 / 店铺名称</label><input type="text" id="setAccount" maxlength="30" required></div>
+          <div class="field"><label>归因窗口（天）</label><input type="number" id="setWindow" step="1" min="1" max="90" required></div>
+          <div class="field"><label>内容 / 视频选项（✎ 重命名 · × 删除，下方每行一个新增）</label><div class="opt-chips" id="contentChips"></div><textarea id="setContentOpts" rows="3" placeholder="每行一个，保存后出现在录入下拉中"></textarea></div>
+          <div class="field"><label>选品选项（✎ 重命名 · × 删除，下方每行一个新增）</label><div class="opt-chips" id="productChips"></div><textarea id="setProductOpts" rows="3" placeholder="每行一个，历史已用标签会自动并入下拉"></textarea></div>
+          <div class="field"><label>当前视频号名称</label><input type="text" id="setAccount" maxlength="30" required></div>
+          <div class="field check-field"><label><input type="checkbox" id="setRoles"> 显示角色视图（计划 / 巡检 / 复盘 / 发布看板）</label></div>
           <div><button class="btn primary" type="submit">保存设置</button></div>
         </form>
+        <p class="form-hint">目标、佣金率与数据按当前视频号独立保存；在「账号」页可新建 / 切换视频号。「内容 / 选品」选项在此维护：下方每行一个输入后保存即新增；点 ✎ 重命名，已用记录自动同步（改成已有名称可合并）；点 × 删除，已被记录使用的会先确认并清除记录上的该标签。下方导出 / 导入 / 演示 / 清空仅作用于当前视频号。</p>
         <div class="data-actions">
           <button id="exportBtn" class="btn ghost" type="button">导出备份 (JSON)</button>
           <button id="importBtn" class="btn ghost" type="button">导入备份</button>
@@ -492,7 +613,22 @@
   </div>
 </div>
 
-<div id="toasts"></div>
+  <div class="overlay hidden" id="tokenOverlay">
+    <div class="modal token-modal">
+      <div class="modal-head"><b>解锁云端数据</b></div>
+      <div class="modal-body">
+        <p class="token-tip">输入访问口令后自动同步云端经营数据，换浏览器、换设备打开同一网址都能恢复；本机始终保留离线副本。</p>
+        <div class="field"><label>访问口令</label><input type="password" id="tokenInput" autocomplete="current-password" placeholder="部署时在 Cloudflare 后台设置的 ACCESS_TOKEN"></div>
+        <p class="sync-err" id="tokenErr"></p>
+        <div class="token-actions">
+          <button class="btn primary" id="tokenUnlock" type="button">解锁并同步</button>
+          <button class="btn" id="tokenSkip" type="button">暂不解锁，仅本机使用</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toasts"></div>
 
 <script id="wb-core">
 const WB = (function () {
@@ -570,7 +706,12 @@ const WB = (function () {
     const commission = sum(settled, o => Number(o.commission) || 0);
     const roi = spend > 0 ? commission / spend : null;
     const profit = r2(commission - spend);
-    return { spend, spendCount: spends.length, gmv, settledCount: sum(settled, unitsOf), totalCount: sum(orders, unitsOf), refund, refundCount: sum(refunds, unitsOf), commission, roi, profit };
+    return { spend, spendCount: spends.length, gmv, settledCount: sum(settled, unitsOf), totalCount: sum(orders, unitsOf), refund, refundCount: sum(refunds, unitsOf), refundRate: (gmv + refund) > 0 ? refund / (gmv + refund) : null, commission, roi, profit };
+  }
+
+  function computeTrendSeries(data, s, e) {
+    const gm = gmvByDay(data), cm = commissionByDay(data), sm = spendByDay(data);
+    return rangeDays(s, e).map(k => ({ key: k, gmv: gm[k] || 0, comm: cm[k] || 0, spend: sm[k] || 0 }));
   }
 
   function buildAggregate(date, f) {
@@ -579,26 +720,78 @@ const WB = (function () {
     return { order, spend };
   }
 
+  function computeRanking(data, s, e, dim, win) {
+    win = Math.max(1, Math.round(Number(win) || 7));
+    const tagOf = r => String(r[dim] || '').trim();
+    const orders = data.orders.filter(o => inRange(o.date, s, e));
+    const spends = data.spends.filter(x => inRange(x.date, s, e));
+    const windows = {};
+    for (const x of spends) { const t = tagOf(x); if (!t) continue; (windows[t] = windows[t] || []).push([x.date, addDays(x.date, win - 1)]); }
+    const inWindow = (t, date) => (windows[t] || []).some(w => date >= w[0] && date <= w[1]);
+    const blank = name => ({ name, units: 0, gmv: 0, commission: 0, paid: 0, refund: 0, spend: 0, roi: null, profit: null });
+    const rows = {};
+    const un = blank('未归属');
+    for (const o of orders) {
+      const t = tagOf(o);
+      const r = t ? (rows[t] = rows[t] || blank(t)) : un;
+      if (o.status === 'settled') {
+        r.gmv = r2(r.gmv + o.amount); r.units += unitsOf(o);
+        const c = Number(o.commission) || 0;
+        r.commission = r2(r.commission + c);
+        if (t && inWindow(t, o.date)) r.paid = r2(r.paid + c);
+      } else if (o.status === 'refund') { r.refund = r2(r.refund + o.amount); }
+    }
+    for (const x of spends) { const t = tagOf(x); const r = t ? (rows[t] = rows[t] || blank(t)) : un; r.spend = r2(r.spend + x.amount); }
+    const finish = r => { if (r.spend > 0) { r.roi = r.paid / r.spend; r.profit = r2(r.paid - r.spend); } return r; };
+    return { rows: Object.keys(rows).map(k => finish(rows[k])), unattributed: finish(un), win };
+  }
+
+  function computeRoleBoard(data, k) {
+    const types = ['plan', 'check', 'review', 'publish'];
+    const cols = types.map(t => {
+      const list = data.tasks.filter(x => x.date === k && x.type === t).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      return { type: t, list, done: list.filter(x => x.status === 'done').length, total: list.length };
+    });
+    return { cols, done: cols.reduce((a, c) => a + c.done, 0), total: cols.reduce((a, c) => a + c.total, 0) };
+  }
+
+  function tagOptions(data, dim) {
+    const key = dim === 'content' ? 'contentOptions' : 'productOptions';
+    const conf = Array.isArray(data.settings[key]) ? data.settings[key] : [];
+    const out = [], seen = new Set();
+    const push = v => { const t = String(v == null ? '' : v).trim(); if (t && !seen.has(t)) { seen.add(t); out.push(t); } };
+    conf.forEach(push);
+    const used = [];
+    for (const r of data.orders.concat(data.spends)) { const t = String(r[dim] || '').trim(); if (t && !seen.has(t)) used.push(t); }
+    used.sort((a, b) => a.localeCompare(b, 'zh')).forEach(push);
+    return out;
+  }
+
   function seedData(tKey) {
     const orders = [], spends = [], tasks = [];
     let seq = 0; const nid = p => p + (++seq);
     const dayA = addDays(tKey, -2), dayB = addDays(tKey, -1), dayC = tKey;
+    const CA = '内容A·精华测评', CB = '内容B·面膜囤货', CC = '内容C·口红试色';
+    const tagOfDay = d => d === dayA ? [CA, '精华'] : d === dayB ? [CB, '面膜'] : [CC, '口红'];
     const settledList = [];
     const plan = [[dayA, 16, 1005], [dayB, 8, 388.10], [dayC, 12, 834.50]];
     for (const [d, n, total] of plan) {
       const base = Math.floor(total / n * 100) / 100;
       for (let i = 0; i < n; i++) {
         const amount = i === n - 1 ? r2(total - base * (n - 1)) : base;
-        const o = { id: nid('o'), date: d, amount, status: 'settled', commission: r2(amount * 0.5247), units: 1, note: '演示订单', createdAt: seq };
+        let [content, product] = tagOfDay(d);
+        if (d === dayC && i < 8) { content = CA; product = '精华'; }
+        if (d === dayB && i === n - 1) { content = ''; product = ''; }
+        const o = { id: nid('o'), date: d, amount, status: 'settled', commission: r2(amount * 0.5247), units: 1, note: '演示订单', content, product, createdAt: seq };
         orders.push(o); settledList.push(o);
       }
     }
     const othersComm = sum(settledList.slice(0, -1), o => o.commission);
     settledList[settledList.length - 1].commission = r2(1168.89 - othersComm);
-    for (const [d, a] of [[dayA, 125.50], [dayB, 100], [dayC, 152]]) orders.push({ id: nid('o'), date: d, amount: a, status: 'refund', commission: 0, units: 1, note: '演示退款', createdAt: seq });
-    for (const [d, n] of [[dayA, 4], [dayB, 3], [dayC, 3]]) for (let i = 0; i < n; i++) orders.push({ id: nid('o'), date: d, amount: 59.9, status: 'other', commission: 0, units: 1, note: '演示未付款/取消', createdAt: seq });
-    const spendPlan = [[addDays(tKey, -3), [50, 60, 70]], [dayA, [80, 90, 100, 85]], [dayB, [40, 50, 45]], [dayC, [78, 78, 77.99]]];
-    for (const [d, arr] of spendPlan) for (const a of arr) spends.push({ id: nid('s'), date: d, amount: a, note: '视频号加热', createdAt: seq });
+    for (const [d, a] of [[dayA, 125.50], [dayB, 100], [dayC, 152]]) { const [content, product] = tagOfDay(d); orders.push({ id: nid('o'), date: d, amount: a, status: 'refund', commission: 0, units: 1, note: '演示退款', content, product, createdAt: seq }); }
+    for (const [d, n] of [[dayA, 4], [dayB, 3], [dayC, 3]]) for (let i = 0; i < n; i++) { const [content, product] = tagOfDay(d); orders.push({ id: nid('o'), date: d, amount: 59.9, status: 'other', commission: 0, units: 1, note: '演示未付款/取消', content, product, createdAt: seq }); }
+    const spendPlan = [[addDays(tKey, -3), [50, 60, 70], CB], [dayA, [80, 90, 100, 85], CA], [dayB, [40, 50, 45], CB], [dayC, [78, 78, 77.99], CC]];
+    for (const [d, arr, tag] of spendPlan) arr.forEach((a, i) => { const lastUntagged = d === dayC && i === arr.length - 1; spends.push({ id: nid('s'), date: d, amount: a, note: '视频号加热', content: lastUntagged ? '' : tag, product: lastUntagged ? '' : (tag === CA ? '精华' : tag === CB ? '面膜' : '口红'), createdAt: seq }); });
     for (let i = 8; i >= 3; i--) {
       const d = addDays(tKey, -i);
       tasks.push({ id: nid('t'), date: d, type: 'plan', status: 'done', createdAt: seq });
@@ -606,11 +799,17 @@ const WB = (function () {
       tasks.push({ id: nid('t'), date: d, type: 'review', status: i === 3 ? 'todo' : 'done', createdAt: seq });
     }
     tasks.push({ id: nid('t'), date: dayB, type: 'review', status: 'todo', createdAt: seq });
+    tasks.push({ id: nid('t'), date: dayB, type: 'publish', status: 'done', createdAt: seq });
+    tasks.push({ id: nid('t'), date: dayC, type: 'plan', status: 'done', createdAt: seq });
+    tasks.push({ id: nid('t'), date: dayC, type: 'check', status: 'todo', createdAt: seq });
     tasks.push({ id: nid('t'), date: dayC, type: 'review', status: 'todo', createdAt: seq });
-    return { settings: { annualTarget: 120000, dailyTarget: 400, commissionRate: 50, accountName: '我的视频号' }, orders, spends, tasks };
+    tasks.push({ id: nid('t'), date: dayC, type: 'publish', status: 'todo', createdAt: seq });
+    return { settings: { annualTarget: 120000, dailyTarget: 400, commissionRate: 50, attributionDays: 7, showRoles: false, contentOptions: [CA, CB, CC], productOptions: ['精华', '面膜', '口红'], accountName: '我的视频号' }, orders, spends, tasks };
   }
 
-  return { r2, dateKey, parseKey, addDays, todayKey, monthEndKey, fmtMoney, fmtMoneyTrim, fmtWan, fmtCompact, sum, inRange, rangeDays, monthMatrix, gmvByDay, spendByDay, commissionByDay, unitsOf, computeOverall, yearPace, computeAdView, buildAggregate, seedData };
+  function emptyData(name) { return { settings: { annualTarget: 120000, dailyTarget: 400, commissionRate: 50, attributionDays: 7, showRoles: false, contentOptions: [], productOptions: [], accountName: name || '我的视频号' }, orders: [], spends: [], tasks: [] }; }
+
+  return { r2, dateKey, parseKey, addDays, todayKey, monthEndKey, fmtMoney, fmtMoneyTrim, fmtWan, fmtCompact, sum, inRange, rangeDays, monthMatrix, gmvByDay, spendByDay, commissionByDay, unitsOf, computeOverall, yearPace, computeAdView, computeTrendSeries, computeRanking, computeRoleBoard, tagOptions, buildAggregate, seedData, emptyData };
 })();
 </script>
 
@@ -634,26 +833,52 @@ const WB = (function () {
     while (box.children.length > 3) box.removeChild(box.firstChild);
     setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 2600);
   }
-  function persist(d) { try { localStorage.setItem(LS_KEY, JSON.stringify(d)); } catch (e) { storageOk = false; } }
-  function loadData() {
-    let raw = null;
-    try { raw = localStorage.getItem(LS_KEY); } catch (e) { storageOk = false; }
-    if (raw) { try { const d = JSON.parse(raw); if (d && d.settings && Array.isArray(d.orders) && Array.isArray(d.spends) && Array.isArray(d.tasks)) return d; } catch (e) {} }
-    const d = WB.seedData(WB.todayKey());
-    if (!raw) persist(d);
-    return d;
+  const ACCT_INDEX_KEY = 'ai-workbench-v1-accounts';
+  const ACTIVE_KEY = 'ai-workbench-v1-active';
+  const acctKey = id => 'ai-workbench-v1-acct-' + id;
+  const today = WB.todayKey();
+  const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const validData = d => !!(d && d.settings && Array.isArray(d.orders) && Array.isArray(d.spends) && Array.isArray(d.tasks));
+  function persistData(id, d) { try { localStorage.setItem(acctKey(id), JSON.stringify(d)); } catch (e) { storageOk = false; } }
+  function persist(d) { persistData(state.accountId, d); }
+  function persistAccounts() { try { localStorage.setItem(ACCT_INDEX_KEY, JSON.stringify(state.accounts)); } catch (e) { storageOk = false; } }
+  function readAccountData(id) { try { const raw = localStorage.getItem(acctKey(id)); if (raw) { const d = JSON.parse(raw); if (validData(d)) return d; } } catch (e) { storageOk = false; } return null; }
+  function loadAccountData(id, fallbackName) { const d = readAccountData(id); if (d) return d; const nd = WB.emptyData(fallbackName); persistData(id, nd); return nd; }
+  function initAccounts() {
+    let accounts = null;
+    try { const raw = localStorage.getItem(ACCT_INDEX_KEY); if (raw) { const arr = JSON.parse(raw); if (Array.isArray(arr) && arr.length && arr.every(a => a && a.id && a.name)) accounts = arr; } } catch (e) { storageOk = false; }
+    if (accounts) return accounts;
+    let legacy = null;
+    try { const raw = localStorage.getItem(LS_KEY); if (raw) { const d = JSON.parse(raw); if (validData(d)) legacy = d; } } catch (e) {}
+    const id = uid('a');
+    const name = (legacy && legacy.settings.accountName) || '我的视频号';
+    const d = legacy || WB.seedData(today);
+    accounts = [{ id, name, createdAt: Date.now() }];
+    try {
+      localStorage.setItem(acctKey(id), JSON.stringify(d));
+      localStorage.setItem(ACCT_INDEX_KEY, JSON.stringify(accounts));
+      localStorage.setItem(ACTIVE_KEY, id);
+    } catch (e) { storageOk = false; }
+    return accounts;
   }
   const rateOf = () => { const r = Number(state.data.settings.commissionRate); return Number.isFinite(r) ? r : 50; };
+  const winOf = () => { const w = Number(state.data.settings.attributionDays); return Number.isFinite(w) && w >= 1 ? Math.round(w) : 7; };
+  const parseOpts = v => { const out = [], seen = new Set(); String(v == null ? '' : v).split(/\r?\n/).forEach(x => { const t = x.trim(); if (t && t.length <= 40 && !seen.has(t)) { seen.add(t); out.push(t); } }); return out; };
 
-  const today = WB.todayKey();
   const mqCompact = window.matchMedia('(max-width: 640px)');
+  const accounts = initAccounts();
+  let activeId = null;
+  try { activeId = localStorage.getItem(ACTIVE_KEY); } catch (e) { storageOk = false; }
+  if (!accounts.some(a => a.id === activeId)) activeId = accounts[0].id;
   const state = {
-    data: loadData(), selectedKey: today, dayKey: null, editingOrderId: null,
+    accountId: activeId, accounts,
+    data: loadAccountData(activeId, (accounts.find(a => a.id === activeId) || {}).name),
+    selectedKey: today, dayKey: null, editingOrderId: null,
     calY: Number(today.slice(0, 4)), calM: Number(today.slice(5, 7)) - 1,
     adStart: today.slice(0, 8) + '01', adEnd: WB.monthEndKey(today),
-    tab: 'quick', filters: { orders: '', spends: '', tasks: '' }
+    tab: 'quick', filters: { orders: '', spends: '', tasks: '' },
+    rankDim: 'content', rankSort: 'roi', roleKey: today, lineShow: { gmv: true, comm: true, spend: true }
   };
-  const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
   function touchRefresh() { const d = new Date(); $('refreshTime').textContent = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
   function mutate(fn) { fn(state.data); persist(state.data); touchRefresh(); renderAll(); if (!$('overlay').classList.contains('hidden')) renderLists(); }
@@ -747,19 +972,75 @@ const WB = (function () {
     $('mGmv').textContent = WB.fmtMoney(a.gmv);
     $('mGmvSub').textContent = '订单量:' + a.settledCount + '/' + a.totalCount;
     $('mRefund').textContent = WB.fmtMoney(a.refund);
-    $('mRefundSub').textContent = '退款订单量 ' + a.refundCount;
+    $('mRefundSub').textContent = '退款订单量 ' + a.refundCount + ' · 退款率 ' + (a.refundRate == null ? '—' : (a.refundRate * 100).toFixed(1) + '%');
     $('mComm').textContent = WB.fmtMoney(a.commission);
     $('mCommSub').textContent = '实际成交订单量 ' + a.settledCount;
     $('mRoi').textContent = a.roi == null ? '—' : a.roi.toFixed(2) + 'x';
     const p = $('mProfit');
     p.textContent = (a.profit >= 0 ? '+' : '-') + WB.fmtMoney(Math.abs(a.profit));
     p.style.color = a.profit >= 0 ? '#16a34a' : '#dc2626';
-    const days = WB.rangeDays(state.adStart, state.adEnd);
-    const map = WB.gmvByDay(state.data);
-    const sm = WB.spendByDay(state.data), cm = WB.commissionByDay(state.data);
-    const lossMap = {};
-    for (const k of days) { const sp = sm[k] || 0; if (sp > 0) { const pf = WB.r2((cm[k] || 0) - sp); if (pf < 0) lossMap[k] = { spend: sp, comm: cm[k] || 0, profit: pf }; } }
-    $('trendChart').innerHTML = trendSvg(days.map(k => ({ key: k, value: map[k] || 0 })), lossMap);
+    renderRank();
+    renderTrend();
+  }
+
+  function renderRank() {
+    const win = winOf();
+    const rk = WB.computeRanking(state.data, state.adStart, state.adEnd, state.rankDim, win);
+    $('rankHint').textContent = '归因窗口 ' + win + ' 天 · 微投投放日起 ' + win + ' 天内（含当天）同标签订单计为付费佣金，其余为自然佣金';
+    $('rankNameTh').textContent = state.rankDim === 'content' ? '内容' : '选品';
+    document.querySelectorAll('[data-dim]').forEach(b => b.classList.toggle('active', b.dataset.dim === state.rankDim));
+    const key = state.rankSort;
+    const val = r => key === 'roi' ? r.roi : key === 'profit' ? r.profit : key === 'gmv' ? r.gmv : r.commission;
+    const rows = rk.rows.slice().sort((a, b) => {
+      const va = val(a), vb = val(b);
+      if (va == null && vb == null) return b.commission - a.commission;
+      if (va == null) return 1;
+      if (vb == null) return -1;
+      return vb - va || b.commission - a.commission;
+    });
+    const all = rows.concat([rk.unattributed]);
+    const empty = all.every(r => r.units === 0 && r.spend === 0 && r.commission === 0);
+    $('rankRows').innerHTML = empty
+      ? '<tr><td colspan="8" class="empty-tip">暂无带标签的记录。在订单 / 微投录入时选择「内容 / 选品」即可生成排行</td></tr>'
+      : all.map((r, i) => {
+        const un = i === all.length - 1;
+        return '<tr' + (un ? ' class="rank-un"' : '') + '><td>' + esc(r.name) + '</td><td>' + r.units + '</td><td>' + WB.fmtMoney(r.gmv) + '</td><td>' + WB.fmtMoney(r.commission) + '</td><td>' + WB.fmtMoney(r.paid) + '</td><td>' + WB.fmtMoney(r.spend) + '</td><td>' + (r.roi == null ? '—' : r.roi.toFixed(2) + 'x') + '</td><td style="color:' + (r.profit == null ? '#8aa2b8' : r.profit >= 0 ? '#16a34a' : '#dc2626') + '">' + (r.profit == null ? '—' : (r.profit >= 0 ? '+' : '-') + WB.fmtMoney(Math.abs(r.profit))) + '</td></tr>';
+      }).join('');
+  }
+
+  function renderRoles() {
+    $('roleDate').value = state.roleKey;
+    const b = WB.computeRoleBoard(state.data, state.roleKey);
+    $('roleStats').textContent = b.total ? '完成 ' + b.done + '/' + b.total : '当日无任务';
+    $('roleGrid').innerHTML = b.cols.map(c => {
+      const items = c.list.map(t =>
+        '<div class="role-task' + (t.status === 'done' ? ' done' : '') + '"><span class="tag tag-' + t.status + '">' + (t.status === 'done' ? '已完成' : '待处理') + '</span>' +
+        '<button class="edit-btn" type="button" data-toggle="tasks" data-id="' + t.id + '">' + (t.status === 'done' ? '重开' : '完成') + '</button></div>').join('');
+      return '<div class="role-col"><div class="role-head"><b>' + TYPE_LABEL[c.type] + '</b><span class="muted">' + c.done + '/' + c.total + '</span><button class="btn ghost sm" type="button" data-role-add="' + c.type + '">＋ 添加</button></div>' +
+        (items || '<div class="role-empty">暂无任务</div>') + '</div>';
+    }).join('');
+  }
+
+  function toggleTask(id) { mutate(d => { const t = d.tasks.find(x => x.id === id); if (t) t.status = t.status === 'done' ? 'todo' : 'done'; }); }
+
+  function fillTagSelects() {
+    const defs = [['ordContent', 'content'], ['ordProduct', 'product'], ['spdContent', 'content'], ['spdProduct', 'product']];
+    for (const [id, dim] of defs) {
+      const sel = $(id); let cur = sel.value;
+      const list = WB.tagOptions(state.data, dim);
+      if (cur && !list.includes(cur)) cur = '';
+      sel.innerHTML = '<option value="">不关联</option>' + list.map(t => '<option value="' + esc(t) + '">' + esc(t) + '</option>').join('');
+      sel.value = cur;
+    }
+  }
+
+  function renderOptChips() {
+    for (const [id, dim] of [['contentChips', 'content'], ['productChips', 'product']]) {
+      const opts = WB.tagOptions(state.data, dim);
+      $(id).innerHTML = opts.length
+        ? opts.map(t => '<span class="opt-chip">' + esc(t) + '<button type="button" class="ren-btn" data-opt-ren="' + dim + '" data-name="' + esc(t) + '" title="重命名">✎</button><button type="button" data-opt-del="' + dim + '" data-name="' + esc(t) + '" title="删除选项">×</button></span>').join('')
+        : '<span class="opt-empty">暂无选项，在下方每行一个输入后点「保存设置」</span>';
+    }
   }
 
   function niceStep(max) { const steps = [10, 20, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000, 50000]; for (const s of steps) if (max / s <= 5) return s; return 100000; }
@@ -775,33 +1056,68 @@ const WB = (function () {
     }
     return d;
   }
-  function trendSvg(series, lossMap) {
-    lossMap = lossMap || {};
-    const W = 980, H = 260, padL = 46, padR = 12, padT = 12, padB = 26;
+  function trendSvg(series, show) {
+    const W = 980, H = 260, padL = 46, padR = 50, padT = 16, padB = 26;
     const n = series.length, h = H - padT - padB, w = W - padL - padR;
-    const max = Math.max.apply(null, series.map(s => s.value).concat([1]));
-    const step = niceStep(max), top = Math.max(step, Math.ceil(max / step) * step);
-    let body = '<defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2aa7c9" stop-opacity=".28"/><stop offset="1" stop-color="#2aa7c9" stop-opacity=".03"/></linearGradient></defs>';
-    for (let v = 0; v <= top; v += step) { const y = padT + h - v / top * h; body += '<line x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y + '" stroke="#dfe9f2" stroke-dasharray="3 3"/>'; body += '<text x="' + (padL - 6) + '" y="' + (y + 3) + '" font-size="10" fill="#8aa2b8" text-anchor="end">' + v + '</text>'; }
+    const showR = !!(show.comm || show.spend);
+    if (!show.gmv && !showR) return '<div class="empty-tip">所有线都已隐藏，点上方图例恢复显示</div>';
+    const scaleOf = vals => { const max = Math.max.apply(null, vals.concat([1])); const step = niceStep(max); return { step, top: Math.max(step, Math.ceil(max / step) * step) }; };
+    const L = scaleOf(show.gmv ? series.map(s => s.gmv) : []);
+    const rVals = [];
+    if (show.comm) series.forEach(s => rVals.push(s.comm));
+    if (show.spend) series.forEach(s => rVals.push(s.spend));
+    const R = scaleOf(rVals);
+    const grid = show.gmv ? L : R;
     const xOf = i => n === 1 ? padL + w / 2 : padL + i / (n - 1) * w;
-    const yOf = v => padT + h - v / top * h;
-    const pts = series.map((s, i) => ({ x: Number(xOf(i).toFixed(1)), y: Number(yOf(s.value).toFixed(1)) }));
-    const line = smoothPath(pts, padT, padT + h);
-    body += '<path d="' + line + ' L' + pts[pts.length - 1].x + ',' + (padT + h) + ' L' + pts[0].x + ',' + (padT + h) + ' Z" fill="url(#tg)"/>';
-    body += '<path d="' + line + '" fill="none" stroke="#2aa7c9" stroke-width="2"/>';
+    const yL = v => padT + h - v / L.top * h;
+    const yR = v => padT + h - v / R.top * h;
+    let body = '<defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2aa7c9" stop-opacity=".28"/><stop offset="1" stop-color="#2aa7c9" stop-opacity=".03"/></linearGradient></defs>';
+    for (let v = 0; v <= grid.top; v += grid.step) { const y = padT + h - v / grid.top * h; body += '<line x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y + '" stroke="#dfe9f2" stroke-dasharray="3 3"/>'; if (show.gmv) body += '<text x="' + (padL - 6) + '" y="' + (y + 3) + '" font-size="10" fill="#8aa2b8" text-anchor="end">' + v + '</text>'; }
+    if (showR) for (let v = 0; v <= R.top; v += R.step) { const y = yR(v); body += '<text x="' + (W - padR + 6) + '" y="' + (y + 3) + '" font-size="10" fill="#8aa2b8">' + v + '</text>'; }
+    if (show.gmv) body += '<text x="' + padL + '" y="9" font-size="9.5" fill="#2aa7c9">GMV（左轴）</text>';
+    if (showR) body += '<text x="' + (W - padR) + '" y="9" font-size="9.5" fill="#8aa2b8" text-anchor="end">佣金 / 微投（右轴）</text>';
     const every = n <= 31 ? 1 : Math.ceil(n / 16);
+    series.forEach((s, i) => { if (i % every === 0 || i === n - 1) body += '<text x="' + xOf(i) + '" y="' + (H - 8) + '" font-size="9.5" fill="#8aa2b8" text-anchor="middle">' + s.key.slice(5).replace('-', '/') + '</text>'; });
+    if (show.gmv) {
+      const pts = series.map((s, i) => ({ x: Number(xOf(i).toFixed(1)), y: Number(yL(s.gmv).toFixed(1)) }));
+      const line = smoothPath(pts, padT, padT + h);
+      body += '<path d="' + line + ' L' + pts[pts.length - 1].x + ',' + (padT + h) + ' L' + pts[0].x + ',' + (padT + h) + ' Z" fill="url(#tg)"/>';
+      body += '<path d="' + line + '" fill="none" stroke="#2aa7c9" stroke-width="2"/>';
+    }
     series.forEach((s, i) => {
-      if (i % every === 0 || i === n - 1) body += '<text x="' + xOf(i) + '" y="' + (H - 8) + '" font-size="9.5" fill="#8aa2b8" text-anchor="middle">' + s.key.slice(5).replace('-', '/') + '</text>';
       const bw = n === 1 ? w : w / (n - 1);
-      body += '<rect x="' + (xOf(i) - bw / 2) + '" y="' + padT + '" width="' + bw + '" height="' + h + '" fill="transparent"><title>' + s.key + '  ' + WB.fmtMoney(s.value) + '</title></rect>';
+      body += '<rect x="' + (xOf(i) - bw / 2) + '" y="' + padT + '" width="' + bw + '" height="' + h + '" fill="transparent"><title>' + s.key + '  GMV ' + WB.fmtMoney(s.gmv) + ' · 佣金 ' + WB.fmtMoney(s.comm) + ' · 微投 ' + WB.fmtMoney(s.spend) + '</title></rect>';
     });
-    series.forEach((s, i) => { const info = lossMap[s.key]; if (!info) return; body += '<circle cx="' + xOf(i) + '" cy="' + yOf(s.value) + '" r="4" fill="#dc2626" stroke="#fff" stroke-width="1.5"><title>' + s.key + ' 亏本 · 佣金 ' + WB.fmtMoney(info.comm) + ' · 微投 ' + WB.fmtMoney(info.spend) + ' · 盈亏 -' + WB.fmtMoney(Math.abs(info.profit)) + '</title></circle>'; });
-    return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="GMV趋势面积图">' + body + '</svg>';
+    const drawLine = (key, color, label) => {
+      const pts = series.map((s, i) => ({ x: Number(xOf(i).toFixed(1)), y: Number(yR(s[key]).toFixed(1)) }));
+      let d = '<path d="' + smoothPath(pts, padT, padT + h) + '" fill="none" stroke="' + color + '" stroke-width="2"/>';
+      series.forEach((s, i) => { d += '<circle cx="' + pts[i].x + '" cy="' + pts[i].y + '" r="3" fill="' + color + '"><title>' + s.key + ' ' + label + ' ' + WB.fmtMoney(s[key]) + '</title></circle>'; });
+      return d;
+    };
+    if (show.spend) body += drawLine('spend', '#3b82f6', '微投');
+    if (show.comm) body += drawLine('comm', '#6366f1', '佣金');
+    series.forEach((s, i) => {
+      if (!(s.spend > 0)) return;
+      const pf = WB.r2(s.comm - s.spend);
+      if (pf >= 0) return;
+      const y = show.gmv ? yL(s.gmv) : show.comm ? yR(s.comm) : yR(s.spend);
+      body += '<circle cx="' + xOf(i) + '" cy="' + y + '" r="4" fill="#dc2626" stroke="#fff" stroke-width="1.5"><title>' + s.key + ' 亏本 · 佣金 ' + WB.fmtMoney(s.comm) + ' · 微投 ' + WB.fmtMoney(s.spend) + ' · 盈亏 -' + WB.fmtMoney(Math.abs(pf)) + '</title></circle>';
+    });
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="GMV、佣金与微投按日趋势图">' + body + '</svg>';
   }
 
-  function renderAccount() { $('accountChip').textContent = state.data.settings.accountName || '未命名账号'; }
+  function renderTrend() {
+    const series = WB.computeTrendSeries(state.data, state.adStart, state.adEnd);
+    document.querySelectorAll('[data-line]').forEach(b => b.classList.toggle('active', !!state.lineShow[b.dataset.line]));
+    $('trendChart').innerHTML = trendSvg(series, state.lineShow);
+  }
+
+  function renderAccount() { const nm = state.data.settings.accountName || '我的视频号'; $('acctTitle').textContent = nm; document.title = nm + ' · AI 内容指挥台'; }
   function renderAll() {
     renderAccount(); renderKpis(); renderTodos(); renderCalendar(); renderAd();
+    $('rolesPanel').classList.toggle('hidden', !state.data.settings.showRoles);
+    if (state.data.settings.showRoles) renderRoles();
+    fillTagSelects(); renderOptChips();
     $('footNote').classList.toggle('warn', !storageOk);
     if (!storageOk) $('footNote').textContent = '⚠ 当前浏览器 localStorage 不可用，数据仅保留在内存中，关闭页面会丢失，请及时导出备份';
   }
@@ -827,14 +1143,20 @@ const WB = (function () {
     document.querySelectorAll('.tab-btn').forEach(b => {
       const t = b.dataset.tab;
       b.classList.toggle('active', t === state.tab);
-      const counts = { orders: state.data.orders.length, spends: state.data.spends.length, tasks: state.data.tasks.length };
-      const names = { quick: '快速记今天', orders: '订单', spends: '微投订单', tasks: '任务', settings: '设置' };
+      const counts = { orders: state.data.orders.length, spends: state.data.spends.length, tasks: state.data.tasks.length, accounts: state.accounts.length };
+      const names = { quick: '快速记今天', orders: '订单', spends: '微投订单', tasks: '任务', accounts: '账号', settings: '设置' };
       b.textContent = names[t] + (counts[t] != null ? ' (' + counts[t] + ')' : '');
     });
     document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.id === 'pane-' + state.tab));
   }
-  function fillSettings() { $('setAnnual').value = state.data.settings.annualTarget; $('setDaily').value = state.data.settings.dailyTarget; $('setRate').value = rateOf(); $('setAccount').value = state.data.settings.accountName; }
+  function fillSettings() { $('setAnnual').value = state.data.settings.annualTarget; $('setDaily').value = state.data.settings.dailyTarget; $('setRate').value = rateOf(); $('setWindow').value = String(winOf()); $('setContentOpts').value = (state.data.settings.contentOptions || []).join('\n'); $('setProductOpts').value = (state.data.settings.productOptions || []).join('\n'); $('setRoles').checked = !!state.data.settings.showRoles; $('setAccount').value = state.data.settings.accountName; }
   function sorted(list) { return list.slice().sort((a, b) => b.date === a.date ? (b.createdAt || 0) - (a.createdAt || 0) : (b.date > a.date ? 1 : -1)); }
+  function tagCell(r) {
+    const c = String(r.content || '').trim(), p = String(r.product || '').trim();
+    if (!c && !p) return '<td class="tag-cell"><span class="muted">—</span></td>';
+    return '<td class="tag-cell">' + (c ? '<div>' + esc(c) + '</div>' : '') + (p ? '<div class="tc-p">' + esc(p) + '</div>' : '') + '</td>';
+  }
+
   function renderLists() {
     syncTabs();
     const f = state.filters;
@@ -842,22 +1164,38 @@ const WB = (function () {
     const ords = sorted(state.data.orders).filter(o => !f.orders || o.date === f.orders);
     $('ordCount').textContent = '共 ' + ords.length + ' 条' + (f.orders ? '（' + f.orders + '）' : '');
     $('ordRows').innerHTML = ords.slice(0, 300).map(o =>
-      '<tr><td>' + o.date + '</td><td>' + WB.fmtMoney(o.amount) + '</td><td>' + WB.unitsOf(o) + '</td><td><span class="tag tag-' + o.status + '">' + STATUS_LABEL[o.status] + '</span>' + (o.agg ? ' <span class="tag tag-agg">汇总</span>' : '') + '</td><td>' + WB.fmtMoney(o.commission || 0) + '</td><td>' + esc(o.note) + '</td><td>' +
+      '<tr><td>' + o.date + '</td><td>' + WB.fmtMoney(o.amount) + '</td><td>' + WB.unitsOf(o) + '</td><td><span class="tag tag-' + o.status + '">' + STATUS_LABEL[o.status] + '</span>' + (o.agg ? ' <span class="tag tag-agg">汇总</span>' : '') + '</td><td>' + WB.fmtMoney(o.commission || 0) + '</td>' + tagCell(o) + '<td>' + esc(o.note) + '</td><td>' +
       '<button class="edit-btn" type="button" data-edit="' + o.id + '">编辑</button> ' +
       (o.status === 'settled' ? '<button class="del-btn" type="button" data-refund="' + o.id + '">标记退款</button> ' : '') +
       '<button class="del-btn" type="button" data-del="orders" data-id="' + o.id + '">删除</button></td></tr>'
-    ).join('') || '<tr><td colspan="7" class="empty-tip">暂无记录</td></tr>';
+    ).join('') || '<tr><td colspan="8" class="empty-tip">暂无记录</td></tr>';
     const spds = sorted(state.data.spends).filter(o => !f.spends || o.date === f.spends);
     $('spdCount').textContent = '共 ' + spds.length + ' 条' + (f.spends ? '（' + f.spends + '）' : '');
     $('spdRows').innerHTML = spds.slice(0, 300).map(o =>
-      '<tr><td>' + o.date + '</td><td>' + WB.fmtMoney(o.amount) + '</td><td>' + esc(o.note) + (o.agg ? ' <span class="tag tag-agg">汇总</span>' : '') + '</td><td><button class="del-btn" type="button" data-del="spends" data-id="' + o.id + '">删除</button></td></tr>'
-    ).join('') || '<tr><td colspan="4" class="empty-tip">暂无记录</td></tr>';
+      '<tr><td>' + o.date + '</td><td>' + WB.fmtMoney(o.amount) + '</td>' + tagCell(o) + '<td>' + esc(o.note) + (o.agg ? ' <span class="tag tag-agg">汇总</span>' : '') + '</td><td><button class="del-btn" type="button" data-del="spends" data-id="' + o.id + '">删除</button></td></tr>'
+    ).join('') || '<tr><td colspan="5" class="empty-tip">暂无记录</td></tr>';
     const tsks = sorted(state.data.tasks).filter(o => !f.tasks || o.date === f.tasks);
     $('tskCount').textContent = '共 ' + tsks.length + ' 条' + (f.tasks ? '（' + f.tasks + '）' : '');
     $('tskRows').innerHTML = tsks.slice(0, 300).map(o =>
       '<tr><td>' + o.date + '</td><td>' + TYPE_LABEL[o.type] + '</td><td><span class="tag tag-' + o.status + '">' + (o.status === 'done' ? '已完成' : '待处理') + '</span></td><td><button class="del-btn" type="button" data-toggle="tasks" data-id="' + o.id + '">切换状态</button> <button class="del-btn" type="button" data-del="tasks" data-id="' + o.id + '">删除</button></td></tr>'
     ).join('') || '<tr><td colspan="4" class="empty-tip">暂无记录</td></tr>';
     renderDaySummary();
+    renderAccounts();
+  }
+
+  function renderAccounts() {
+    $('acctList').innerHTML = state.accounts.map(a => {
+      const d = readAccountData(a.id);
+      const meta = d ? d.orders.length + ' 订单 · ' + d.spends.length + ' 微投 · ' + d.tasks.length + ' 任务' : '无数据';
+      const active = a.id === state.accountId;
+      return '<div class="acct-row' + (active ? ' active' : '') + '">' +
+        '<div class="acct-info"><b>' + esc(a.name) + '</b>' + (active ? '<span class="tag tag-settled">当前</span>' : '') + '<span class="acct-meta">' + meta + '</span></div>' +
+        '<div class="acct-ops">' +
+        (active ? '' : '<button class="edit-btn" type="button" data-acct-switch="' + a.id + '">切换</button>') +
+        '<button class="edit-btn" type="button" data-acct-rename="' + a.id + '">重命名</button>' +
+        '<button class="del-btn" type="button" data-acct-del="' + a.id + '">删除</button>' +
+        '</div></div>';
+    }).join('');
   }
 
   function autoCommission() {
@@ -869,18 +1207,62 @@ const WB = (function () {
   function startEditOrder(id) {
     const o = state.data.orders.find(x => x.id === id); if (!o) return;
     state.editingOrderId = id;
-    $('ordDate').value = o.date; $('ordAmount').value = o.amount; $('ordStatus').value = o.status; $('ordCommission').value = o.commission || 0; $('ordNote').value = o.note || '';
+    $('ordDate').value = o.date; $('ordAmount').value = o.amount; $('ordStatus').value = o.status; $('ordCommission').value = o.commission || 0; $('ordNote').value = o.note || ''; $('ordContent').value = o.content || ''; $('ordProduct').value = o.product || '';
     $('ordSubmit').textContent = '保存修改'; $('ordCancelEdit').classList.remove('hidden'); $('orderForm').classList.add('editing');
     state.tab = 'orders'; syncTabs();
   }
   function cancelEdit() {
     state.editingOrderId = null;
     $('ordSubmit').textContent = '＋ 添加订单'; $('ordCancelEdit').classList.add('hidden'); $('orderForm').classList.remove('editing');
-    $('ordAmount').value = ''; $('ordCommission').value = '0'; $('ordNote').value = '';
+    $('ordAmount').value = ''; $('ordCommission').value = '0'; $('ordNote').value = ''; $('ordContent').value = ''; $('ordProduct').value = '';
+  }
+
+  function resetViewState() {
+    state.selectedKey = today; state.dayKey = null;
+    state.calY = Number(today.slice(0, 4)); state.calM = Number(today.slice(5, 7)) - 1;
+    state.adStart = today.slice(0, 8) + '01'; state.adEnd = WB.monthEndKey(today);
+    state.filters = { orders: '', spends: '', tasks: '' };
+    state.roleKey = today;
+    state.lineShow = { gmv: true, comm: true, spend: true };
+    cancelEdit();
+    $('ordDate').value = today; $('spdDate').value = today; $('tskDate').value = today; $('qDate').value = today;
+  }
+  function switchAccount(id) {
+    const a = state.accounts.find(x => x.id === id);
+    if (!a || id === state.accountId) return;
+    state.accountId = id;
+    try { localStorage.setItem(ACTIVE_KEY, id); } catch (e) { storageOk = false; }
+    state.data = loadAccountData(id, a.name);
+    resetViewState();
+    renderAll(); renderLists(); fillSettings();
+    toast('已切换到「' + a.name + '」', 'ok');
+  }
+  function renameAccount(id) {
+    const a = state.accounts.find(x => x.id === id); if (!a) return;
+    const name = prompt('输入新的视频号名称', a.name);
+    if (name == null) return;
+    const nm = name.trim();
+    if (!nm) { toast('账号名称不能为空', 'warn'); return; }
+    a.name = nm; persistAccounts();
+    if (id === state.accountId) { state.data.settings.accountName = nm; persist(state.data); renderAccount(); fillSettings(); }
+    else { const d = readAccountData(id); if (d) { d.settings.accountName = nm; persistData(id, d); } }
+    renderAccounts();
+    toast('已重命名为「' + nm + '」', 'ok');
+  }
+  function deleteAccount(id) {
+    const a = state.accounts.find(x => x.id === id); if (!a) return;
+    if (state.accounts.length <= 1) { toast('至少保留一个视频号', 'warn'); return; }
+    if (!confirm('删除视频号「' + a.name + '」及其全部订单、微投、任务数据？此操作不可恢复。')) return;
+    state.accounts = state.accounts.filter(x => x.id !== id);
+    persistAccounts();
+    try { localStorage.removeItem(acctKey(id)); } catch (e) { storageOk = false; }
+    if (id === state.accountId) switchAccount(state.accounts[0].id);
+    else renderAccounts();
+    toast('已删除视频号「' + a.name + '」', 'warn');
   }
 
   $('openModalBtn').addEventListener('click', () => openModal('quick'));
-  $('accountChip').addEventListener('click', () => openModal('settings'));
+  $('accountChip').addEventListener('click', () => openModal('accounts'));
   $('closeModal').addEventListener('click', closeModal);
   $('overlay').addEventListener('click', e => { if (e.target === $('overlay')) closeModal(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
@@ -908,6 +1290,55 @@ const WB = (function () {
   $('adStart').addEventListener('change', onRangeChange);
   $('adEnd').addEventListener('change', onRangeChange);
   function onRangeChange() { let s = $('adStart').value, e = $('adEnd').value; if (!s || !e) return; if (s > e) { const t = s; s = e; e = t; } state.adStart = s; state.adEnd = e; renderAd(); }
+
+  document.querySelectorAll('[data-dim]').forEach(b => b.addEventListener('click', () => { state.rankDim = b.dataset.dim; renderRank(); }));
+  $('rankSort').addEventListener('change', () => { state.rankSort = $('rankSort').value; renderRank(); });
+  document.querySelectorAll('[data-line]').forEach(b => b.addEventListener('click', () => { state.lineShow[b.dataset.line] = !state.lineShow[b.dataset.line]; renderTrend(); }));
+  $('roleDate').addEventListener('change', () => { if ($('roleDate').value) { state.roleKey = $('roleDate').value; renderRoles(); } });
+  $('roleToday').addEventListener('click', () => { state.roleKey = today; renderRoles(); });
+  $('roleGrid').addEventListener('click', e => {
+    const add = e.target.closest('[data-role-add]');
+    if (add) { openModal('tasks', state.roleKey); $('tskType').value = add.dataset.roleAdd; return; }
+    const tog = e.target.closest('[data-toggle]');
+    if (tog) toggleTask(tog.dataset.id);
+  });
+
+  document.querySelectorAll('.opt-chips').forEach(box => box.addEventListener('click', e => {
+    const ren = e.target.closest('[data-opt-ren]');
+    if (ren) {
+      const dim = ren.dataset.optRen, name = ren.dataset.name;
+      const newName = (prompt('重命名「' + name + '」为：', name) || '').trim();
+      if (!newName || newName === name) return;
+      if (newName.length > 40) { toast('名称最长 40 个字符'); return; }
+      const key = dim === 'content' ? 'contentOptions' : 'productOptions';
+      const exists = WB.tagOptions(state.data, dim).includes(newName);
+      const used = state.data.orders.concat(state.data.spends).filter(r => String(r[dim] || '').trim() === name).length;
+      if (exists && !confirm('「' + newName + '」已存在，继续将把「' + name + '」并入它（' + used + ' 条记录改用「' + newName + '」）。确定合并？')) return;
+      const sids = (dim === 'content' ? ['ordContent', 'spdContent'] : ['ordProduct', 'spdProduct']).filter(sid => $(sid).value === name);
+      mutate(d => {
+        if (Array.isArray(d.settings[key])) d.settings[key] = d.settings[key].map(x => String(x).trim() === name ? newName : String(x).trim()).filter((x, i, arr) => x && arr.indexOf(x) === i);
+        for (const r of d.orders.concat(d.spends)) { if (String(r[dim] || '').trim() === name) r[dim] = newName; }
+      });
+      sids.forEach(sid => { $(sid).value = newName; });
+      const ta = dim === 'content' ? $('setContentOpts') : $('setProductOpts');
+      ta.value = parseOpts(ta.value).map(x => x === name ? newName : x).filter((x, i, a) => x && a.indexOf(x) === i).join('\n');
+      toast((exists ? '已合并「' : '已重命名「') + name + '」→「' + newName + '」' + (used ? '，' + used + ' 条记录已同步' : ''), 'ok');
+      return;
+    }
+    const btn = e.target.closest('[data-opt-del]');
+    if (!btn) return;
+    const dim = btn.dataset.optDel, name = btn.dataset.name;
+    const key = dim === 'content' ? 'contentOptions' : 'productOptions';
+    const used = state.data.orders.concat(state.data.spends).filter(r => String(r[dim] || '').trim() === name).length;
+    if (used && !confirm('「' + name + '」已被 ' + used + ' 条记录使用。删除选项会同时清除这些记录上的该标签（记录保留，计入未归属）。确定删除？')) return;
+    mutate(d => {
+      if (Array.isArray(d.settings[key])) d.settings[key] = d.settings[key].filter(x => String(x).trim() !== name);
+      if (used) for (const r of d.orders.concat(d.spends)) { if (String(r[dim] || '').trim() === name) r[dim] = ''; }
+    });
+    const ta = dim === 'content' ? $('setContentOpts') : $('setProductOpts');
+    ta.value = parseOpts(ta.value).filter(x => x !== name).join('\n');
+    toast('已删除选项「' + name + '」' + (used ? '，' + used + ' 条记录已改为未关联' : ''), 'ok');
+  }));
 
   $('quickForm').addEventListener('submit', e => {
     e.preventDefault();
@@ -937,21 +1368,21 @@ const WB = (function () {
     if (!(amount > 0) || !$('ordDate').value) return;
     if (state.editingOrderId) {
       const id = state.editingOrderId;
-      mutate(d => { const o = d.orders.find(x => x.id === id); if (o) { o.date = $('ordDate').value; o.amount = WB.r2(amount); o.status = $('ordStatus').value; o.commission = WB.r2(commission); o.note = $('ordNote').value.trim(); } });
+      mutate(d => { const o = d.orders.find(x => x.id === id); if (o) { o.date = $('ordDate').value; o.amount = WB.r2(amount); o.status = $('ordStatus').value; o.commission = WB.r2(commission); o.note = $('ordNote').value.trim(); o.content = $('ordContent').value.trim(); o.product = $('ordProduct').value.trim(); } });
       toast('已保存订单修改', 'ok'); cancelEdit();
     } else {
-      mutate(d => d.orders.push({ id: uid('o'), date: $('ordDate').value, amount: WB.r2(amount), status: $('ordStatus').value, commission: WB.r2(commission), units: 1, note: $('ordNote').value.trim(), createdAt: Date.now() }));
+      mutate(d => d.orders.push({ id: uid('o'), date: $('ordDate').value, amount: WB.r2(amount), status: $('ordStatus').value, commission: WB.r2(commission), units: 1, note: $('ordNote').value.trim(), content: $('ordContent').value.trim(), product: $('ordProduct').value.trim(), createdAt: Date.now() }));
       toast('已添加订单 ' + WB.fmtMoney(amount), 'ok');
-      $('ordAmount').value = ''; $('ordCommission').value = '0'; $('ordNote').value = '';
+      $('ordAmount').value = ''; $('ordCommission').value = '0'; $('ordNote').value = ''; $('ordContent').value = ''; $('ordProduct').value = '';
     }
   });
   $('spendForm').addEventListener('submit', e => {
     e.preventDefault();
     const amount = Number($('spdAmount').value);
     if (!(amount > 0) || !$('spdDate').value) return;
-    mutate(d => d.spends.push({ id: uid('s'), date: $('spdDate').value, amount: WB.r2(amount), note: $('spdNote').value.trim() || '视频号加热', createdAt: Date.now() }));
+    mutate(d => d.spends.push({ id: uid('s'), date: $('spdDate').value, amount: WB.r2(amount), note: $('spdNote').value.trim() || '视频号加热', content: $('spdContent').value.trim(), product: $('spdProduct').value.trim(), createdAt: Date.now() }));
     toast('已添加微投 ' + WB.fmtMoney(amount), 'ok');
-    $('spdAmount').value = ''; $('spdNote').value = '';
+    $('spdAmount').value = ''; $('spdNote').value = ''; $('spdContent').value = ''; $('spdProduct').value = '';
   });
   $('taskForm').addEventListener('submit', e => {
     e.preventDefault();
@@ -959,9 +1390,23 @@ const WB = (function () {
     mutate(d => d.tasks.push({ id: uid('t'), date: $('tskDate').value, type: $('tskType').value, status: $('tskStatus').value, createdAt: Date.now() }));
     toast('已添加任务', 'ok');
   });
+  $('accountForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const name = $('acctName').value.trim();
+    if (!name) return;
+    const id = uid('a');
+    state.accounts.push({ id, name, createdAt: Date.now() });
+    persistAccounts();
+    persistData(id, WB.emptyData(name));
+    $('acctName').value = '';
+    switchAccount(id);
+    toast('已创建视频号「' + name + '」，数据独立', 'ok');
+  });
   $('settingsForm').addEventListener('submit', e => {
     e.preventDefault();
-    mutate(d => { d.settings.annualTarget = Number($('setAnnual').value) || 0; d.settings.dailyTarget = Number($('setDaily').value) || 0; d.settings.commissionRate = Number($('setRate').value) || 0; d.settings.accountName = $('setAccount').value.trim() || '未命名账号'; });
+    mutate(d => { d.settings.annualTarget = Number($('setAnnual').value) || 0; d.settings.dailyTarget = Number($('setDaily').value) || 0; d.settings.commissionRate = Number($('setRate').value) || 0; d.settings.attributionDays = Math.max(1, Math.round(Number($('setWindow').value) || 7)); d.settings.contentOptions = parseOpts($('setContentOpts').value); d.settings.productOptions = parseOpts($('setProductOpts').value); d.settings.showRoles = $('setRoles').checked; d.settings.accountName = $('setAccount').value.trim() || '我的视频号'; });
+    const a = state.accounts.find(x => x.id === state.accountId);
+    if (a && a.name !== state.data.settings.accountName) { a.name = state.data.settings.accountName; persistAccounts(); }
     toast('设置已保存', 'ok');
   });
 
@@ -971,11 +1416,14 @@ const WB = (function () {
   document.querySelectorAll('[data-clear]').forEach(b => b.addEventListener('click', () => { state.filters[b.dataset.clear] = ''; renderLists(); }));
 
   document.querySelector('.modal-body').addEventListener('click', e => {
+    const asw = e.target.closest('[data-acct-switch]'); if (asw) { switchAccount(asw.dataset.acctSwitch); return; }
+    const arn = e.target.closest('[data-acct-rename]'); if (arn) { renameAccount(arn.dataset.acctRename); return; }
+    const adel = e.target.closest('[data-acct-del]'); if (adel) { deleteAccount(adel.dataset.acctDel); return; }
     const ed = e.target.closest('[data-edit]'); if (ed) { startEditOrder(ed.dataset.edit); return; }
     const rf = e.target.closest('[data-refund]');
     if (rf) { if (!confirm('标记为退款将冲销该订单佣金，确认？')) return; mutate(d => { const o = d.orders.find(x => x.id === rf.dataset.refund); if (o) { o.status = 'refund'; o.commission = 0; } }); toast('已标记退款并冲销佣金', 'warn'); return; }
     const tog = e.target.closest('[data-toggle]');
-    if (tog) { mutate(d => { const t = d.tasks.find(x => x.id === tog.dataset.id); if (t) t.status = t.status === 'done' ? 'todo' : 'done'; }); return; }
+    if (tog) { toggleTask(tog.dataset.id); return; }
     const btn = e.target.closest('[data-del]'); if (!btn) return;
     if (!confirm('确认删除这条记录？')) return;
     const list = btn.dataset.del, id = btn.dataset.id;
@@ -985,7 +1433,7 @@ const WB = (function () {
 
   $('exportBtn').addEventListener('click', () => {
     const blob = new Blob([JSON.stringify(state.data, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'workbench-backup-' + today.replace(/-/g, '') + '.json'; a.click();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'workbench-backup-' + (state.data.settings.accountName || '账号').replace(/[\\/:*?"<>|\s]+/g, '_') + '-' + today.replace(/-/g, '') + '.json'; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 3000);
     toast('已导出备份', 'ok');
   });
@@ -997,7 +1445,10 @@ const WB = (function () {
       try {
         const d = JSON.parse(String(reader.result));
         if (!d || !d.settings || !Array.isArray(d.orders) || !Array.isArray(d.spends) || !Array.isArray(d.tasks)) throw new Error('格式不符');
-        if (!confirm('导入将覆盖当前全部数据，确认继续？')) return;
+        if (!confirm('导入将覆盖当前视频号「' + (state.data.settings.accountName || '') + '」的全部数据，确认继续？')) return;
+        if (!d.settings.accountName) d.settings.accountName = state.data.settings.accountName || '我的视频号';
+        const a = state.accounts.find(x => x.id === state.accountId);
+        if (a) { a.name = d.settings.accountName; persistAccounts(); }
         state.data = d; persist(d); touchRefresh(); renderAll(); renderLists(); fillSettings();
         toast('导入成功', 'ok');
       } catch (err) { alert('导入失败：' + err.message); }
@@ -1006,15 +1457,151 @@ const WB = (function () {
     reader.readAsText(file);
   });
   $('demoBtn').addEventListener('click', () => {
-    if (!confirm('载入演示数据将覆盖当前全部数据，确认继续？')) return;
-    state.data = WB.seedData(WB.todayKey()); persist(state.data); touchRefresh(); renderAll(); renderLists(); fillSettings();
+    if (!confirm('载入演示数据将覆盖当前视频号「' + (state.data.settings.accountName || '') + '」的全部数据，确认继续？')) return;
+    const nm = state.data.settings.accountName;
+    state.data = WB.seedData(WB.todayKey());
+    state.data.settings.accountName = nm;
+    persist(state.data); touchRefresh(); renderAll(); renderLists(); fillSettings();
     toast('已载入演示数据', 'ok');
   });
   $('clearBtn').addEventListener('click', () => {
-    if (!confirm('确认清空全部订单、微投与任务记录？（目标设置保留）')) return;
+    if (!confirm('确认清空当前视频号「' + (state.data.settings.accountName || '') + '」的全部订单、微投与任务记录？（目标设置保留，其他视频号不受影响）')) return;
     mutate(d => { d.orders = []; d.spends = []; d.tasks = []; });
     toast('已清空记录', 'warn');
   });
+
+  // ---- 云端同步（Cloudflare Workers + D1）：http(s) 打开时启用，file:// 双击打开仍为纯本机模式 ----
+  const SYNC_TOKEN_KEY = 'ai-workbench-v1-token';
+  const SYNC_BACKUP_KEY = 'ai-workbench-v1-backup';
+  const sync = { enabled: location.protocol === 'http:' || location.protocol === 'https:', token: '', status: 'off', timer: null, pushing: false, dirty: false, serverRev: 0, applying: false };
+  try { sync.token = localStorage.getItem(SYNC_TOKEN_KEY) || ''; } catch (e) {}
+  const SYNC_TEXT = { off: '', locked: '☁ 未解锁', syncing: '☁ 同步中…', ok: '☁ 已同步', offline: '☁ 离线', error: '☁ 同步失败' };
+  const syncTime = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  function setSyncStatus(s) {
+    sync.status = s;
+    const chip = $('syncChip');
+    chip.className = 'sync-chip ' + s + (sync.enabled ? '' : ' hidden');
+    const t = SYNC_TEXT[s] || '';
+    chip.textContent = s === 'ok' ? t + ' ' + syncTime() : t;
+    chip.title = s === 'locked' ? '点击输入访问口令，解锁云端数据' : s === 'ok' ? '数据已保存到云端，点击立即同步' : s === 'offline' ? '当前离线，数据保存在本机，联网后自动同步' : s === 'error' ? '同步失败，点击重试' : '云端同步状态';
+    if (sync.enabled && storageOk) $('footNote').textContent = 'AI 内容指挥台 · 数据自动同步到云端（Cloudflare D1），本机保留离线副本 · 换设备打开同一网址即可恢复';
+  }
+  function buildSnapshot() {
+    const accounts = {};
+    for (const a of state.accounts) {
+      const d = a.id === state.accountId ? state.data : (readAccountData(a.id) || WB.emptyData(a.name));
+      accounts[a.id] = { name: a.name, createdAt: a.createdAt || 0, data: d };
+    }
+    return { accounts };
+  }
+  async function syncApi(method, body) {
+    const res = await fetch('/api/data', { method, headers: { 'Content-Type': 'application/json', 'X-Access-Token': sync.token }, body: body ? JSON.stringify(body) : undefined });
+    if (res.status === 401) { setSyncStatus('locked'); const err = new Error('口令错误'); err.code = 401; throw err; }
+    if (!res.ok) { const err = new Error('HTTP ' + res.status); err.code = res.status; throw err; }
+    return res.json();
+  }
+  function applyRemote(snap) {
+    const ids = Object.keys(snap.accounts || {});
+    if (!ids.length) return false;
+    sync.applying = true;
+    try {
+      try { localStorage.setItem(SYNC_BACKUP_KEY, JSON.stringify({ at: Date.now(), accounts: buildSnapshot().accounts })); } catch (e) {}
+      const accounts = ids.map(id => ({ id, name: String(snap.accounts[id].name || '视频号'), createdAt: Number(snap.accounts[id].createdAt) || 0 }));
+      state.accounts = accounts;
+      persistAccounts();
+      for (const id of ids) { const d = snap.accounts[id].data; if (validData(d)) persistData(id, d); }
+      if (!accounts.some(a => a.id === state.accountId)) {
+        state.accountId = accounts[0].id;
+        try { localStorage.setItem(ACTIVE_KEY, state.accountId); } catch (e) {}
+      }
+      state.data = loadAccountData(state.accountId, (accounts.find(a => a.id === state.accountId) || {}).name);
+      resetViewState();
+      renderAll(); renderLists(); fillSettings();
+      return true;
+    } finally { sync.applying = false; }
+  }
+  async function pushRemote() {
+    if (!sync.enabled || !sync.token || sync.applying || sync.pushing) return;
+    sync.pushing = true; sync.dirty = false;
+    setSyncStatus('syncing');
+    try {
+      const res = await syncApi('PUT', buildSnapshot());
+      sync.serverRev = Number(res.updated_at) || Date.now();
+      setSyncStatus('ok');
+    } catch (e) {
+      sync.dirty = true;
+      if (sync.status !== 'locked') setSyncStatus(navigator.onLine === false ? 'offline' : 'error');
+    } finally { sync.pushing = false; }
+  }
+  async function pullRemote() {
+    if (!sync.enabled || !sync.token || sync.applying) return;
+    setSyncStatus('syncing');
+    try {
+      const snap = await syncApi('GET');
+      const hasServer = snap && snap.accounts && Object.keys(snap.accounts).length > 0;
+      if (!hasServer || sync.dirty) { await pushRemote(); return; }
+      const rev = Number(snap.updated_at) || 0;
+      if (rev !== sync.serverRev) { sync.serverRev = rev; applyRemote(snap); }
+      setSyncStatus('ok');
+    } catch (e) {
+      if (sync.status !== 'locked') setSyncStatus(navigator.onLine === false ? 'offline' : 'error');
+    }
+  }
+  function scheduleSync(delay) {
+    if (!sync.enabled || sync.applying) return;
+    sync.dirty = true;
+    if (!sync.token) return;
+    clearTimeout(sync.timer);
+    sync.timer = setTimeout(() => { sync.timer = null; pushRemote(); }, delay == null ? 800 : delay);
+  }
+  const localPersistData = persistData, localPersistAccounts = persistAccounts;
+  persistData = function (id, d) { localPersistData(id, d); scheduleSync(); };
+  persistAccounts = function () { localPersistAccounts(); scheduleSync(); };
+  function openTokenOverlay() { $('tokenErr').textContent = ''; $('tokenInput').value = ''; $('tokenOverlay').classList.remove('hidden'); setTimeout(() => $('tokenInput').focus(), 50); }
+  function closeTokenOverlay() { $('tokenOverlay').classList.add('hidden'); }
+  async function tryUnlock() {
+    const v = $('tokenInput').value.trim();
+    if (!v) { $('tokenErr').textContent = '请输入口令'; return; }
+    sync.token = v;
+    $('tokenErr').textContent = '验证中…';
+    try {
+      const snap = await syncApi('GET');
+      try { localStorage.setItem(SYNC_TOKEN_KEY, v); } catch (e) {}
+      closeTokenOverlay();
+      const hasServer = snap && snap.accounts && Object.keys(snap.accounts).length > 0;
+      if (hasServer) {
+        if (sync.dirty && !confirm('云端已有数据，解锁将用云端数据覆盖本机未同步的修改（本机会自动留一份备份），继续？')) { sync.token = ''; setSyncStatus('locked'); return; }
+        sync.serverRev = Number(snap.updated_at) || 0;
+        applyRemote(snap);
+        sync.dirty = false;
+        setSyncStatus('ok');
+        toast('已解锁，云端数据已同步', 'ok');
+      } else {
+        await pushRemote();
+        toast('已解锁，本机数据已上传云端', 'ok');
+      }
+    } catch (e) {
+      if (e.code === 401) { sync.token = ''; $('tokenErr').textContent = '口令不正确，请重试'; }
+      else { $('tokenErr').textContent = '连接失败：' + e.message; }
+    }
+  }
+  function initSync() {
+    if (!sync.enabled) { setSyncStatus('off'); return; }
+    setSyncStatus(sync.token ? 'syncing' : 'locked');
+    $('syncChip').addEventListener('click', () => {
+      if (!sync.token || sync.status === 'locked') { openTokenOverlay(); return; }
+      if (sync.dirty) pushRemote(); else pullRemote();
+    });
+    $('syncChip').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('syncChip').click(); } });
+    $('tokenUnlock').addEventListener('click', tryUnlock);
+    $('tokenInput').addEventListener('keydown', e => { if (e.key === 'Enter') tryUnlock(); });
+    $('tokenSkip').addEventListener('click', () => { closeTokenOverlay(); toast('暂用本机模式，点顶部「☁ 未解锁」可随时解锁', 'warn'); });
+    window.addEventListener('online', () => { if (sync.token) { if (sync.dirty) pushRemote(); else pullRemote(); } });
+    window.addEventListener('focus', () => { if (sync.token) { if (sync.dirty) pushRemote(); else pullRemote(); } });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && sync.token) { if (sync.dirty) pushRemote(); else pullRemote(); } });
+    setInterval(() => { if (sync.token && sync.dirty && navigator.onLine !== false && !sync.pushing) pushRemote(); }, 30000);
+    if (sync.token) pullRemote(); else openTokenOverlay();
+  }
 
   function tick() { const d = new Date(); $('clock').textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日 · ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
   setInterval(tick, 1000);
@@ -1023,6 +1610,7 @@ const WB = (function () {
   if (mqCompact.addEventListener) mqCompact.addEventListener('change', () => renderCalendar());
   else if (mqCompact.addListener) mqCompact.addListener(() => renderCalendar());
   renderAll();
+  initSync();
 })();
 </script>
 </body>
