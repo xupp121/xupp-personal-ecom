@@ -323,9 +323,9 @@
     .cal-grid { gap: 3px; }
     .cal-cell { min-height: 72px; padding: 3px 2px; border-radius: 6px; gap: 2px; }
     .cal-cell:active { border-color: #2f9fd8; background: #f0faff; }
-    .dline { gap: 2px; }
+    .dline { gap: 2px; flex-wrap: wrap; row-gap: 2px; }
     .dnum { font-size: 10px; }
-    .pl-badge { font-size: 8px; padding: 1px 3px; border-radius: 6px; }
+    .pl-badge { font-size: 8px; padding: 1px 3px; border-radius: 6px; max-width: 100%; }
     .damt { font-size: 9px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
     .chip { font-size: 9px; padding: 1px 3px; }
     /* 微投视图 */
@@ -398,7 +398,7 @@
     .k-val { font-size: 23px; }
     .m-val { font-size: 18px; }
     .damt { font-size: 8.5px; }
-    .pl-badge { font-size: 7.5px; padding: 1px 2px; }
+    .pl-badge { font-size: 7.5px; padding: 1px 2px; letter-spacing: -0.3px; }
     .cal-cell { padding: 3px 1px; }
     .entry-form { grid-template-columns: minmax(0, 1fr); }
     .role-grid { grid-template-columns: minmax(0, 1fr); }
@@ -1075,7 +1075,7 @@ const WB = (function () {
       const gmv = gmvMap[k] || 0, spend = spendMap[k] || 0, comm = commMap[k] || 0;
       const dayProfit = spend > 0 ? WB.r2(comm - spend) : null;
       const plTitle = '当日佣金 ' + WB.fmtMoney(comm) + ' · 微投 ' + WB.fmtMoney(spend) + ' · 盈亏 ' + (dayProfit != null && dayProfit < 0 ? '-' : '+') + WB.fmtMoney(Math.abs(dayProfit || 0));
-      const badge = dayProfit == null ? '' : '<span class="pl-badge ' + (dayProfit >= 0 ? 'ok' : 'bad') + '" title="' + plTitle + '">' + (dayProfit >= 0 ? '盈利' : '亏本') + '</span>';
+      const badge = dayProfit == null ? '' : '<span class="pl-badge ' + (dayProfit >= 0 ? 'ok' : 'bad') + '" title="' + plTitle + '">' + (dayProfit >= 0 ? '盈利 ' : '亏本 ') + fmtDay(Math.abs(dayProfit)) + '</span>';
       const ts = (tasksByDay[k] || []).slice().sort((a, b) => TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type));
       const chips = ts.map(t => '<span class="chip ' + t.type + (t.status === 'done' ? ' done' : '') + '" title="' + TYPE_LABEL[t.type] + ' · ' + (t.status === 'done' ? '已完成' : '待处理') + '">' + TYPE_CHIP[t.type] + '</span>').join('');
       const amts = (gmv > 0 ? '<span class="damt gmv" title="当日订单成交总额 ' + WB.fmtMoney(gmv) + '">单 ' + fmtDay(gmv) + '</span>' : '') +
@@ -1086,9 +1086,10 @@ const WB = (function () {
         (amts ? '<div class="damts">' + amts + '</div>' : '') +
         (chips ? '<div class="chips">' + chips + '</div>' : '') + '</div>';
     }).join('');
-    let win = 0, lose = 0;
-    for (const k of cells) { if (!k) continue; const sp = spendMap[k] || 0; if (sp > 0) { if ((commMap[k] || 0) >= sp) win++; else lose++; } }
-    $('calSummary').innerHTML = (win + lose) === 0 ? (state.calM + 1) + '月 无投放' : (state.calM + 1) + '月 盈利 <b class="ok">' + win + '</b> 天 · 亏本 <b class="bad">' + lose + '</b> 天';
+    let win = 0, lose = 0, netProfit = 0;
+    for (const k of cells) { if (!k) continue; const sp = spendMap[k] || 0; if (sp > 0) { const pf = (commMap[k] || 0) - sp; netProfit += pf; if (pf >= 0) win++; else lose++; } }
+    const netTxt = (netProfit >= 0 ? '+' : '-') + WB.fmtMoneyTrim(Math.abs(WB.r2(netProfit)));
+    $('calSummary').innerHTML = (win + lose) === 0 ? (state.calM + 1) + '月 无投放' : (state.calM + 1) + '月 盈利 <b class="ok">' + win + '</b> 天 · 亏本 <b class="bad">' + lose + '</b> 天 · 净 <b class="' + (netProfit >= 0 ? 'ok' : 'bad') + '">' + netTxt + '</b>';
   }
 
   function renderAd() {
@@ -1290,7 +1291,7 @@ const WB = (function () {
     const f = state.filters;
     $('ordFilter').value = f.orders; $('spdFilter').value = f.spends; $('tskFilter').value = f.tasks;
     const ords = sorted(state.data.orders).filter(o => !f.orders || o.date === f.orders);
-    $('ordCount').textContent = '共 ' + ords.length + ' 条' + (f.orders ? '（' + f.orders + '）' : '');
+    $('ordCount').textContent = '共 ' + ords.length + ' 条' + (f.orders ? '（' + f.orders + '）' : '') + (ords.length > 300 ? ' · 仅显示前 300 条' : '');
     $('ordRows').innerHTML = ords.slice(0, 300).map(o =>
       '<tr><td>' + o.date + '</td><td>' + WB.fmtMoney(o.amount) + '</td><td>' + WB.unitsOf(o) + '</td><td><span class="tag tag-' + o.status + '">' + STATUS_LABEL[o.status] + '</span>' + (o.agg ? ' <span class="tag tag-agg">汇总</span>' : '') + '</td><td>' + WB.fmtMoney(o.commission || 0) + '</td>' + tagCell(o) + '<td>' + esc(o.note) + '</td><td>' +
       '<button class="edit-btn" type="button" data-edit="' + o.id + '">编辑</button> ' +
@@ -1298,12 +1299,12 @@ const WB = (function () {
       '<button class="del-btn" type="button" data-del="orders" data-id="' + o.id + '">删除</button></td></tr>'
     ).join('') || '<tr><td colspan="8" class="empty-tip">暂无记录</td></tr>';
     const spds = sorted(state.data.spends).filter(o => !f.spends || o.date === f.spends);
-    $('spdCount').textContent = '共 ' + spds.length + ' 条' + (f.spends ? '（' + f.spends + '）' : '');
+    $('spdCount').textContent = '共 ' + spds.length + ' 条' + (f.spends ? '（' + f.spends + '）' : '') + (spds.length > 300 ? ' · 仅显示前 300 条' : '');
     $('spdRows').innerHTML = spds.slice(0, 300).map(o =>
       '<tr><td>' + o.date + '</td><td>' + WB.fmtMoney(o.amount) + '</td>' + tagCell(o) + '<td>' + esc(o.note) + (o.agg ? ' <span class="tag tag-agg">汇总</span>' : '') + '</td><td><button class="del-btn" type="button" data-del="spends" data-id="' + o.id + '">删除</button></td></tr>'
     ).join('') || '<tr><td colspan="5" class="empty-tip">暂无记录</td></tr>';
     const tsks = sorted(state.data.tasks).filter(o => !f.tasks || o.date === f.tasks);
-    $('tskCount').textContent = '共 ' + tsks.length + ' 条' + (f.tasks ? '（' + f.tasks + '）' : '');
+    $('tskCount').textContent = '共 ' + tsks.length + ' 条' + (f.tasks ? '（' + f.tasks + '）' : '') + (tsks.length > 300 ? ' · 仅显示前 300 条' : '');
     $('tskRows').innerHTML = tsks.slice(0, 300).map(o =>
       '<tr><td>' + o.date + '</td><td>' + TYPE_LABEL[o.type] + '</td><td><span class="tag tag-' + o.status + '">' + (o.status === 'done' ? '已完成' : '待处理') + '</span></td><td><button class="del-btn" type="button" data-toggle="tasks" data-id="' + o.id + '">切换状态</button> <button class="del-btn" type="button" data-del="tasks" data-id="' + o.id + '">删除</button></td></tr>'
     ).join('') || '<tr><td colspan="4" class="empty-tip">暂无记录</td></tr>';
@@ -1327,7 +1328,6 @@ const WB = (function () {
   }
 
   function autoCommission() {
-    if (state.editingOrderId) return;
     if ($('ordStatus').value !== 'settled') return;
     const amt = Number($('ordAmount').value) || 0;
     $('ordCommission').value = WB.r2(amt * rateOf() / 100);
