@@ -149,6 +149,14 @@
   .overlay { position: fixed; inset: 0; background: rgba(13,42,66,.45); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
   body.modal-open { overflow: hidden; }
   .modal { background: #fff; border-radius: 14px; width: min(980px, 96vw); max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 18px 50px rgba(13,42,66,.25); }
+  .confirm-card { background: #fff; border-radius: 14px; width: min(420px, 94vw); box-shadow: 0 18px 50px rgba(13,42,66,.25); overflow: hidden; }
+  .confirm-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid #e5eef5; font-size: 15px; color: #dc2626; }
+  .confirm-body { padding: 16px 18px; }
+  .confirm-body p { font-size: 13px; color: #5f7d95; line-height: 1.7; margin: 0 0 14px; }
+  .confirm-body label { display: block; font-size: 12px; color: #5f7d95; margin-bottom: 6px; }
+  .confirm-body input { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid #c9dcea; border-radius: 8px; font-size: 14px; color: #33566e; }
+  .confirm-body .warn-text { color: #dc2626; }
+  .confirm-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid #e5eef5; background: #f8fbfd; }
   .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid #e5eef5; font-size: 15px; }
   .close-btn { width: 28px; height: 28px; border-radius: 6px; border: 1px solid #c9dcea; background: #fff; color: #3b647f; font-size: 15px; line-height: 1; }
   .tabs { display: flex; gap: 6px; padding: 12px 18px 0; flex-wrap: wrap; }
@@ -193,9 +201,9 @@
   .line-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #c9dcea; background: #fff; color: #8aa2b8; border-radius: 14px; padding: 3px 12px; font-size: 12px; cursor: pointer; }
   .line-chip.active { color: #33566e; border-color: #9fc3dd; background: #f2f9fd; }
   .line-chip .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-  .dot-gmv { background: #2aa7c9; }
-  .dot-comm { background: #6366f1; }
-  .dot-spend { background: #3b82f6; }
+  .dot-gmv { background: #1d4ed8; }
+  .dot-comm { background: #d97706; }
+  .dot-spend { background: #64748b; }
   .line-chip:not(.active) .dot { background: #c3d2de; }
   .sync-chip { font-size: 12px; padding: 3px 10px; border-radius: 12px; border: 1px solid #c9dcea; background: #fff; color: #8aa2b8; cursor: pointer; user-select: none; white-space: nowrap; }
   .sync-chip.ok { color: #16a34a; border-color: #bbe6c8; background: #f0fdf4; }
@@ -359,7 +367,9 @@
     .tabs::-webkit-scrollbar { display: none; }
     .tab-btn { flex: none; white-space: nowrap; padding: 8px 12px; }
     .modal-body { padding: 12px 14px 14px; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
-    .day-summary { font-size: 12px; gap: 8px; padding: 8px 10px; }
+    .day-summary { font-size: 12px; gap: 8px 10px; padding: 10px 12px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .day-summary > b { grid-column: 1 / -1; font-size: 13px; margin-bottom: 2px; }
+    .day-summary > span { white-space: nowrap; }
     /* 录入表单：两列网格，16px 输入防 iOS 聚焦缩放 */
     .entry-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: end; padding: 12px; }
     .entry-form .field input, .entry-form .field select { width: 100%; font-size: 16px; padding: 8px; }
@@ -666,7 +676,7 @@
           <div class="field grow"><label>新视频号名称</label><input type="text" id="acctName" maxlength="30" placeholder="如：美妆号 02" required></div>
           <button class="btn primary" type="submit">＋ 创建并切换</button>
         </form>
-        <p class="form-hint">每个视频号的订单、微投、任务与目标设置完全独立，互不影响。新账号从空数据开始，可在「设置」中载入演示数据或导入备份。至少保留一个视频号。</p>
+        <p class="form-hint">每个视频号的订单、微投、任务与目标设置完全独立，互不影响。新账号从空数据开始，可在「设置」中导入备份。至少保留一个视频号。</p>
         <div id="acctList" class="acct-list"></div>
       </div>
 
@@ -682,16 +692,31 @@
           <div class="field check-field"><label><input type="checkbox" id="setRoles"> 显示角色视图（计划 / 巡检 / 复盘 / 发布看板）</label></div>
           <div><button class="btn primary" type="submit">保存设置</button></div>
         </form>
-        <p class="form-hint">目标、佣金率与数据按当前视频号独立保存；在「账号」页可新建 / 切换视频号。「内容 / 选品」选项在此维护：下方每行一个输入后保存即新增；点 ✎ 重命名，已用记录自动同步（改成已有名称可合并）；点 × 删除，已被记录使用的会先确认并清除记录上的该标签。导出为全部视频号完整备份；导入支持整份还原（替换全部视频号）或旧版单号备份（仅覆盖当前视频号）；演示 / 清空仅作用于当前视频号。</p>
+        <p class="form-hint">目标、佣金率与数据按当前视频号独立保存；在「账号」页可新建 / 切换视频号。「内容 / 选品」选项在此维护：下方每行一个输入后保存即新增；点 ✎ 重命名，已用记录自动同步（改成已有名称可合并）；点 × 删除，已被记录使用的会先确认并清除记录上的该标签。导出为全部视频号完整备份；导入支持整份还原（替换全部视频号）或旧版单号备份（仅覆盖当前视频号）；清空仅作用于当前视频号。</p>
         <div class="data-actions">
           <button id="exportBtn" class="btn ghost" type="button">导出全部备份 (JSON)</button>
           <button id="importBtn" class="btn ghost" type="button">导入备份</button>
-          <button id="demoBtn" class="btn ghost" type="button">载入演示数据</button>
           <button id="clearBtn" class="btn danger" type="button">清空全部数据</button>
           <input type="file" id="importFile" accept=".json,application/json" hidden>
         </div>
       </div>
 
+    </div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="clearConfirmOverlay" style="z-index:120">
+  <div class="confirm-card">
+    <div class="confirm-head"><b>清空全部数据</b><button id="clearConfirmX" class="close-btn" type="button">×</button></div>
+    <div class="confirm-body">
+      <p>将清空视频号「<span id="clearAcctName"></span>」的<b>全部订单、微投与任务</b>记录，目标设置保留，其他视频号不受影响。<b class="warn-text">此操作不可恢复。</b></p>
+      <label for="clearPwd">请输入登录口令以确认</label>
+      <input type="password" id="clearPwd" autocomplete="current-password" placeholder="登录口令">
+      <p class="sync-err" id="clearPwdErr"></p>
+    </div>
+    <div class="confirm-foot">
+      <button id="clearCancel" class="btn ghost" type="button">取消</button>
+      <button id="clearConfirmOk" class="btn danger" type="button">确认清空</button>
     </div>
   </div>
 </div>
@@ -1050,21 +1075,25 @@ const WB = (function () {
   }
 
   function barSvg(series) {
-    const W = 980, H = 150, padT = 8, padB = 22, padL = 4, padR = 4;
+    const W = 980, H = 150, padT = 26, padB = 22, padL = 4, padR = 4;
     const n = series.length, slot = (W - padL - padR) / n, h = H - padT - padB;
     const peak = Math.max.apply(null, series.map(s => s.value).concat([1]));
     let body = '';
     series.forEach((s, i) => {
       const x = padL + i * slot;
       body += '<rect x="' + (x + 2) + '" y="' + padT + '" width="' + (slot - 4) + '" height="' + h + '" rx="3" fill="rgba(255,255,255,.5)"/>';
-      const bw = slot * 0.42, bx = x + (slot - bw) / 2;
-      const label = s.key.slice(5).replace('-', '/') + '  ' + WB.fmtMoney(s.value);
+      const bw = slot * 0.42, bx = x + (slot - bw) / 2, cx = bx + bw / 2;
+      const dt = s.key.slice(5).replace('-', '/');
+      const label = dt + '  ' + WB.fmtMoney(s.value);
+      const isPeak = s.value === peak && s.value > 0;
       if (s.value <= 0) body += '<rect x="' + bx + '" y="' + (padT + h - 3) + '" width="' + bw + '" height="3" rx="1.5" fill="#8fd4e8"><title>' + label + '</title></rect>';
-      else { const bh = Math.max(4, s.value / peak * h); const fill = s.value === peak ? '#2fbf71' : '#35b0d0'; body += '<rect x="' + bx + '" y="' + (padT + h - bh) + '" width="' + bw + '" height="' + bh + '" rx="3" fill="' + fill + '"><title>' + label + '</title></rect>'; }
+      else {
+        const bh = Math.max(4, s.value / peak * h);
+        body += '<rect x="' + bx + '" y="' + (padT + h - bh) + '" width="' + bw + '" height="' + bh + '" rx="3" fill="' + (isPeak ? '#2fbf71' : '#35b0d0') + '"><title>' + label + '</title></rect>';
+        if (isPeak) body += '<text x="' + cx + '" y="' + (padT - 6) + '" font-size="12" font-weight="600" fill="#16864f" text-anchor="middle">' + WB.fmtMoneyTrim(s.value) + '</text>';
+      }
+      body += '<text x="' + cx + '" y="' + (H - 6) + '" font-size="10" fill="' + (isPeak ? '#16864f' : '#8aa2b8') + '" text-anchor="middle">' + dt + '</text>';
     });
-    const first = series[0].key.slice(5).replace('-', '/'), last = series[n - 1].key.slice(5).replace('-', '/');
-    body += '<text x="' + (padL + 2) + '" y="' + (H - 6) + '" font-size="11" fill="#8aa2b8">' + first + '</text>';
-    body += '<text x="' + (W - padR - 2) + '" y="' + (H - 6) + '" font-size="11" fill="#8aa2b8" text-anchor="end">' + last + '</text>';
     return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="近14天GMV柱状图">' + body + '</svg>';
   }
 
@@ -1223,10 +1252,10 @@ const WB = (function () {
     const xOf = i => n === 1 ? padL + w / 2 : padL + i / (n - 1) * w;
     const yL = v => padT + h - v / L.top * h;
     const yR = v => padT + h - v / R.top * h;
-    let body = '<defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2aa7c9" stop-opacity=".28"/><stop offset="1" stop-color="#2aa7c9" stop-opacity=".03"/></linearGradient></defs>';
+    let body = '<defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d4ed8" stop-opacity=".28"/><stop offset="1" stop-color="#1d4ed8" stop-opacity=".03"/></linearGradient></defs>';
     for (let v = 0; v <= grid.top; v += grid.step) { const y = padT + h - v / grid.top * h; body += '<line x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y + '" stroke="#dfe9f2" stroke-dasharray="3 3"/>'; if (show.gmv) body += '<text x="' + (padL - 6) + '" y="' + (y + 3) + '" font-size="10" fill="#8aa2b8" text-anchor="end">' + v + '</text>'; }
     if (showR) for (let v = 0; v <= R.top; v += R.step) { const y = yR(v); body += '<text x="' + (W - padR + 6) + '" y="' + (y + 3) + '" font-size="10" fill="#8aa2b8">' + v + '</text>'; }
-    if (show.gmv) body += '<text x="' + padL + '" y="9" font-size="9.5" fill="#2aa7c9">GMV（左轴）</text>';
+    if (show.gmv) body += '<text x="' + padL + '" y="9" font-size="9.5" fill="#1d4ed8">GMV（左轴）</text>';
     if (showR) body += '<text x="' + (W - padR) + '" y="9" font-size="9.5" fill="#8aa2b8" text-anchor="end">佣金 / 微投（右轴）</text>';
     const every = n <= 31 ? 1 : Math.ceil(n / 16);
     series.forEach((s, i) => { if (i % every === 0 || i === n - 1) body += '<text x="' + xOf(i) + '" y="' + (H - 8) + '" font-size="9.5" fill="#8aa2b8" text-anchor="middle">' + s.key.slice(5).replace('-', '/') + '</text>'; });
@@ -1234,7 +1263,7 @@ const WB = (function () {
       const pts = series.map((s, i) => ({ x: Number(xOf(i).toFixed(1)), y: Number(yL(s.gmv).toFixed(1)) }));
       const line = smoothPath(pts, padT, padT + h);
       body += '<path d="' + line + ' L' + pts[pts.length - 1].x + ',' + (padT + h) + ' L' + pts[0].x + ',' + (padT + h) + ' Z" fill="url(#tg)"/>';
-      body += '<path d="' + line + '" fill="none" stroke="#2aa7c9" stroke-width="2"/>';
+      body += '<path d="' + line + '" fill="none" stroke="#1d4ed8" stroke-width="2"/>';
     }
     series.forEach((s, i) => {
       const bw = n === 1 ? w : w / (n - 1);
@@ -1246,8 +1275,8 @@ const WB = (function () {
       series.forEach((s, i) => { d += '<circle cx="' + pts[i].x + '" cy="' + pts[i].y + '" r="3" fill="' + color + '"><title>' + s.key + ' ' + label + ' ' + WB.fmtMoney(s[key]) + '</title></circle>'; });
       return d;
     };
-    if (show.spend) body += drawLine('spend', '#3b82f6', '微投');
-    if (show.comm) body += drawLine('comm', '#6366f1', '佣金');
+    if (show.spend) body += drawLine('spend', '#64748b', '微投');
+    if (show.comm) body += drawLine('comm', '#d97706', '佣金');
     series.forEach((s, i) => {
       if (!(s.spend > 0)) return;
       const pf = WB.r2(s.comm - s.spend);
@@ -1642,19 +1671,26 @@ const WB = (function () {
     };
     reader.readAsText(file);
   });
-  $('demoBtn').addEventListener('click', () => {
-    if (!confirm('载入演示数据将覆盖当前视频号「' + (state.data.settings.accountName || '') + '」的全部数据，确认继续？')) return;
-    const nm = state.data.settings.accountName;
-    state.data = WB.seedData(WB.todayKey());
-    state.data.settings.accountName = nm;
-    persist(state.data); touchRefresh(); renderAll(); renderLists(); fillSettings();
-    toast('已载入演示数据', 'ok');
-  });
-  $('clearBtn').addEventListener('click', () => {
-    if (!confirm('确认清空当前视频号「' + (state.data.settings.accountName || '') + '」的全部订单、微投与任务记录？（目标设置保留，其他视频号不受影响）')) return;
+  function openClearConfirm() {
+    $('clearAcctName').textContent = state.data.settings.accountName || '';
+    $('clearPwd').value = ''; $('clearPwdErr').textContent = '';
+    $('clearConfirmOverlay').classList.remove('hidden');
+    setTimeout(() => $('clearPwd').focus(), 50);
+  }
+  function closeClearConfirm() { $('clearConfirmOverlay').classList.add('hidden'); }
+  $('clearBtn').addEventListener('click', openClearConfirm);
+  $('clearCancel').addEventListener('click', closeClearConfirm);
+  $('clearConfirmX').addEventListener('click', closeClearConfirm);
+  function doClear() {
+    const v = $('clearPwd').value.trim();
+    if (!v) { $('clearPwdErr').textContent = '请输入登录口令'; return; }
+    if (v !== sync.token) { $('clearPwdErr').textContent = '口令不正确，请重试'; return; }
+    closeClearConfirm();
     mutate(d => { d.orders = []; d.spends = []; d.tasks = []; });
     toast('已清空记录', 'warn');
-  });
+  }
+  $('clearConfirmOk').addEventListener('click', doClear);
+  $('clearPwd').addEventListener('keydown', e => { if (e.key === 'Enter') doClear(); });
 
   // ---- 云端同步（Cloudflare Workers + D1）：数据库为唯一数据源，本地不存业务数据 ----
   const SYNC_TOKEN_KEY = 'ai-workbench-v1-token';   // 本地仅保存登录口令
