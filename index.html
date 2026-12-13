@@ -363,10 +363,10 @@
     .modal { width: 100%; max-height: 94vh; border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom); }
     .modal-head { padding: 12px 14px; font-size: 14px; }
     .close-btn { width: 32px; height: 32px; font-size: 17px; }
-    .tabs { flex-wrap: nowrap; overflow-x: auto; padding: 10px 14px 0; gap: 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+    .tabs { flex: none; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; align-items: center; padding: 8px 14px 10px; gap: 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
     .tabs::-webkit-scrollbar { display: none; }
     .tab-btn { flex: none; white-space: nowrap; padding: 8px 12px; }
-    .modal-body { padding: 12px 14px 14px; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+    .modal-body { flex: 1; min-height: 0; padding: 12px 14px 14px; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
     .day-summary { font-size: 12px; gap: 8px 10px; padding: 10px 12px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .day-summary > b { grid-column: 1 / -1; font-size: 13px; margin-bottom: 2px; }
     .day-summary > span { white-space: nowrap; }
@@ -396,9 +396,10 @@
     .statusbar .muted, .statusbar .spacer { display: none; }
     .statusbar .btn.primary { flex: 1 1 100%; }
     .overall .desc, .ad-head .desc { display: none; }
-    /* 14 天柱状图适配屏宽（仅两端日期标签，放大字号保证可读） */
+    /* 14 天柱状图适配屏宽（日期放大保证可读，金额单独小字号避免拥挤） */
     #barChart svg { min-width: 0; }
     #barChart svg text { font-size: 26px; }
+    #barChart svg text.bar-amt { font-size: 17px; font-weight: 600; }
     /* 表格：表头与日期 / 状态标签不换行，横向滑动查看其余列 */
     th { white-space: nowrap; }
     td:first-child { white-space: nowrap; }
@@ -1090,7 +1091,7 @@ const WB = (function () {
       else {
         const bh = Math.max(4, s.value / peak * h);
         body += '<rect x="' + bx + '" y="' + (padT + h - bh) + '" width="' + bw + '" height="' + bh + '" rx="3" fill="' + (isPeak ? '#2fbf71' : '#35b0d0') + '"><title>' + label + '</title></rect>';
-        if (isPeak) body += '<text x="' + cx + '" y="' + (padT - 6) + '" font-size="12" font-weight="600" fill="#16864f" text-anchor="middle">' + WB.fmtMoneyTrim(s.value) + '</text>';
+        body += '<text class="bar-amt" x="' + cx + '" y="' + (padT + h - bh - 4) + '" font-size="10" font-weight="' + (isPeak ? 600 : 500) + '" fill="' + (isPeak ? '#16864f' : '#2b8fb5') + '" text-anchor="middle">' + WB.fmtMoneyTrim(s.value) + '</text>';
       }
       body += '<text x="' + cx + '" y="' + (H - 6) + '" font-size="10" fill="' + (isPeak ? '#16864f' : '#8aa2b8') + '" text-anchor="middle">' + dt + '</text>';
     });
