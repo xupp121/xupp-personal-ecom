@@ -67,13 +67,14 @@
   .cal-title { font-size: 14px; font-weight: 700; color: #33566e; }
   .cal-hint { font-size: 11px; font-weight: 400; color: #7d95ab; margin-left: 6px; }
   .cal-hint b { font-weight: 700; }
-  .cal-hint .hg { color: #16a34a; } .cal-hint .hb { color: #3b82f6; }
+  .cal-hint .hg { color: #1d4ed8; } .cal-hint .hb { color: #64748b; }
   .cal-summary { margin-left: auto; font-size: 12px; color: #5f7d95; white-space: nowrap; }
   .cal-summary b { font-weight: 700; }
-  .cal-summary .ok { color: #16a34a; } .cal-summary .bad { color: #dc2626; }
+  .cal-summary .ok { color: #15803d; } .cal-summary .bad { color: #dc2626; }
   .cal-nav { display: flex; align-items: center; gap: 6px; }
   .cal-nav b { font-size: 13px; color: #33566e; min-width: 86px; text-align: center; }
   .nav-btn { width: 26px; height: 26px; border-radius: 6px; border: 1px solid #c9dcea; background: #fff; color: #3b647f; font-size: 14px; line-height: 1; }
+  .cal-jump { height: 26px; border-radius: 6px; border: 1px solid #c9dcea; background: #fff; color: #3b647f; font-size: 12px; padding: 0 3px; cursor: pointer; }
   .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: #5f7d95; margin-bottom: 8px; align-items: center; }
   .legend span { display: inline-flex; align-items: center; gap: 4px; }
   .lg-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
@@ -89,7 +90,7 @@
   .dnum { font-size: 12px; color: #64809a; }
   .damts { display: flex; flex-direction: column; gap: 1px; }
   .damt { font-size: 11px; font-weight: 700; line-height: 1.25; white-space: nowrap; }
-.damt.gmv { color: #16a34a; } .damt.spend { color: #3b82f6; } .damt.spend.loss { color: #dc2626; } .damt.comm { color: #f59e0b; }
+.damt.gmv { color: #1d4ed8; } .damt.spend { color: #64748b; } .damt.spend.loss { color: #64748b; } .damt.comm { color: #d97706; } .damt.profit { color: #15803d; } .damt.profit.bad { color: #dc2626; }
   .pl-badge { margin-left: auto; font-size: 10px; line-height: 1; padding: 2px 5px; border-radius: 8px; font-weight: 600; white-space: nowrap; }
   .pl-badge.ok { background: #dcfce7; color: #16a34a; } .pl-badge.bad { background: #fee2e2; color: #dc2626; }
   .chips { display: flex; flex-wrap: wrap; gap: 2px; }
@@ -136,7 +137,11 @@
   .rank-sort { font-size: 12px; color: #5f7d95; display: inline-flex; align-items: center; gap: 6px; }
   .rank-sort select { padding: 5px 8px; border: 1px solid #c9dcea; border-radius: 8px; font-size: 12px; color: #33566e; background: #fff; }
   .presets .btn.active { background: #e3f2fd; color: #1d6fa5; border-color: #b7dcf5; font-weight: 600; }
+  .drill-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: #1d6fa5; background: #eaf4fc; border: 1px solid #cfe4f7; border-radius: 8px; padding: 6px 10px; margin-bottom: 8px; }
   .rank-wrap { max-height: 360px; }
+  .rank-wrap tbody tr.drillable { cursor: pointer; }
+  .rank-wrap tbody tr.drillable:hover { background: #f0f7fd; }
+  .rank-wrap tbody tr.drillable td:first-child { text-decoration: underline dotted #8fc3e8; text-underline-offset: 3px; }
   .rank-un td { color: #8aa2b8; background: #f8fbfd; }
   .foot-note { font-size: 12px; color: #93a9bd; text-align: center; margin: 12px 0 4px; }
   .foot-note.warn { color: #b45309; }
@@ -450,11 +455,13 @@
 
       <div class="right">
         <div class="cal-head">
-<span class="cal-title">按月跟踪<span class="cal-hint"><b class="hg">单</b>=订单GMV · <b class="hb">投</b>=微投消耗 · <b style="color:#f59e0b">佣</b>=佣金 · 盈利=当日佣金≥微投</span></span>
+<span class="cal-title">按月跟踪<span class="cal-hint"><b class="hg">单</b>=订单GMV · <b class="hb">投</b>=微投消耗 · <b style="color:#d97706">佣</b>=佣金 · 盈利=当日佣金≥微投</span></span>
           <div class="cal-nav">
             <button id="prevM" class="nav-btn" type="button">‹</button>
             <b id="calLabel"></b>
             <button id="nextM" class="nav-btn" type="button">›</button>
+            <select id="calJumpYear" class="cal-jump" aria-label="选择年份"></select>
+            <select id="calJumpMonth" class="cal-jump" aria-label="选择月份"></select>
             <button id="todayBtn" class="btn ghost sm" type="button">回到今天</button>
           </div>
         </div>
@@ -613,6 +620,7 @@
           <button class="btn ghost hidden" type="button" id="ordCancelEdit">取消编辑</button>
         </form>
         <div class="list-filter">按日期筛选 <input type="date" id="ordFilter"><button class="btn ghost sm" type="button" data-clear="orders">全部</button><span id="ordCount" class="muted"></span></div>
+        <div id="drillBar" class="drill-bar hidden">正在查看 <b id="drillName"></b> 的记录（<span id="drillRange"></span>）<button id="drillClear" class="btn ghost sm" type="button">清除筛选</button></div>
         <div class="table-wrap"><table>
           <thead><tr><th>日期</th><th>金额</th><th>单量</th><th>状态</th><th>佣金</th><th>内容 / 选品</th><th>备注</th><th>操作</th></tr></thead>
           <tbody id="ordRows"></tbody>
@@ -1005,7 +1013,8 @@ const WB = (function () {
     calY: Number(today.slice(0, 4)), calM: Number(today.slice(5, 7)) - 1,
     adStart: today.slice(0, 8) + '01', adEnd: WB.monthEndKey(today),
     tab: 'quick', filters: { orders: '', spends: '', tasks: '' },
-    rankDim: 'content', rankSort: 'roi', roleKey: today, lineShow: { gmv: true, comm: true, spend: true }
+    rankDim: 'content', rankSort: 'roi', roleKey: today, lineShow: { gmv: true, comm: true, spend: true },
+    drill: null
   };
 
   function touchRefresh() { const d = new Date(); $('refreshTime').textContent = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
@@ -1059,8 +1068,19 @@ const WB = (function () {
     return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="近14天GMV柱状图">' + body + '</svg>';
   }
 
+  function initCalJump() {
+    const y = $('calJumpYear'), m = $('calJumpMonth');
+    const base = Number(today.slice(0, 4));
+    let ys = '';
+    for (let i = base - 5; i <= base + 5; i++) ys += '<option value="' + i + '">' + i + '年</option>';
+    y.innerHTML = ys;
+    let ms = '';
+    for (let i = 1; i <= 12; i++) ms += '<option value="' + (i - 1) + '">' + i + '月</option>';
+    m.innerHTML = ms;
+  }
   function renderCalendar() {
     $('calLabel').textContent = state.calY + '年' + (state.calM + 1) + '月';
+    $('calJumpYear').value = String(state.calY); $('calJumpMonth').value = String(state.calM);
     const compact = mqCompact.matches;
     const fmtDay = compact ? WB.fmtCompact : WB.fmtMoneyTrim;
     const spendMap = WB.spendByDay(state.data), gmvMap = WB.gmvByDay(state.data), commMap = WB.commissionByDay(state.data);
@@ -1075,12 +1095,13 @@ const WB = (function () {
       const gmv = gmvMap[k] || 0, spend = spendMap[k] || 0, comm = commMap[k] || 0;
       const dayProfit = spend > 0 ? WB.r2(comm - spend) : null;
       const plTitle = '当日佣金 ' + WB.fmtMoney(comm) + ' · 微投 ' + WB.fmtMoney(spend) + ' · 盈亏 ' + (dayProfit != null && dayProfit < 0 ? '-' : '+') + WB.fmtMoney(Math.abs(dayProfit || 0));
-      const badge = dayProfit == null ? '' : '<span class="pl-badge ' + (dayProfit >= 0 ? 'ok' : 'bad') + '" title="' + plTitle + '">' + (dayProfit >= 0 ? '盈利 ' : '亏本 ') + fmtDay(Math.abs(dayProfit)) + '</span>';
+      const badge = dayProfit == null ? '' : '<span class="pl-badge ' + (dayProfit >= 0 ? 'ok' : 'bad') + '" title="' + plTitle + '">' + (dayProfit >= 0 ? '盈利' : '亏本') + '</span>';
       const ts = (tasksByDay[k] || []).slice().sort((a, b) => TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type));
       const chips = ts.map(t => '<span class="chip ' + t.type + (t.status === 'done' ? ' done' : '') + '" title="' + TYPE_LABEL[t.type] + ' · ' + (t.status === 'done' ? '已完成' : '待处理') + '">' + TYPE_CHIP[t.type] + '</span>').join('');
       const amts = (gmv > 0 ? '<span class="damt gmv" title="当日订单成交总额 ' + WB.fmtMoney(gmv) + '">单 ' + fmtDay(gmv) + '</span>' : '') +
         (comm > 0 ? '<span class="damt comm" title="当日佣金合计 ' + WB.fmtMoney(comm) + '">佣 ' + fmtDay(comm) + '</span>' : '') +
-        (spend > 0 ? '<span class="damt spend' + (dayProfit < 0 ? ' loss' : '') + '" title="当日微投消耗合计 ' + WB.fmtMoney(spend) + '">投 ' + fmtDay(spend) + '</span>' : '');
+        (spend > 0 ? '<span class="damt spend' + (dayProfit < 0 ? ' loss' : '') + '" title="当日微投消耗合计 ' + WB.fmtMoney(spend) + '">投 ' + fmtDay(spend) + '</span>' : '') +
+        (dayProfit != null ? '<span class="damt profit' + (dayProfit < 0 ? ' bad' : '') + '" title="' + plTitle + '">净 ' + (dayProfit >= 0 ? '+' : '-') + fmtDay(Math.abs(dayProfit)) + '</span>' : '');
       return '<div class="' + cls.join(' ') + '" data-key="' + k + '">' +
         '<div class="dline"><span class="dnum">' + Number(k.slice(8)) + '</span>' + badge + '</div>' +
         (amts ? '<div class="damts">' + amts + '</div>' : '') +
@@ -1108,7 +1129,7 @@ const WB = (function () {
     $('mRoi').textContent = a.roi == null ? '—' : a.roi.toFixed(2) + 'x';
     const p = $('mProfit');
     p.textContent = (a.profit >= 0 ? '+' : '-') + WB.fmtMoney(Math.abs(a.profit));
-    p.style.color = a.profit >= 0 ? '#16a34a' : '#dc2626';
+    p.style.color = a.profit >= 0 ? '#15803d' : '#dc2626';
     renderRank();
     renderTrend();
   }
@@ -1134,7 +1155,8 @@ const WB = (function () {
       ? '<tr><td colspan="8" class="empty-tip">暂无带标签的记录。在订单 / 微投录入时选择「内容 / 选品」即可生成排行</td></tr>'
       : all.map((r, i) => {
         const un = i === all.length - 1;
-        return '<tr' + (un ? ' class="rank-un"' : '') + '><td>' + esc(r.name) + '</td><td>' + r.units + '</td><td>' + WB.fmtMoney(r.gmv) + '</td><td>' + WB.fmtMoney(r.commission) + '</td><td>' + WB.fmtMoney(r.paid) + '</td><td>' + WB.fmtMoney(r.spend) + '</td><td>' + (r.roi == null ? '—' : r.roi.toFixed(2) + 'x') + '</td><td style="color:' + (r.profit == null ? '#8aa2b8' : r.profit >= 0 ? '#16a34a' : '#dc2626') + '">' + (r.profit == null ? '—' : (r.profit >= 0 ? '+' : '-') + WB.fmtMoney(Math.abs(r.profit))) + '</td></tr>';
+        const drill = un ? '' : ' class="drillable" data-drill-name="' + esc(r.name) + '" title="点此查看该标签的记录"';
+        return '<tr' + (un ? ' class="rank-un"' : drill) + '><td>' + esc(r.name) + '</td><td>' + r.units + '</td><td>' + WB.fmtMoney(r.gmv) + '</td><td>' + WB.fmtMoney(r.commission) + '</td><td>' + WB.fmtMoney(r.paid) + '</td><td>' + WB.fmtMoney(r.spend) + '</td><td>' + (r.roi == null ? '—' : r.roi.toFixed(2) + 'x') + '</td><td style="color:' + (r.profit == null ? '#8aa2b8' : r.profit >= 0 ? '#15803d' : '#dc2626') + '">' + (r.profit == null ? '—' : (r.profit >= 0 ? '+' : '-') + WB.fmtMoney(Math.abs(r.profit))) + '</td></tr>';
       }).join('');
   }
 
@@ -1257,7 +1279,7 @@ const WB = (function () {
     const gmv = WB.gmvByDay(state.data)[k] || 0, sp = WB.spendByDay(state.data)[k] || 0, cm = WB.commissionByDay(state.data)[k] || 0;
     const pf = WB.r2(cm - sp);
     box.classList.remove('hidden');
-    box.innerHTML = '<b>' + k + '</b><span>GMV <b style="color:#16a34a">' + WB.fmtMoney(gmv) + '</b></span><span>微投 <b style="color:#3b82f6">' + WB.fmtMoney(sp) + '</b></span><span>佣金 <b style="color:#6366f1">' + WB.fmtMoney(cm) + '</b></span><span>盈亏 <b style="color:' + (pf >= 0 ? '#16a34a' : '#dc2626') + '">' + (pf >= 0 ? '+' : '-') + WB.fmtMoney(Math.abs(pf)) + '</b></span>';
+    box.innerHTML = '<b>' + k + '</b><span>GMV <b style="color:#1d4ed8">' + WB.fmtMoney(gmv) + '</b></span><span>微投 <b style="color:#64748b">' + WB.fmtMoney(sp) + '</b></span><span>佣金 <b style="color:#d97706">' + WB.fmtMoney(cm) + '</b></span><span>盈亏 <b style="color:' + (pf >= 0 ? '#15803d' : '#dc2626') + '">' + (pf >= 0 ? '+' : '-') + WB.fmtMoney(Math.abs(pf)) + '</b></span>';
   }
   function openModal(tab, dateKey) {
     state.tab = tab || state.tab;
@@ -1290,7 +1312,10 @@ const WB = (function () {
     syncTabs();
     const f = state.filters;
     $('ordFilter').value = f.orders; $('spdFilter').value = f.spends; $('tskFilter').value = f.tasks;
-    const ords = sorted(state.data.orders).filter(o => !f.orders || o.date === f.orders);
+    const drillMatch = r => !state.drill || String(r[state.drill.dim] || '').trim() === state.drill.name && r.date >= state.drill.start && r.date <= state.drill.end;
+    $('drillBar').classList.toggle('hidden', !state.drill);
+    if (state.drill) { $('drillName').textContent = state.drill.name; $('drillRange').textContent = state.drill.start + ' ~ ' + state.drill.end; }
+    const ords = sorted(state.data.orders).filter(o => (!f.orders || o.date === f.orders) && drillMatch(o));
     $('ordCount').textContent = '共 ' + ords.length + ' 条' + (f.orders ? '（' + f.orders + '）' : '') + (ords.length > 300 ? ' · 仅显示前 300 条' : '');
     $('ordRows').innerHTML = ords.slice(0, 300).map(o =>
       '<tr><td>' + o.date + '</td><td>' + WB.fmtMoney(o.amount) + '</td><td>' + WB.unitsOf(o) + '</td><td><span class="tag tag-' + o.status + '">' + STATUS_LABEL[o.status] + '</span>' + (o.agg ? ' <span class="tag tag-agg">汇总</span>' : '') + '</td><td>' + WB.fmtMoney(o.commission || 0) + '</td>' + tagCell(o) + '<td>' + esc(o.note) + '</td><td>' +
@@ -1298,7 +1323,7 @@ const WB = (function () {
       (o.status === 'settled' ? '<button class="del-btn" type="button" data-refund="' + o.id + '">标记退款</button> ' : '') +
       '<button class="del-btn" type="button" data-del="orders" data-id="' + o.id + '">删除</button></td></tr>'
     ).join('') || '<tr><td colspan="8" class="empty-tip">暂无记录</td></tr>';
-    const spds = sorted(state.data.spends).filter(o => !f.spends || o.date === f.spends);
+    const spds = sorted(state.data.spends).filter(o => (!f.spends || o.date === f.spends) && drillMatch(o));
     $('spdCount').textContent = '共 ' + spds.length + ' 条' + (f.spends ? '（' + f.spends + '）' : '') + (spds.length > 300 ? ' · 仅显示前 300 条' : '');
     $('spdRows').innerHTML = spds.slice(0, 300).map(o =>
       '<tr><td>' + o.date + '</td><td>' + WB.fmtMoney(o.amount) + '</td>' + tagCell(o) + '<td>' + esc(o.note) + (o.agg ? ' <span class="tag tag-agg">汇总</span>' : '') + '</td><td><button class="del-btn" type="button" data-del="spends" data-id="' + o.id + '">删除</button></td></tr>'
@@ -1350,6 +1375,7 @@ const WB = (function () {
     state.calY = Number(today.slice(0, 4)); state.calM = Number(today.slice(5, 7)) - 1;
     state.adStart = today.slice(0, 8) + '01'; state.adEnd = WB.monthEndKey(today);
     state.filters = { orders: '', spends: '', tasks: '' };
+    state.drill = null;
     state.roleKey = today;
     state.lineShow = { gmv: true, comm: true, spend: true };
     cancelEdit();
@@ -1398,6 +1424,8 @@ const WB = (function () {
 
   $('prevM').addEventListener('click', () => { state.calM--; if (state.calM < 0) { state.calM = 11; state.calY--; } renderCalendar(); });
   $('nextM').addEventListener('click', () => { state.calM++; if (state.calM > 11) { state.calM = 0; state.calY++; } renderCalendar(); });
+  $('calJumpYear').addEventListener('change', () => { state.calY = Number($('calJumpYear').value) || state.calY; renderCalendar(); });
+  $('calJumpMonth').addEventListener('change', () => { state.calM = Number($('calJumpMonth').value); renderCalendar(); });
   $('todayBtn').addEventListener('click', () => { state.selectedKey = today; state.calY = Number(today.slice(0, 4)); state.calM = Number(today.slice(5, 7)) - 1; renderCalendar(); });
   $('calGrid').addEventListener('click', e => { const c = e.target.closest('[data-key]'); if (!c) return; state.selectedKey = c.dataset.key; renderCalendar(); openModal('orders', c.dataset.key); });
   $('todoStrip').addEventListener('click', e => {
@@ -1421,6 +1449,13 @@ const WB = (function () {
 
   document.querySelectorAll('[data-dim]').forEach(b => b.addEventListener('click', () => { state.rankDim = b.dataset.dim; renderRank(); }));
   $('rankSort').addEventListener('change', () => { state.rankSort = $('rankSort').value; renderRank(); });
+  $('rankRows').addEventListener('click', e => {
+    const row = e.target.closest('[data-drill-name]'); if (!row) return;
+    state.drill = { dim: state.rankDim, name: row.dataset.drillName, start: state.adStart, end: state.adEnd };
+    state.filters = { orders: '', spends: '', tasks: '' };
+    openModal('orders');
+  });
+  $('drillClear').addEventListener('click', () => { state.drill = null; state.filters = { orders: '', spends: '', tasks: '' }; renderLists(); });
   document.querySelectorAll('[data-line]').forEach(b => b.addEventListener('click', () => { state.lineShow[b.dataset.line] = !state.lineShow[b.dataset.line]; renderTrend(); }));
   $('roleDate').addEventListener('change', () => { if ($('roleDate').value) { state.roleKey = $('roleDate').value; renderRoles(); } });
   $('roleToday').addEventListener('click', () => { state.roleKey = today; renderRoles(); });
@@ -1839,6 +1874,7 @@ const WB = (function () {
   $('ordDate').value = today; $('spdDate').value = today; $('tskDate').value = today; $('qDate').value = today;
   if (mqCompact.addEventListener) mqCompact.addEventListener('change', () => renderCalendar());
   else if (mqCompact.addListener) mqCompact.addListener(() => renderCalendar());
+  initCalJump();
   renderAll();
   initSync();
 })();
