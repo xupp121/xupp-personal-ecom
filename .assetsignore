@@ -10,3 +10,6 @@ node_modules
 xupp
 *.md
 _verify.mjs
+_check*.js
+tools
+local-proxy.*

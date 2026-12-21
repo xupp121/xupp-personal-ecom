@@ -466,7 +466,7 @@
 
       <div class="right">
         <div class="cal-head">
-<span class="cal-title">按月跟踪<span class="cal-hint"><b class="hg">单</b>=订单GMV · <b class="hb">投</b>=微投消耗 · <b style="color:#d97706">佣</b>=佣金 · 盈利=当日佣金≥微投</span></span>
+<span class="cal-title">按月跟踪<span class="cal-hint"><b class="hg">单</b>=订单GMV · <b class="hb">投</b>=微投消耗 · <b style="color:#d97706">佣</b>=佣金 · 盈利=佣金−退款扣佣≥微投</span></span>
           <div class="cal-nav">
             <button id="prevM" class="nav-btn" type="button">‹</button>
             <b id="calLabel"></b>
@@ -553,11 +553,11 @@
       <div class="metric m-violet">
         <div class="m-top"><span class="m-name"><i class="dot"></i>盈亏</span><span class="m-sub"></span></div>
         <div class="m-val" id="mProfit"></div>
-        <div class="m-foot">预计佣金 − 微投金额</div>
+        <div class="m-foot">预计佣金 − 退款单佣金 − 微投金额</div>
       </div>
     </div>
 
-    <h3 class="trend-title">GMV · 佣金 · 微投（按日）<span class="trend-hint">点图例可显示 / 隐藏 · <i class="loss-dot"></i>红点 = 亏本日（佣金 &lt; 微投）</span></h3>
+    <h3 class="trend-title">GMV · 佣金 · 微投（按日）<span class="trend-hint">点图例可显示 / 隐藏 · <i class="loss-dot"></i>红点 = 亏本日（佣金 − 退款扣佣 &lt; 微投）</span></h3>
     <div class="dual-bar">
       <button class="line-chip active" type="button" data-line="gmv"><i class="dot dot-gmv"></i>GMV</button>
       <button class="line-chip active" type="button" data-line="comm"><i class="dot dot-comm"></i>佣金</button>
@@ -584,7 +584,7 @@
       <thead><tr><th id="rankNameTh">内容</th><th>单量</th><th>GMV</th><th>佣金</th><th>付费佣金</th><th>微投</th><th>ROI</th><th>盈亏</th></tr></thead>
       <tbody id="rankRows"></tbody>
     </table></div>
-    <p class="form-hint">付费佣金 = 微投投放后归因窗口内同标签订单的佣金；ROI = 付费佣金 ÷ 微投；未打标签的记录计入「未归属」行。排行与上方日期范围联动。</p>
+    <p class="form-hint">付费佣金 = 微投投放后归因窗口内同标签订单的佣金；ROI = 付费佣金 ÷ 微投；盈亏 = 付费佣金 − 微投 − 退款单佣金；未打标签的记录计入「未归属」行。排行与上方日期范围联动。</p>
   </section>
 
   <p class="foot-note" id="footNote">电商数据驾驶舱 · 数据存储在云端数据库（Cloudflare D1）· 换设备打开同一网址即可恢复</p>
@@ -840,6 +840,7 @@ const WB = (function () {
   function gmvByDay(data) { const map = {}; for (const o of settledOrders(data)) map[o.date] = r2((map[o.date] || 0) + o.amount); return map; }
   function spendByDay(data) { const map = {}; for (const s of data.spends) map[s.date] = r2((map[s.date] || 0) + s.amount); return map; }
   function commissionByDay(data) { const map = {}; for (const o of settledOrders(data)) map[o.date] = r2((map[o.date] || 0) + (Number(o.commission) || 0)); return map; }
+  function refundCommissionByDay(data) { const map = {}; for (const o of data.orders) if (o.status === 'refund') map[o.date] = r2((map[o.date] || 0) + (Number(o.commission) || 0)); return map; }
   const unitsOf = o => Number(o.units) || 1;
 
   function computeOverall(data, tKey) {
@@ -885,14 +886,15 @@ const WB = (function () {
     const gmv = sum(settled, o => o.amount);
     const refund = sum(refunds, o => o.amount);
     const commission = sum(settled, o => Number(o.commission) || 0);
+    const refundCommission = sum(refunds, o => Number(o.commission) || 0);
     const roi = spend > 0 ? commission / spend : null;
-    const profit = r2(commission - spend);
-    return { spend, spendCount: spends.length, gmv, settledCount: sum(settled, unitsOf), totalCount: sum(orders, unitsOf), refund, refundCount: sum(refunds, unitsOf), refundRate: (gmv + refund) > 0 ? refund / (gmv + refund) : null, commission, roi, profit };
+    const profit = r2(commission - spend - refundCommission);
+    return { spend, spendCount: spends.length, gmv, settledCount: sum(settled, unitsOf), totalCount: sum(orders, unitsOf), refund, refundCount: sum(refunds, unitsOf), refundRate: (gmv + refund) > 0 ? refund / (gmv + refund) : null, commission, refundCommission, roi, profit };
   }
 
   function computeTrendSeries(data, s, e) {
-    const gm = gmvByDay(data), cm = commissionByDay(data), sm = spendByDay(data);
-    return rangeDays(s, e).map(k => ({ key: k, gmv: gm[k] || 0, comm: cm[k] || 0, spend: sm[k] || 0 }));
+    const gm = gmvByDay(data), cm = commissionByDay(data), sm = spendByDay(data), rm = refundCommissionByDay(data);
+    return rangeDays(s, e).map(k => ({ key: k, gmv: gm[k] || 0, comm: cm[k] || 0, spend: sm[k] || 0, rcomm: rm[k] || 0 }));
   }
 
   function buildAggregate(date, f) {
@@ -909,7 +911,7 @@ const WB = (function () {
     const windows = {};
     for (const x of spends) { const t = tagOf(x); if (!t) continue; (windows[t] = windows[t] || []).push([x.date, addDays(x.date, win - 1)]); }
     const inWindow = (t, date) => (windows[t] || []).some(w => date >= w[0] && date <= w[1]);
-    const blank = name => ({ name, units: 0, gmv: 0, commission: 0, paid: 0, refund: 0, spend: 0, roi: null, profit: null });
+    const blank = name => ({ name, units: 0, gmv: 0, commission: 0, paid: 0, refund: 0, refundComm: 0, spend: 0, roi: null, profit: null });
     const rows = {};
     const un = blank('未归属');
     for (const o of orders) {
@@ -920,10 +922,10 @@ const WB = (function () {
         const c = Number(o.commission) || 0;
         r.commission = r2(r.commission + c);
         if (t && inWindow(t, o.date)) r.paid = r2(r.paid + c);
-      } else if (o.status === 'refund') { r.refund = r2(r.refund + o.amount); }
+      } else if (o.status === 'refund') { r.refund = r2(r.refund + o.amount); r.refundComm = r2(r.refundComm + (Number(o.commission) || 0)); }
     }
     for (const x of spends) { const t = tagOf(x); const r = t ? (rows[t] = rows[t] || blank(t)) : un; r.spend = r2(r.spend + x.amount); }
-    const finish = r => { if (r.spend > 0) { r.roi = r.paid / r.spend; r.profit = r2(r.paid - r.spend); } return r; };
+    const finish = r => { if (r.spend > 0) { r.roi = r.paid / r.spend; r.profit = r2(r.paid - r.spend - r.refundComm); } return r; };
     return { rows: Object.keys(rows).map(k => finish(rows[k])), unattributed: finish(un), win };
   }
 
@@ -990,7 +992,7 @@ const WB = (function () {
 
   function emptyData(name) { return { settings: { annualTarget: 120000, dailyTarget: 400, commissionRate: 50, attributionDays: 7, showRoles: false, contentOptions: [], productOptions: [], accountName: name || '我的视频号' }, orders: [], spends: [], tasks: [] }; }
 
-  return { r2, dateKey, parseKey, addDays, todayKey, monthEndKey, fmtMoney, fmtMoneyTrim, fmtWan, fmtCompact, sum, inRange, rangeDays, monthMatrix, gmvByDay, spendByDay, commissionByDay, unitsOf, computeOverall, yearPace, computeAdView, computeTrendSeries, computeRanking, computeRoleBoard, tagOptions, buildAggregate, seedData, emptyData };
+  return { r2, dateKey, parseKey, addDays, todayKey, monthEndKey, fmtMoney, fmtMoneyTrim, fmtWan, fmtCompact, sum, inRange, rangeDays, monthMatrix, gmvByDay, spendByDay, commissionByDay, refundCommissionByDay, unitsOf, computeOverall, yearPace, computeAdView, computeTrendSeries, computeRanking, computeRoleBoard, tagOptions, buildAggregate, seedData, emptyData };
 })();
 </script>
 
@@ -1113,7 +1115,7 @@ const WB = (function () {
     $('calJumpYear').value = String(state.calY); $('calJumpMonth').value = String(state.calM);
     const compact = mqCompact.matches;
     const fmtDay = compact ? WB.fmtCompact : WB.fmtMoneyTrim;
-    const spendMap = WB.spendByDay(state.data), gmvMap = WB.gmvByDay(state.data), commMap = WB.commissionByDay(state.data);
+    const spendMap = WB.spendByDay(state.data), gmvMap = WB.gmvByDay(state.data), commMap = WB.commissionByDay(state.data), rcMap = WB.refundCommissionByDay(state.data);
     const tasksByDay = {};
     for (const t of state.data.tasks) (tasksByDay[t.date] = tasksByDay[t.date] || []).push(t);
     const cells = WB.monthMatrix(state.calY, state.calM);
@@ -1122,9 +1124,9 @@ const WB = (function () {
       const cls = ['cal-cell'];
       if (k === today) cls.push('today');
       if (k === state.selectedKey) cls.push('selected');
-      const gmv = gmvMap[k] || 0, spend = spendMap[k] || 0, comm = commMap[k] || 0;
-      const dayProfit = spend > 0 ? WB.r2(comm - spend) : null;
-      const plTitle = '当日佣金 ' + WB.fmtMoney(comm) + ' · 微投 ' + WB.fmtMoney(spend) + ' · 盈亏 ' + (dayProfit != null && dayProfit < 0 ? '-' : '+') + WB.fmtMoney(Math.abs(dayProfit || 0));
+      const gmv = gmvMap[k] || 0, spend = spendMap[k] || 0, comm = commMap[k] || 0, rc = rcMap[k] || 0;
+      const dayProfit = spend > 0 ? WB.r2(comm - spend - rc) : null;
+      const plTitle = '当日佣金 ' + WB.fmtMoney(comm) + (rc > 0 ? ' · 退款扣佣 ' + WB.fmtMoney(rc) : '') + ' · 微投 ' + WB.fmtMoney(spend) + ' · 盈亏 ' + (dayProfit != null && dayProfit < 0 ? '-' : '+') + WB.fmtMoney(Math.abs(dayProfit || 0));
       const badge = dayProfit == null ? '' : '<span class="pl-badge ' + (dayProfit >= 0 ? 'ok' : 'bad') + '" title="' + plTitle + '">' + (dayProfit >= 0 ? '盈利' : '亏本') + '</span>';
       const ts = (tasksByDay[k] || []).slice().sort((a, b) => TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type));
       const chips = ts.map(t => '<span class="chip ' + t.type + (t.status === 'done' ? ' done' : '') + '" title="' + TYPE_LABEL[t.type] + ' · ' + (t.status === 'done' ? '已完成' : '待处理') + '">' + TYPE_CHIP[t.type] + '</span>').join('');
@@ -1138,7 +1140,7 @@ const WB = (function () {
         (chips ? '<div class="chips">' + chips + '</div>' : '') + '</div>';
     }).join('');
     let win = 0, lose = 0, netProfit = 0;
-    for (const k of cells) { if (!k) continue; const sp = spendMap[k] || 0; if (sp > 0) { const pf = (commMap[k] || 0) - sp; netProfit += pf; if (pf >= 0) win++; else lose++; } }
+    for (const k of cells) { if (!k) continue; const sp = spendMap[k] || 0; if (sp > 0) { const pf = (commMap[k] || 0) - (rcMap[k] || 0) - sp; netProfit += pf; if (pf >= 0) win++; else lose++; } }
     const netTxt = (netProfit >= 0 ? '+' : '-') + WB.fmtMoneyTrim(Math.abs(WB.r2(netProfit)));
     $('calSummary').innerHTML = (win + lose) === 0 ? (state.calM + 1) + '月 无投放' : (state.calM + 1) + '月 盈利 <b class="ok">' + win + '</b> 天 · 亏本 <b class="bad">' + lose + '</b> 天 · 净 <b class="' + (netProfit >= 0 ? 'ok' : 'bad') + '">' + netTxt + '</b>';
   }
@@ -1153,7 +1155,7 @@ const WB = (function () {
     $('mGmv').textContent = WB.fmtMoney(a.gmv);
     $('mGmvSub').textContent = '订单量:' + a.settledCount + '/' + a.totalCount;
     $('mRefund').textContent = WB.fmtMoney(a.refund);
-    $('mRefundSub').textContent = '退款订单量 ' + a.refundCount + ' · 退款率 ' + (a.refundRate == null ? '—' : (a.refundRate * 100).toFixed(1) + '%');
+    $('mRefundSub').textContent = '退款订单量 ' + a.refundCount + ' · 退款率 ' + (a.refundRate == null ? '—' : (a.refundRate * 100).toFixed(1) + '%') + (a.refundCommission > 0 ? ' · 扣佣 ' + WB.fmtMoneyTrim(a.refundCommission) : '');
     $('mComm').textContent = WB.fmtMoney(a.commission);
     $('mCommSub').textContent = '实际成交订单量 ' + a.settledCount;
     $('mRoi').textContent = a.roi == null ? '—' : a.roi.toFixed(2) + 'x';
@@ -1186,7 +1188,7 @@ const WB = (function () {
       : all.map((r, i) => {
         const un = i === all.length - 1;
         const drill = un ? '' : ' class="drillable" data-drill-name="' + esc(r.name) + '" title="点此查看该标签的记录"';
-        return '<tr' + (un ? ' class="rank-un"' : drill) + '><td>' + esc(r.name) + '</td><td>' + r.units + '</td><td>' + WB.fmtMoney(r.gmv) + '</td><td>' + WB.fmtMoney(r.commission) + '</td><td>' + WB.fmtMoney(r.paid) + '</td><td>' + WB.fmtMoney(r.spend) + '</td><td>' + (r.roi == null ? '—' : r.roi.toFixed(2) + 'x') + '</td><td style="color:' + (r.profit == null ? '#8aa2b8' : r.profit >= 0 ? '#15803d' : '#dc2626') + '">' + (r.profit == null ? '—' : (r.profit >= 0 ? '+' : '-') + WB.fmtMoney(Math.abs(r.profit))) + '</td></tr>';
+        return '<tr' + (un ? ' class="rank-un"' : drill) + '><td>' + esc(r.name) + '</td><td>' + r.units + '</td><td>' + WB.fmtMoney(r.gmv) + '</td><td>' + WB.fmtMoney(r.commission) + '</td><td>' + WB.fmtMoney(r.paid) + '</td><td>' + WB.fmtMoney(r.spend) + '</td><td>' + (r.roi == null ? '—' : r.roi.toFixed(2) + 'x') + '</td><td title="付费佣金 ' + WB.fmtMoney(r.paid) + ' − 微投 ' + WB.fmtMoney(r.spend) + (r.refundComm > 0 ? ' − 退款扣佣 ' + WB.fmtMoney(r.refundComm) : '') + '" style="color:' + (r.profit == null ? '#8aa2b8' : r.profit >= 0 ? '#15803d' : '#dc2626') + '">' + (r.profit == null ? '—' : (r.profit >= 0 ? '+' : '-') + WB.fmtMoney(Math.abs(r.profit))) + '</td></tr>';
       }).join('');
   }
 
@@ -1268,7 +1270,7 @@ const WB = (function () {
     }
     series.forEach((s, i) => {
       const bw = n === 1 ? w : w / (n - 1);
-      body += '<rect x="' + (xOf(i) - bw / 2) + '" y="' + padT + '" width="' + bw + '" height="' + h + '" fill="transparent"><title>' + s.key + '  GMV ' + WB.fmtMoney(s.gmv) + ' · 佣金 ' + WB.fmtMoney(s.comm) + ' · 微投 ' + WB.fmtMoney(s.spend) + '</title></rect>';
+      body += '<rect x="' + (xOf(i) - bw / 2) + '" y="' + padT + '" width="' + bw + '" height="' + h + '" fill="transparent"><title>' + s.key + '  GMV ' + WB.fmtMoney(s.gmv) + ' · 佣金 ' + WB.fmtMoney(s.comm) + (s.rcomm > 0 ? ' · 退款扣佣 ' + WB.fmtMoney(s.rcomm) : '') + ' · 微投 ' + WB.fmtMoney(s.spend) + '</title></rect>';
     });
     const drawLine = (key, color, label) => {
       const pts = series.map((s, i) => ({ x: Number(xOf(i).toFixed(1)), y: Number(yR(s[key]).toFixed(1)) }));
@@ -1280,10 +1282,10 @@ const WB = (function () {
     if (show.comm) body += drawLine('comm', '#d97706', '佣金');
     series.forEach((s, i) => {
       if (!(s.spend > 0)) return;
-      const pf = WB.r2(s.comm - s.spend);
+      const pf = WB.r2(s.comm - s.spend - (s.rcomm || 0));
       if (pf >= 0) return;
       const y = show.gmv ? yL(s.gmv) : show.comm ? yR(s.comm) : yR(s.spend);
-      body += '<circle cx="' + xOf(i) + '" cy="' + y + '" r="4" fill="#dc2626" stroke="#fff" stroke-width="1.5"><title>' + s.key + ' 亏本 · 佣金 ' + WB.fmtMoney(s.comm) + ' · 微投 ' + WB.fmtMoney(s.spend) + ' · 盈亏 -' + WB.fmtMoney(Math.abs(pf)) + '</title></circle>';
+      body += '<circle cx="' + xOf(i) + '" cy="' + y + '" r="4" fill="#dc2626" stroke="#fff" stroke-width="1.5"><title>' + s.key + ' 亏本 · 佣金 ' + WB.fmtMoney(s.comm) + (s.rcomm > 0 ? ' · 退款扣佣 ' + WB.fmtMoney(s.rcomm) : '') + ' · 微投 ' + WB.fmtMoney(s.spend) + ' · 盈亏 -' + WB.fmtMoney(Math.abs(pf)) + '</title></circle>';
     });
     return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="GMV、佣金与微投按日趋势图">' + body + '</svg>';
   }
@@ -1306,10 +1308,10 @@ const WB = (function () {
     const box = $('daySummary');
     if (!state.dayKey) { box.classList.add('hidden'); return; }
     const k = state.dayKey;
-    const gmv = WB.gmvByDay(state.data)[k] || 0, sp = WB.spendByDay(state.data)[k] || 0, cm = WB.commissionByDay(state.data)[k] || 0;
-    const pf = WB.r2(cm - sp);
+    const gmv = WB.gmvByDay(state.data)[k] || 0, sp = WB.spendByDay(state.data)[k] || 0, cm = WB.commissionByDay(state.data)[k] || 0, rc = WB.refundCommissionByDay(state.data)[k] || 0;
+    const pf = WB.r2(cm - sp - rc);
     box.classList.remove('hidden');
-    box.innerHTML = '<b>' + k + '</b><span>GMV <b style="color:#1d4ed8">' + WB.fmtMoney(gmv) + '</b></span><span>微投 <b style="color:#64748b">' + WB.fmtMoney(sp) + '</b></span><span>佣金 <b style="color:#d97706">' + WB.fmtMoney(cm) + '</b></span><span>盈亏 <b style="color:' + (pf >= 0 ? '#15803d' : '#dc2626') + '">' + (pf >= 0 ? '+' : '-') + WB.fmtMoney(Math.abs(pf)) + '</b></span>';
+    box.innerHTML = '<b>' + k + '</b><span>GMV <b style="color:#1d4ed8">' + WB.fmtMoney(gmv) + '</b></span><span>微投 <b style="color:#64748b">' + WB.fmtMoney(sp) + '</b></span><span>佣金 <b style="color:#d97706">' + WB.fmtMoney(cm) + '</b></span>' + (rc > 0 ? '<span>退款扣佣 <b style="color:#dc2626">-' + WB.fmtMoney(rc) + '</b></span>' : '') + '<span>盈亏 <b style="color:' + (pf >= 0 ? '#15803d' : '#dc2626') + '">' + (pf >= 0 ? '+' : '-') + WB.fmtMoney(Math.abs(pf)) + '</b></span>';
   }
   function openModal(tab, dateKey) {
     state.tab = tab || state.tab;

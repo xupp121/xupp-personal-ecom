@@ -1,0 +1,318 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<style data-remove-only-penpot>html { visibility: hidden; }</style>
+<script data-remove-only-penpot src="https://devsecops.midea.com/designResource/tailwind/preview-hack-1.0.js"></script>
+<link rel="stylesheet" href="https://devsecops.midea.com/designResource/tailwind/tailwind.min.css" />
+<script src="https://devsecops.midea.com/designResource/tailwind/runtime.js"></script>
+<script src="https://devsecops.midea.com/designResource/lucide/package/dist/umd/lucide.min.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="best-print-width" content="1920">
+<meta name="best-print-height" content="1080">
+<meta name="device-type" content="pc">
+<title>脚本生成与合规 · AI 带货视频工坊</title>
+<style>body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif; }</style>
+</head>
+<body class="min-h-screen bg-gradient-to-b from-sky-50 via-slate-50 to-sky-50 text-slate-700" data-name="script-body">
+<div class="mx-auto max-w-[1440px] px-6 py-6" data-name="script-page">
+<header id="app-header" data-name="page-header"></header>
+<div id="app-stepper" data-name="stepper-wrap"></div>
+<main data-name="script-main">
+  <div class="mb-4 flex flex-wrap items-center gap-3" data-name="title-row">
+    <span class="rounded-lg bg-sky-600 px-2.5 py-1 text-xs font-bold text-white" data-name="page-num">页面 2</span>
+    <h1 class="text-lg font-bold text-slate-800" data-name="page-title">脚本生成 &amp; 合规校验</h1>
+    <span id="proj-chip" class="text-xs text-slate-500" data-name="project-chip"></span>
+    <span id="state-chip" data-name="state-chip"></span>
+  </div>
+  <div class="grid gap-4 lg:grid-cols-3" data-name="script-grid">
+    <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm lg:col-span-2" data-name="editor-card">
+      <div class="mb-3 flex flex-wrap items-center gap-2" data-name="editor-toolbar">
+        <h2 class="flex items-center gap-2 text-sm font-bold text-slate-800" data-name="editor-title"><i data-lucide="file-text" class="h-4 w-4 text-sky-600" data-name="editor-title-icon"></i>口播脚本</h2>
+        <span id="script-source" class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-500" data-name="script-source-chip"></span>
+        <button id="btn-ai" type="button" class="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-medium text-white hover:bg-violet-700" data-name="ai-btn"><i data-lucide="sparkles" class="h-4 w-4" data-name="ai-btn-icon"></i>AI 专业剧本生成</button>
+        <button id="btn-director" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-violet-300 bg-white px-3 py-2 text-xs font-medium text-violet-700 hover:bg-violet-50" data-name="director-btn"><i data-lucide="clapperboard" class="h-4 w-4" data-name="director-btn-icon"></i>AI 导演优化</button>
+        <button id="btn-snap" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="snap-btn"><i data-lucide="bookmark-plus" class="h-4 w-4" data-name="snap-btn-icon"></i>存快照</button>
+      </div>
+      <div id="idea-brief" class="mb-3 hidden rounded-xl border border-violet-200 bg-violet-50 px-3 py-2.5 text-xs leading-5 text-violet-800" data-name="idea-brief"></div>
+      <div id="format-row" class="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5" data-name="format-row">
+        <label class="flex items-center gap-2 text-xs font-medium text-slate-600" data-name="format-label">口播形式
+          <select id="f-format" class="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs" data-name="format-select">
+            <option value="solo" data-name="format-solo">单人口播</option>
+            <option value="duo" data-name="format-duo">双人对话</option>
+            <option value="trio" data-name="format-trio">三人对话</option>
+          </select>
+        </label>
+        <span class="text-xs text-slate-400" data-name="format-hint">对话形式按「角色A / 角色B」标注说话人，AI 拆分分镜时自动对应到角色档案</span>
+      </div>
+      <div class="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5" data-name="narrator-row">
+        <label class="flex items-center gap-2 text-xs font-medium text-slate-600" data-name="narrator-label">旁白音色
+          <select id="f-narrator-type" class="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs" data-name="narrator-select"></select>
+        </label>
+        <input id="f-narrator-desc" type="text" placeholder="音色明细提示词，如：中年男性，低沉醇厚烟嗓，语速中等偏慢，冷静克制，叙事感强" class="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs focus:border-sky-400 focus:outline-none" data-name="narrator-desc-input">
+        <span id="narrator-hint" class="w-full text-[11px] leading-4 text-slate-400" data-name="narrator-hint">旁白 / 单人口播的音色锚点，自动并入视频提示词与导出配音清单；对话镜头优先使用角色自己的声音设定（页面 3）</span>
+      </div>
+      <textarea id="f-script" rows="14" placeholder="粘贴或撰写口播脚本，或点击「AI 专业剧本生成」。要求：前 3 秒钩子、冲突升级、结尾情绪回报；避免极限词与医疗功效宣称。" class="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm leading-6 focus:border-sky-400 focus:outline-none" data-name="script-textarea"></textarea>
+      <div class="mt-3 flex flex-wrap items-center gap-3" data-name="editor-meta">
+        <span id="char-count" class="text-xs text-slate-500" data-name="char-count">口播 0 字</span>
+        <span id="speech-est" class="text-xs text-slate-500" data-name="speech-est"></span>
+        <span id="dirty-hint" class="hidden text-xs text-amber-600" data-name="dirty-hint">内容已修改，请重新「保存并扫描」</span>
+        <button id="btn-save" type="button" class="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-4 py-2 text-xs font-medium text-sky-700 hover:bg-sky-100" data-name="save-btn"><i data-lucide="shield-check" class="h-4 w-4" data-name="save-btn-icon"></i>保存并合规扫描</button>
+      </div>
+      <div id="snap-list" class="mt-4" data-name="snap-list"></div>
+      <details id="brief-wrap" class="mt-4 hidden rounded-xl border border-slate-100 bg-slate-50/60 p-4" data-name="brief-wrap">
+        <summary class="cursor-pointer text-xs font-bold text-slate-700" data-name="brief-summary">剧本设定附录（AI 生成：主题 / 人物 / 场景 / 动作 / 音效 / 结尾设计）</summary>
+        <div id="brief-box" class="mt-3 grid gap-2 text-xs leading-5 text-slate-600" data-name="brief-box"></div>
+      </details>
+      <details id="director-wrap" class="mt-4 hidden rounded-xl border border-violet-100 bg-violet-50/40 p-4" data-name="director-wrap">
+        <summary class="cursor-pointer text-xs font-bold text-slate-700" data-name="director-summary">导演审查报告（问题清单 / 主要差异 / 重大修改 / 审核意见）</summary>
+        <div id="director-box" class="mt-3 grid gap-2 text-xs leading-5 text-slate-600" data-name="director-box"></div>
+        <div class="mt-3 flex items-center gap-2" data-name="director-actions">
+          <button id="btn-director-apply" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-medium text-white hover:bg-violet-700" data-name="director-apply-btn"><i data-lucide="check" class="h-4 w-4" data-name="director-apply-icon"></i>采用优化版（自动快照原版）</button>
+          <span id="director-adopted" class="hidden text-xs text-emerald-600" data-name="director-adopted">✓ 已采用优化版</span>
+        </div>
+      </details>
+    </section>
+    <aside class="grid content-start gap-4" data-name="side-col">
+      <section class="rounded-2xl border border-sky-100 bg-white p-5 shadow-sm" data-name="compliance-card">
+        <h2 class="mb-3 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="compliance-title"><i data-lucide="shield" class="h-4 w-4 text-emerald-600" data-name="compliance-title-icon"></i>合规校验结果</h2>
+        <div id="compliance-box" data-name="compliance-box"></div>
+      </section>
+      <section class="rounded-2xl border border-sky-100 bg-white p-5 shadow-sm" data-name="rules-card">
+        <h2 class="mb-2 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="rules-title"><i data-lucide="list-checks" class="h-4 w-4 text-sky-600" data-name="rules-title-icon"></i>确认门槛</h2>
+        <ul class="grid gap-1.5 text-xs leading-5 text-slate-500" data-name="rules-list">
+          <li data-name="rule-1">· 合规扫描通过，或风险已知悉并留痕放行</li>
+          <li data-name="rule-2">· 语速建议 ≤ 4.5 字/秒（超速仅提醒，不拦截）</li>
+          <li data-name="rule-3">· 确认后再改脚本，将使下游分镜/视频全部失效</li>
+        </ul>
+      </section>
+    </aside>
+  </div>
+  <footer class="mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-sky-100 bg-white px-5 py-4 shadow-sm" data-name="action-bar">
+    <a id="link-back" href="setup.html" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm text-slate-600 hover:border-sky-300" data-name="back-link"><i data-lucide="arrow-left" class="h-4 w-4" data-name="back-icon"></i>上一步：项目基础</a>
+    <button id="btn-confirm" type="button" class="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-5 py-2 text-sm font-medium text-white shadow hover:bg-sky-700" data-name="confirm-btn"><span id="confirm-label" data-name="confirm-label">确认脚本，下一步：角色档案</span><i data-lucide="arrow-right" class="h-4 w-4" data-name="confirm-icon"></i></button>
+  </footer>
+</main>
+<p class="mt-6 text-center text-xs text-slate-400" data-name="boundary-footnote">本系统只产出分镜视频片段素材包 · 成片合成 / 配音 / 字幕请在剪映完成 · 数据保存在本机浏览器</p>
+</div>
+<div id="ui-modal-root" data-name="modal-root"></div>
+<div id="ui-toast-root" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2" data-name="toast-root"></div>
+<script src="assets/core.js"></script>
+<script src="assets/api.js"></script>
+<script src="assets/ui.js"></script>
+<script data-name="page-logic">
+let doc = UI.doc();
+const ta = document.getElementById('f-script');
+function renderCompliance() {
+  const c = doc.script.compliance;
+  const box = document.getElementById('compliance-box');
+  if (c.result === 'pending') { box.innerHTML = '<p class="rounded-xl bg-slate-50 px-3 py-3 text-xs text-slate-500">尚未扫描。保存时会自动扫描极限词 / 医疗功效等高危词。</p>'; }
+  else if (c.result === 'pass') { box.innerHTML = '<p class="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-3 text-xs text-emerald-700"><i data-lucide="check-circle-2" class="h-4 w-4"></i>扫描通过，未发现高危词</p>'; }
+  else {
+    const released = c.result === 'released';
+    const text = doc.script.text || '';
+    box.innerHTML = `
+      <p class="flex items-center gap-2 rounded-xl border ${released ? 'border-amber-200 bg-amber-50 text-amber-700' : 'border-rose-200 bg-rose-50 text-rose-700'} px-3 py-3 text-xs"><i data-lucide="alert-triangle" class="h-4 w-4"></i>${released ? '已留痕放行（' + Core.esc(c.releasedBy) + ' · ' + Core.fmt(c.releasedAt) + '）' : '发现 ' + c.risks.length + ' 处高危词，需修改或留痕放行'}</p>
+      <div class="mt-2 grid gap-2 max-h-64 overflow-y-auto">${c.risks.map((r, i) => {
+        const fullLine = text.split('\n').find(l => l.includes(r.word)) || '';
+        const highlighted = fullLine.replace(new RegExp(escapeRegExp(r.word), 'g'), '<mark class="bg-rose-200 text-rose-700 rounded px-0.5">' + Core.esc(r.word) + '</mark>');
+        return '<div class="rounded-lg border border-rose-100 bg-white px-3 py-2"><div class="flex items-center gap-1.5 mb-1"><span class="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-600">高危词</span><span class="text-xs font-medium text-rose-600">' + Core.esc(r.word) + '</span></div><p class="text-xs leading-5 text-slate-600">' + highlighted + '</p></div>';
+      }).join('')}</div>
+      ${released ? '<p class="mt-2 text-xs text-slate-400">放行备注：' + Core.esc(c.note || '—') + '</p>' : '<button id="btn-release" type="button" class="mt-3 w-full rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700 hover:bg-amber-100">风险已知悉，留痕放行</button>'}`;
+    const rb = document.getElementById('btn-release');
+    if (rb) rb.onclick = openRelease;
+  }
+  UI.icons();
+}
+function escapeRegExp(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+function renderSnaps() {
+  const el = document.getElementById('snap-list');
+  const snaps = doc.script.snapshots;
+  if (!snaps.length) { el.innerHTML = ''; return; }
+  el.innerHTML = '<p class="mb-2 text-xs font-medium text-slate-500">脚本快照</p><div class="flex flex-col gap-2">' + snaps.map(s => `<div class="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2"><span class="text-xs text-slate-600">${s.id} · ${Core.fmt(s.savedAt)}</span><div class="flex gap-1.5"><button type="button" class="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] text-slate-600 hover:border-sky-300" data-view="${s.id}"><i data-lucide="eye" class="h-3 w-3"></i>查看</button><button type="button" class="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-white px-2.5 py-1 text-[11px] text-rose-500 hover:bg-rose-50" data-del="${s.id}"><i data-lucide="trash-2" class="h-3 w-3"></i>删除</button></div></div>`).join('') + '</div>';
+  el.querySelectorAll('[data-view]').forEach(b => b.onclick = () => {
+    const snap = doc.script.snapshots.find(x => x.id === b.dataset.view);
+    if (!snap) return;
+    UI.modal(`<h3 class="mb-2 text-sm font-bold text-slate-800">${snap.id} · ${Core.fmt(snap.savedAt)}</h3><pre class="whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-xs leading-5 text-slate-700" style="max-height:400px;overflow-y:auto">${Core.esc(snap.text)}</pre>`, [{ label: '关闭', primary: true }]);
+  });
+  el.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    const ok = await UI.confirm({ title: '删除快照？', body: '删除后不可恢复', ok: '删除', danger: true });
+    if (!ok) return;
+    doc.script.snapshots = doc.script.snapshots.filter(x => x.id !== b.dataset.del);
+    Core.save(doc); render(); UI.toast('快照已删除', 'success');
+  });
+  UI.icons();
+}
+function renderMeta() {
+  const chars = Core.speechChars(ta.value);
+  const rate = doc.basics.durationTarget ? (chars / doc.basics.durationTarget) : 0;
+  document.getElementById('char-count').textContent = '口播 ' + chars + ' 字';
+  const se = document.getElementById('speech-est');
+  se.textContent = '按目标 ' + doc.basics.durationTarget + 's 估算语速 ' + rate.toFixed(2) + ' 字/秒' + (rate > 4.5 ? '（超速 ⚠）' : '');
+  se.className = 'text-xs ' + (rate > 4.5 ? 'text-amber-600' : 'text-slate-500');
+  document.getElementById('script-source').textContent = doc.script.source === 'ai' ? 'AI 生成' : '手动撰写';
+  document.getElementById('dirty-hint').classList.toggle('hidden', ta.value === doc.script.text);
+  document.getElementById('proj-chip').textContent = doc.name + '（' + doc.id + '）';
+  document.getElementById('state-chip').innerHTML = UI.badge(doc.status);
+}
+/* ---------- 已选选题提示（来自第一步模块一） ---------- */
+function renderIdeaBrief() {
+  const box = document.getElementById('idea-brief');
+  if (doc && doc.idea) {
+    const t = doc.idea;
+    box.innerHTML = '<b>已选选题：' + Core.esc(t.title) + '</b>（' + (t.total || 0) + ' 分）<span class="ml-1 text-violet-600">钩子：' + Core.esc(t.hook || '—') + '｜冲突：' + Core.esc(t.conflict || '—') + '｜结尾：' + Core.esc(t.ending || '—') + '</span>';
+    box.classList.remove('hidden');
+  } else box.classList.add('hidden');
+}
+/* ---------- 剧本设定附录（模块二生成的结构化设定，正文之外的辅助信息） ---------- */
+function renderBrief() {
+  const wrap = document.getElementById('brief-wrap');
+  const box = document.getElementById('brief-box');
+  const b = doc && doc.script.brief;
+  if (!b) { wrap.classList.add('hidden'); box.innerHTML = ''; return; }
+  const row = (label, val) => val ? '<p><b class="text-slate-700">' + label + '：</b>' + val + '</p>' : '';
+  const chars = (b.characters || []).map(c => Core.esc(c.name || '') + (c.desc ? '（' + Core.esc(c.desc) + '）' : '')).join('；');
+  const list = arr => (arr || []).map(x => Core.esc(String(x))).join('；');
+  box.innerHTML =
+    row('剧本名称', Core.esc(b.title || '')) +
+    row('核心主题', Core.esc(b.theme || '')) +
+    row('一句话简介', Core.esc(b.logline || '')) +
+    row('人物设定', chars) +
+    row('场景设定', list(b.scenes)) +
+    row('关键动作', list(b.actions)) +
+    row('音效 / BGM', list(b.sound)) +
+    row('结尾悬念 / 互动', Core.esc(b.endingHook || '')) +
+    (b.generatedAt ? '<p class="text-[11px] text-slate-400">生成时间：' + Core.fmt(b.generatedAt) + ' · 附录仅供参考，不进入口播正文与合规扫描</p>' : '');
+  wrap.classList.remove('hidden');
+}
+/* ---------- AI 导演优化（模块三：审查报告 + 一键采用，采用前自动快照原版） ---------- */
+function renderDirector() {
+  const wrap = document.getElementById('director-wrap');
+  const box = document.getElementById('director-box');
+  const n = doc && doc.script.directorNote;
+  if (!n) { wrap.classList.add('hidden'); box.innerHTML = ''; return; }
+  const probs = (n.problems || []).map((p, i) => '<div class="rounded-lg border border-slate-200 bg-white px-3 py-2"><p class="font-medium text-slate-700">' + (i + 1) + '. ' + Core.esc(p.issue || '') + '</p><p class="mt-0.5 text-slate-500">原因：' + Core.esc(p.reason || '—') + '</p><p class="mt-0.5 text-emerald-700">建议：' + Core.esc(p.suggestion || '—') + '</p></div>').join('');
+  const changes = (n.changes || []).length ? '<p class="text-slate-600"><b class="text-slate-700">主要差异：</b>' + n.changes.map(c => Core.esc(String(c))).join('；') + '</p>' : '';
+  const major = (n.majorChanges || []).length ? '<div class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-700"><b>重大剧情修改（需人工确认）：</b>' + n.majorChanges.map(c => Core.esc(String(c))).join('；') + '</div>' : '';
+  const opinion = n.opinion ? '<p class="text-slate-600"><b class="text-slate-700">导演审核意见：</b>' + Core.esc(n.opinion) + '</p>' : '';
+  const preview = n.optimizedScript ? '<details class="rounded-lg border border-slate-200 bg-white px-3 py-2"><summary class="cursor-pointer text-xs font-medium text-sky-600">查看优化后剧本全文</summary><pre class="mt-2 whitespace-pre-wrap text-xs leading-5 text-slate-700" style="max-height:300px;overflow-y:auto">' + Core.esc(n.optimizedScript) + '</pre></details>' : '';
+  box.innerHTML = probs + changes + major + opinion + preview;
+  const adopted = !!n.adoptedAt;
+  document.getElementById('btn-director-apply').classList.toggle('hidden', adopted);
+  document.getElementById('director-adopted').classList.toggle('hidden', !adopted);
+  wrap.classList.remove('hidden');
+}
+function render() { renderCompliance(); renderSnaps(); renderMeta(); renderBrief(); renderIdeaBrief(); renderDirector(); }
+function saveScan() {
+  const text = ta.value.trim();
+  if (!text) throw new Error('脚本内容为空');
+  const changed = doc.script.text !== text;
+  doc = Core.saveScriptText(doc, text);
+  if (changed || doc.script.compliance.result === 'pending') {
+    const r = Core.complianceScan(text);
+    doc.script.compliance = { result: r.result, risks: r.risks, releasedBy: '', releasedAt: 0, note: '' };
+    doc = Core.save(doc);
+  }
+  render(); UI.stepper(doc, 2);
+  return doc.script.compliance;
+}
+async function openRelease() {
+  const ok = await UI.confirm({ title: '留痕放行确认', body: '放行记录（操作时间）将写入项目数据并随素材包导出。请确认已人工评估广告法与平台规则风险。', ok: '确认放行', danger: false });
+  if (!ok) return;
+  doc = Core.releaseScript(doc, '用户留痕放行', '用户');
+  render(); UI.toast('已留痕放行', 'success');
+}
+document.getElementById('btn-save').onclick = () => { try { const c = saveScan(); UI.toast(c.result === 'blocked' ? '已保存，发现高危词' : '已保存，扫描通过', c.result === 'blocked' ? 'error' : 'success'); } catch (e) { UI.toast(e.message, 'error'); } };
+document.getElementById('btn-snap').onclick = () => { try { if (!ta.value.trim()) throw new Error('脚本为空，无需快照'); Core.saveScriptText(doc, ta.value.trim()); doc = Core.snapshotScript(doc); renderSnaps(); UI.toast('快照已保存', 'success'); } catch (e) { UI.toast(e.message, 'error'); } };
+document.getElementById('btn-ai').onclick = async (ev) => {
+  const btn = ev.currentTarget;
+  try {
+    UI.busy(btn, true, 'AI 编剧中…');
+    const raw = await API.aiChat([{ role: 'user', content: API.screenplayPrompt(doc) }]);
+    let brief = null, text = raw;
+    try {
+      const obj = API.extractObject(raw);
+      if (obj && typeof obj.script === 'string' && obj.script.trim()) {
+        text = obj.script.trim();
+        brief = { title: String(obj.title || ''), theme: String(obj.theme || ''), logline: String(obj.logline || ''), characters: Array.isArray(obj.characters) ? obj.characters : [], scenes: Array.isArray(obj.scenes) ? obj.scenes : [], actions: Array.isArray(obj.actions) ? obj.actions : [], sound: Array.isArray(obj.sound) ? obj.sound : [], endingHook: String(obj.endingHook || ''), generatedAt: Date.now() };
+      }
+    } catch (e) { /* AI 未返回结构化 JSON：按纯文本降级填充 */ }
+    ta.value = text; doc.script.source = 'ai';
+    doc = Core.saveScriptBrief(doc, brief);
+    saveScan();
+    UI.toast(brief ? 'AI 专业剧本已生成并完成扫描' : 'AI 未返回结构化剧本，已按纯文本填充', brief ? 'success' : 'error');
+  } catch (e) { UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
+};
+document.getElementById('btn-director').onclick = async (ev) => {
+  const btn = ev.currentTarget;
+  if (!ta.value.trim()) { UI.toast('请先填写或生成脚本，再让导演审查', 'error'); return; }
+  try {
+    UI.busy(btn, true, '导演审查中…');
+    if (ta.value.trim() !== doc.script.text) doc = Core.saveScriptText(doc, ta.value.trim()); // 审查以编辑区当前内容为准
+    const raw = await API.aiChat([{ role: 'user', content: API.directorReviewPrompt(doc) }]);
+    const obj = API.extractObject(raw);
+    if (!obj || typeof obj.optimizedScript !== 'string' || !obj.optimizedScript.trim()) throw new Error('AI 未返回优化剧本，请重试');
+    const note = { problems: Array.isArray(obj.problems) ? obj.problems : [], optimizedScript: obj.optimizedScript.trim(), changes: Array.isArray(obj.changes) ? obj.changes : [], majorChanges: Array.isArray(obj.majorChanges) ? obj.majorChanges : [], opinion: String(obj.opinion || ''), reviewedAt: Date.now(), adoptedAt: 0 };
+    doc = Core.saveDirectorNote(doc, note);
+    renderDirector();
+    UI.toast('导演审查完成：' + note.problems.length + ' 个问题' + (note.majorChanges.length ? '，含 ' + note.majorChanges.length + ' 处重大修改需确认' : ''), 'success');
+  } catch (e) { UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
+};
+document.getElementById('btn-director-apply').onclick = async () => {
+  const n = doc.script.directorNote;
+  if (!n || !n.optimizedScript) return;
+  const major = (n.majorChanges || []).length;
+  const ok = await UI.confirm({ title: '采用导演优化版？', body: (major ? '<b class="text-amber-600">含 ' + major + ' 处重大剧情修改，请确认已逐条评估。</b><br>' : '') + '采用前自动快照原版；采用后重新合规扫描' + (doc.script.confirmedAt ? '，<b>下游分镜图与视频将全部失效</b>' : '') + '。', ok: '采用优化版' });
+  if (!ok) return;
+  try {
+    doc = Core.adoptDirectorScript(doc);
+    ta.value = doc.script.text;
+    saveScan();
+    UI.toast('已采用优化版，原版已存快照', 'success');
+  } catch (e) { UI.toast(e.message, 'error'); }
+};
+document.getElementById('btn-confirm').onclick = async () => {
+  try {
+    const c = saveScan();
+    if (c.result !== 'pass' && c.result !== 'released') { UI.toast('存在高危词：请修改脚本，或留痕放行后再确认', 'error'); return; }
+    const process = Core.isProcess(doc);
+    const nextPage = process ? 'product.html' : 'character.html'; // 商品过程模式跳过角色档案
+    if (doc.script.confirmedAt && doc.script.text === ta.value.trim()) { location.href = nextPage + '?id=' + encodeURIComponent(doc.id); return; }
+    const ok = await UI.confirm({ title: '确认脚本？', body: process ? '确认后进入产品资产（商品过程模式无人出镜，自动跳过角色档案）。之后如再修改脚本，<b>下游分镜图与视频将全部失效</b>。' : '确认后进入角色档案。之后如再修改脚本，<b>下游分镜图与视频将全部失效</b>。', ok: '确认脚本' });
+    if (!ok) return;
+    doc = Core.confirmScript(doc);
+    location.href = nextPage + '?id=' + encodeURIComponent(doc.id);
+  } catch (e) { UI.toast(e.message, 'error'); }
+};
+ta.addEventListener('input', renderMeta);
+document.getElementById('f-format').onchange = (ev) => { doc.script.format = ev.target.value; Core.save(doc); };
+/* 旁白音色：预设来自内置音色库，选中自动带出明细；明细可手动改，改动即保存 */
+document.getElementById('f-narrator-type').innerHTML = '<option value="">未设置（通用自然人声）</option>' + VOICE_DEFAULTS.map(v => '<option value="' + v.name + '" data-name="narrator-opt-' + v.name + '">' + v.name + '</option>').join('');
+function saveNarratorVoice() {
+  doc.script.narratorVoice = { type: document.getElementById('f-narrator-type').value, desc: document.getElementById('f-narrator-desc').value.trim() };
+  Core.save(doc);
+}
+document.getElementById('f-narrator-type').onchange = () => {
+  const desc = Core.voiceDesc(document.getElementById('f-narrator-type').value);
+  if (desc) document.getElementById('f-narrator-desc').value = desc;
+  saveNarratorVoice();
+};
+document.getElementById('f-narrator-desc').addEventListener('input', saveNarratorVoice);
+if (doc) {
+  ta.value = doc.script.text;
+  document.getElementById('f-format').value = doc.script.format || 'solo';
+  const nv = doc.script.narratorVoice || { type: '', desc: '' };
+  document.getElementById('f-narrator-type').value = nv.type || '';
+  document.getElementById('f-narrator-desc').value = nv.desc || '';
+  document.getElementById('link-back').href = 'setup.html?id=' + encodeURIComponent(doc.id);
+  if (Core.isProcess(doc)) {
+    document.getElementById('format-row').classList.add('hidden'); // 商品过程模式纯旁白，无口播形式选择
+    document.getElementById('confirm-label').textContent = '确认脚本，下一步：产品资产';
+    document.getElementById('narrator-hint').textContent = '商品过程模式全程旁白：此处音色即全片唯一人声锚点，自动并入每个镜头的视频提示词与导出配音清单';
+  }
+  UI.header(); UI.stepper(doc, 2); render();
+}
+</script>
+<script data-name="icon-init">lucide.createIcons();</script>
+</body>
+</html>

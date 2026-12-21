@@ -1,0 +1,665 @@
+/* api.js — 图片 / 视频生成客户端 + AI 脚本客户端（多配置直连）
+ * 图片：同步 POST（地址填什么请求什么），返回 data[0].url
+ * 视频：v2 默认（@图片N 引用）/ v1 仅 veo、omni；提交后 GET {同一地址}/{task_id} 轮询
+ * AI 脚本：OpenAI 兼容 chat/completions
+ */
+'use strict';
+
+/* 电影级镜头语言速查（浓缩自《电影级分镜生成规范》）：中文名称（英文）＋当前画面具体执行；
+ * 第五步分镜与第六步提示词优化共用，只选当前真正采用项，不整串复制候选表 */
+const CINE_TERMS = `【镜头语言速查（写法：中文名称（英文）＋具体执行，只选实际采用项）】
+景别：大远景（EWS）、远景/全景（WS）、中全景（MWS）、中景（MS）、中近景（MCU）、近景（CU）、特写（ECU）、大特写（BCU）、过肩（OTS）、双人镜头（Two Shot）、插入镜头（Insert Shot）。
+机位角度：平视（Eye Level）、俯拍（High Angle）、仰拍（Low Angle）、鸟瞰（Bird's Eye View）、荷兰角（Dutch Angle）、主观视角（POV）。
+运镜：固定（Static Shot/Locked-off）、缓推（Dolly In/Push In）、拉远（Dolly Out）、横移/跟拍（Tracking Shot）、摇（Pan）、俯仰（Tilt Up/Down）、升降（Crane Shot）、环绕（Orbit/Arc Shot）、稳定器跟拍（Steadicam）、手持（Handheld）、变焦（Zoom In/Out）、跟焦（Rack Focus）、甩镜（Whip Pan）、一镜到底（Long Take）。
+光学：广角纵深（Wide-angle Lens）、长焦压缩（Telephoto Lens）、浅景深虚化（Shallow DOF/Bokeh）、深焦（Deep Focus）、微距（Macro）。
+光线：高调（High Key）、低调（Low Key）、硬光（Hard Light）、柔光（Soft Light）、逆光/剪影（Backlight/Silhouette）、黄金时刻（Golden Hour）、蓝时刻（Blue Hour）、霓虹（Neon Lighting）、明暗对比（Chiaroscuro）、顶光（Top Light）、伦勃朗侧光（Rembrandt Lighting）、实用光源（Practical Light）、体积光（Volumetric Light/God Rays）。
+色彩：暖调（Warm Tone）、冷调（Cool Tone）、橙蓝调（Teal & Orange）、低饱和（Desaturated）、单色（Monochromatic）、互补色（Complementary Colors）、高饱和（Hyper-saturated）。
+构图：三分法（Rule of Thirds）、对称（Symmetrical Composition）、引导线（Leading Lines）、框中框（Frame within Frame）、负空间（Negative Space）、对角线（Diagonal Composition）、单点透视（One-point Perspective）、前景遮挡（Foreground Element）、镜像反射（Mirror Reflection）。`;
+/* 镜头写作铁律：供第六步提示词 AI 优化注入（第五步分镜在 JSON 字段说明中内联精简版） */
+const CINE_RULES = `【镜头写作铁律】
+1. 先定观众此刻要看懂什么（哪项动作/证据/关系变化），再选景别与机位；不按说话人逐句正反打，不套固定镜序。
+2. 运镜写成可执行过程：起幅（机位相对主体与场景锚点的位置、起始画面）→运动（何时启动、沿何路径、何速度、跟随谁）→落幅（落到谁/什么关系、结束取景）；固定镜头同样写明主体、机位朝向与持续观察目的，严禁「固定镜头，人物迎上」等标签敷衍。
+3. 构图名实相符：三分法写明靠哪条三分线与留白方向；引导线写明由什么线条指向谁；框中框须有真实可见边界；不整串复制候选表，不自造模糊标签。
+4. 固定与运动并重：按整段事件与节奏主动设计，不默认全固定，也不把所有运动缩水成一个慢推；不为凑技法加无意义晃动、环绕或变焦。
+5. 具象化表演：心理与情绪写成可见动作——眼神落点、肌肉紧绷、呼吸起伏、停顿、姿态变化、物件交互；禁止「内心崩溃」「眼神闪过杀意」等抽象描写。
+6. 光影物理：光源位置/方向/色温随空间固定，切换机位绝不重置灯位与影子；低照度写明真实光源与可见范围，不凭空补光、不用无来源轮廓光。`;
+
+const API = {
+  imgHeaders() { const p = Core.activeImgProfile(); return { 'Authorization': 'Bearer ' + (p ? p.apiKey : ''), 'Content-Type': 'application/json' }; },
+  videoHeaders() { const p = Core.activeVideoProfile(); return { 'Authorization': 'Bearer ' + (p ? p.apiKey : ''), 'Content-Type': 'application/json' }; },
+  headers() { return this.imgHeaders(); },
+  async http(url, opts) {
+    let r;
+    try { r = await fetch(url, opts); } catch (e) { const msg = '网络请求失败：' + e.message + '（多为跨域被拦截，请确认该接口允许浏览器直连）'; Core.logError('API请求', msg, url); throw new Error(msg); }
+    const txt = await r.text();
+    let body = null; try { body = JSON.parse(txt); } catch (e) { body = txt; }
+    if (!r.ok) {
+      let msg = (body && body.error && (body.error.message || body.error.code)) || (typeof body === 'string' ? body.slice(0, 160) : 'HTTP ' + r.status);
+      if (r.status === 401) msg = 'API Key 无效或已过期（401）：' + msg;
+      if (r.status === 429) msg = '请求过于频繁（429），请稍后重试';
+      Core.logError('API请求', 'HTTP ' + r.status + '：' + msg, url);
+      throw new Error(msg);
+    }
+    if (body && body.error && (body.error.code || body.error.message)) {
+      const msg = (body.error.code ? body.error.code + '：' : '') + (body.error.message || '上游返回错误');
+      Core.logError('API请求', msg, url);
+      throw new Error(msg);
+    }
+    return body;
+  },
+  httpUrls(arr) { return (arr || []).filter(u => typeof u === 'string' && /^https?:\/\//.test(u)); },
+
+  /* ---------- 图片生成（同步） ---------- */
+  async genImage(prompt, refs, size) {
+    const p = Core.activeImgProfile();
+    if (!p) throw new Error('请先在设置页添加并启用一个图片配置');
+    const b = await this.http(p.baseUrl, {
+      method: 'POST', headers: this.imgHeaders(),
+      body: JSON.stringify({ prompt, model: p.model, size: size || '9:16', image: this.httpUrls(refs) })
+    });
+    const d = (b.data && b.data[0]) || {};
+    const url = d.url || (/^https?:\/\//.test(d.b64_json || '') ? d.b64_json : '');
+    if (!url) throw new Error('图片接口未返回 URL');
+    return url;
+  },
+
+  /* ---------- 视频提交（异步） ---------- */
+  async submitVideo({ prompt, refs, duration, ratio, model }) {
+    const p = Core.activeVideoProfile();
+    if (!p) throw new Error('请先在设置页添加并启用一个视频配置');
+    const urls = this.httpUrls(refs);
+    let body;
+    if (p.videoMode === 'v1') body = { prompt, model: p.v1Model, input_reference: urls.join('|'), size: ratio || '9:16' };
+    else {
+      const mid = model || p.videoModel;
+      const meta = Core.videoModelMeta(mid);
+      const cap = meta ? meta.maxDuration : 15;
+      body = { model: mid, prompt, images: urls, duration: Core.clamp(Math.round(duration || 5), 4, cap), aspect_ratio: ratio || '16:9' };
+    }
+    const b = await this.http(p.baseUrl, { method: 'POST', headers: this.videoHeaders(), body: JSON.stringify(body) });
+    if (!b.task_id) throw new Error('视频接口未返回 task_id');
+    return b.task_id;
+  },
+
+  /* ---------- 任务查询 / 轮询 ---------- */
+  async queryTask(taskId) {
+    const p = Core.activeVideoProfile();
+    if (!p) throw new Error('无激活的视频配置');
+    const b = await this.http(p.baseUrl.replace(/\/$/, '') + '/' + encodeURIComponent(taskId), { method: 'GET', headers: this.videoHeaders() });
+    return this.normalizeTask(b);
+  },
+  normalizeTask(b) {
+    const s = String((b && b.status) || '').toLowerCase();
+    let status = 'running';
+    if (['success', 'succeeded', 'completed', 'complete', 'finished', 'done'].includes(s)) status = 'success';
+    else if (['failed', 'failure', 'error', 'cancelled', 'canceled', 'timeout'].includes(s)) status = 'failed';
+    else if (['pending', 'queued', 'queueing', 'waiting'].includes(s)) status = 'pending';
+    const url = this.findVideoUrl(b);
+    if (url && status !== 'failed') status = 'success';
+    return { status, progress: Number((b && b.progress) || 0), url, raw: b };
+  },
+  findVideoUrl(obj) {
+    const seen = new Set(); let found = '';
+    const walk = o => {
+      if (found || !o || typeof o !== 'object' || seen.has(o)) return;
+      seen.add(o);
+      for (const [k, v] of Object.entries(o)) {
+        if (typeof v === 'string') {
+          if (/^https?:\/\/\S+\.(mp4|mov|webm|m3u8)(\?\S*)?$/i.test(v)) { found = v; return; }
+          if (/^(video_url|videourl|download_url|url|result|output)$/i.test(k) && /^https?:\/\//.test(v) && !/\.(png|jpe?g|gif|webp|svg)(\?|$)/i.test(v)) { found = v; return; }
+        } else if (typeof v === 'object') { walk(v); if (found) return; }
+      }
+    };
+    walk(obj); return found;
+  },
+  /* 轮询：5s 起步指数退避（5→10→20→30s 封顶），减少长任务的无效请求；
+   * 超时返回 status='timeout'（区别于 failed）：任务可能仍在服务端生成，
+   * 由调用方保留 taskId 供「恢复查询」续等原任务，避免重新提交重复扣费 */
+  async pollTask(taskId, { onProgress, interval = 5000, maxInterval = 30000, timeout = 600000 } = {}) {
+    const t0 = Date.now();
+    let wait = interval;
+    for (;;) {
+      let t;
+      try { t = await this.queryTask(taskId); } catch (e) { t = { status: 'running', progress: 0, url: '', raw: { error: e.message } }; }
+      if (onProgress) onProgress(t);
+      if (t.status === 'success' || t.status === 'failed') return t;
+      if (Date.now() - t0 > timeout) return { status: 'timeout', progress: t.progress || 0, url: '', raw: { error: '轮询超时，任务可能仍在服务端生成，可恢复查询原任务' } };
+      await new Promise(r => setTimeout(r, wait));
+      wait = Math.min(maxInterval, wait * 2);
+    }
+  },
+
+  /* ---------- 配置连通性测试（不消耗生成额度） ---------- */
+  async probe(url, apiKey) {
+    let r;
+    try { r = await fetch(url, { method: 'GET', headers: { 'Authorization': 'Bearer ' + (apiKey || '') } }); }
+    catch (e) { throw new Error('地址不可达或被跨域拦截：' + e.message); }
+    if (r.status === 401 || r.status === 403) throw new Error('地址可达，但 API Key 被拒绝（HTTP ' + r.status + '）');
+    if (r.status === 404) throw new Error('地址不存在（HTTP 404），请检查请求地址是否填错');
+    if (r.status >= 500) throw new Error('上游服务异常（HTTP ' + r.status + '），请稍后重试或换地址');
+    return { reachable: true, status: r.status };
+  },
+  async testImageProfile(p) {
+    const url = (p.baseUrl || '').trim();
+    if (!url) throw new Error('未填写请求地址');
+    if (!p.model) throw new Error('未填写图片模型');
+    // GET 探测：不消耗生成额度，只验证域名可达与 Key 未被拒绝
+    return this.probe(url, p.apiKey);
+  },
+  async testVideoProfile(p) {
+    const url = (p.baseUrl || '').trim();
+    if (!url) throw new Error('未填写请求地址');
+    return this.probe(url.replace(/\/$/, ''), p.apiKey);
+  },
+
+  /* ---------- AI 脚本（OpenAI 兼容） ---------- */
+  async aiChat(messages, opts) {
+    const profile = Core.activeProfile();
+    if (!profile) throw new Error('请先在设置页添加并启用一个 AI 配置');
+    if (!profile.model) throw new Error('当前配置未填写模型 ID');
+    if (!profile.apiKey) throw new Error('当前配置未填写 API Key');
+    const url = (profile.baseUrl || '').replace(/\/$/, '');
+    if (!url) throw new Error('当前配置未填写请求地址');
+    const headers = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + profile.apiKey };
+    if (profile.accessToken) headers['X-Access-Token'] = profile.accessToken;
+    const payload = { model: profile.model, messages, stream: false };
+    if (opts && opts.maxTokens) payload.max_tokens = Math.round(opts.maxTokens); // 显式申请输出预算，避免上游默认上限截断
+    const body = JSON.stringify(payload);
+    const b = await this.http(url, { method: 'POST', headers, body });
+    const ch = b.choices && b.choices[0];
+    const c = ch && ch.message && ch.message.content;
+    if (!c) { Core.logError('AI对话', 'AI 未返回内容', JSON.stringify(b).slice(0, 300)); throw new Error('AI 未返回内容'); }
+    if (ch.finish_reason === 'length') Core.logError('AI对话', '输出达到 token 上限被截断（finish_reason=length），本次 max_tokens=' + (payload.max_tokens || '上游默认'), 'model=' + profile.model);
+    return String(c).trim();
+  },
+
+  async testProfile(profile) {
+    const url = (profile.baseUrl || '').replace(/\/$/, '');
+    if (!url) throw new Error('未填写请求地址');
+    const headers = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (profile.apiKey || '') };
+    if (profile.accessToken) headers['X-Access-Token'] = profile.accessToken;
+    const body = JSON.stringify({ model: profile.model || 'test', messages: [{ role: 'user', content: 'hi' }], stream: false, max_tokens: 5 });
+    const b = await this.http(url, { method: 'POST', headers, body });
+    return b;
+  },
+  /* 截断兜底：扫描字符串，逐个提取数组中完整的顶层 {} 对象（正确处理嵌套与字符串内括号），丢弃残缺尾部 */
+  salvageJSONArray(s) {
+    const out = [];
+    let depth = 0, start = -1, inStr = false, esc = false;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (inStr) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; continue; }
+      if (ch === '"') { inStr = true; continue; }
+      if (ch === '{') { if (depth === 0) start = i; depth++; }
+      else if (ch === '}') { depth--; if (depth === 0 && start >= 0) { try { out.push(JSON.parse(s.slice(start, i + 1))); } catch (e) { /* 跳过坏块 */ } start = -1; } }
+    }
+    return out;
+  },
+  extractJSON(text) {
+    const s = String(text);
+    const start = s.indexOf('[');
+    if (start < 0) { Core.logError('JSON解析', 'AI 返回中未找到 JSON 数组', s.slice(0, 300)); throw new Error('AI 返回中未找到 JSON 数组，请重试或手动拆分'); }
+    const m = s.match(/\[[\s\S]*\]/);
+    if (m) { try { return JSON.parse(m[0]); } catch (e) { /* 解析失败走截断抢救 */ } }
+    const salvaged = this.salvageJSONArray(s.slice(start));
+    if (salvaged.length) {
+      Core.logError('JSON解析', 'AI 输出疑似被截断，已自动抢救 ' + salvaged.length + ' 个完整对象（丢弃残缺尾部）', s.slice(-200));
+      return salvaged;
+    }
+    Core.logError('JSON解析', 'JSON 数组解析失败且无完整对象可抢救', s.slice(start, start + 300));
+    throw new Error('AI 返回的 JSON 数组不完整，请重试');
+  },
+  extractObject(text) {
+    const m = String(text).match(/\{[\s\S]*\}/);
+    if (!m) { Core.logError('JSON解析', 'AI 返回中未找到 JSON 对象', String(text).slice(0, 300)); throw new Error('AI 返回中未找到 JSON 对象'); }
+    try { return JSON.parse(m[0]); } catch (e) { Core.logError('JSON解析', 'JSON 对象解析失败：' + e.message, m[0].slice(0, 300)); throw new Error('AI 返回的 JSON 对象不完整（' + e.message + '），请重试'); }
+  },
+
+  /* ---------- 提示词模板 ---------- */
+  /* 视觉风格明细扩写：把风格名称扩成可注入生成提示词的画面规范（设置页「AI 生成明细」用） */
+  styleExpandPrompt(name) {
+    return `你是顶级 AI 视觉设计师。请为视觉风格「${name}」写一段用于 AI 图片/视频生成的全片风格正文。
+按以下脉络写成一段连贯文字（不用小标题或列表）：整体观感与媒介（写实/二维/三维等，明确材质表现）→色彩与明暗（主辅色倾向、饱和度、肤色处理、亮暗部反差与高光过渡）→成像与材质（颗粒/锐度/柔化范围、皮肤与物件纹理）→摄影与表演倾向（观察距离、运动重量感、清晰范围）→一致性底线（全片稳定的色彩、肤色与材质，禁止元素）。
+具体可视化，避免「高级、电影感、史诗」等空泛标签；80-160 字，一段话，中文，直接输出明细文本，不要标题、解释或引号。`;
+  },
+  scriptPrompt(basics, productName, format) {
+    const maxChars = Math.floor((basics.durationTarget || 30) * 4.5);
+    const people = format === 'duo' ? 2 : format === 'trio' ? 3 : 1;
+    const formReq = people > 1
+      ? `形式：${people} 人对话带货，角色用 ${people === 2 ? '角色A、角色B' : '角色A、角色B、角色C'} 指代，每句台词前标注说话人（如「角色A：」），对话自然口语化、有来有回，共同推进卖点，不要写成独白。`
+      : '形式：单人口播。';
+    return `你是带货短视频编剧。为产品「${productName || '待定产品'}」写一条 ${basics.durationTarget || 30} 秒带货脚本。${formReq}卖点：${basics.sellingPoints || '未提供，请合理发挥'}。投放平台：${basics.platform}；风格：${Core.stylePrompt(basics.style)}；画幅：${basics.ratio}。要求：口语化、前 3 秒有钩子、卖点清晰、结尾引导行动；全文口播字数不超过 ${maxChars} 字（语速≤4.5字/秒）；避免广告法极限词与医疗功效宣称。直接输出脚本正文，不要标题和解释。`;
+  },
+  /* 模块一：爆款选题与故事创意生成（资深抖音内容策划总监 skill）
+   * 选题数量由页面输入（默认 5，上限 20）；六维评分各 0-100；aiEase 为 AI 制作容易度（越容易分越高），综合分由前端取平均，保证口径一致
+   * 防截断：字段限长 + 紧凑 JSON；excludeTitles 用于补齐批次去重 */
+  topicPrompt(basics, count, excludeTitles) {
+    const n = Math.min(20, Math.max(1, Math.round(Number(count) || 5)));
+    const processLine = basics.videoMode === 'process'
+      ? '\n视频模式：商品过程（无人出镜，允许手部操作特写）——选题必须围绕该商品「原材料 → 制作过程 → 成品」的全流程展示：源头溯源、工艺揭秘、质检细节、成品对比等方向，突出真实感与工艺感，不设计人物剧情。'
+      : '';
+    const exclude = Array.isArray(excludeTitles) && excludeTitles.length
+      ? '\n已有选题（禁止重复或近似）：' + excludeTitles.map(t => '「' + t + '」').join('、') + '。'
+      : '';
+    return `你现在是一名资深抖音内容策划总监和短视频编剧。请围绕我提供的内容方向，策划具有传播潜力的短视频选题。
+我的内容方向：${basics.topic || '未提供，请合理发挥'}
+目标用户：${basics.audience || '未提供，请按大众带货受众设计'}
+账号定位：${basics.positioning || '未提供，请按垂直带货账号设计'}
+视频时长：${basics.durationTarget || 30} 秒${processLine}
+投放平台：${basics.platform || '视频号'}；视觉风格：${Core.stylePrompt(basics.style || '写实')}${basics.productName ? '；关联产品：' + basics.productName : ''}${exclude}
+请提出 ${n} 个具有差异化的短视频选题。每个选题提供：吸引人的标题、最核心的看点、前 3 秒开场钩子、中间的主要冲突、结尾的情绪回报或反转、用户为什么愿意看完、用户为什么可能点赞评论或关注、优先制作推荐理由。
+从六个维度打分（各 0-100，越高越好）：opening 开场吸引力、freshness 故事新鲜度、emotion 情绪感染力、visual 视觉表现力、aiEase AI制作容易度（越容易用 AI 制作分越高）、series 系列化开发潜力。
+注意：不要只追求猎奇，要兼顾故事质量、制作成本和账号长期发展。
+【字数限制】title 不超过 20 字；highlight / hook / conflict / ending / whyWatch / whyEngage / reason 各不超过 40 字，写精炼短句，不要展开论述。
+只输出紧凑 JSON 数组（单行、无缩进），${n} 个元素，格式 [{"title":"标题","highlight":"核心看点","hook":"前3秒开场钩子","conflict":"中间主要冲突","ending":"结尾情绪回报或反转","whyWatch":"为什么愿意看完","whyEngage":"为什么可能点赞评论关注","reason":"推荐理由","scores":{"opening":0,"freshness":0,"emotion":0,"visual":0,"aiEase":0,"series":0}}]，不要 markdown 代码块，不要任何其他文字。`;
+  },
+  /* 选题生成编排：按批（每批≤8）申请输出预算，截断/去重后自动补齐，最多 4 轮；首批失败才抛错，后续批次失败保留已生成部分 */
+  async topicIdeas(basics, count) {
+    const n = Math.min(20, Math.max(1, Math.round(Number(count) || 5)));
+    const out = []; const seen = new Set();
+    let guard = 0;
+    while (out.length < n && guard < 4) {
+      guard++;
+      const take = Math.min(8, n - out.length);
+      const budget = Math.min(16000, take * 900 + 600); // 每选题约 700 token（限长后），留缓冲
+      let arr;
+      try {
+        const raw = await this.aiChat([{ role: 'user', content: this.topicPrompt(basics, take, [...seen]) }], { maxTokens: budget });
+        arr = this.extractJSON(raw);
+      } catch (e) {
+        if (out.length) { Core.logError('选题生成', '后续批次失败，保留已生成 ' + out.length + ' 个：' + e.message); break; }
+        throw e;
+      }
+      if (!Array.isArray(arr)) break;
+      for (const x of arr) {
+        const title = String((x && x.title) || '').trim();
+        if (!title || seen.has(title)) continue;
+        seen.add(title); out.push(x);
+        if (out.length >= n) break;
+      }
+    }
+    return out.slice(0, n);
+  },
+  /* 模块二：专业短视频剧本生成（资深编剧兼导演 skill）
+   * 口播正文进 script 字段供下游拆分/合规使用；其余设定进附录。人物数量由口播形式（单人/双人/三人）决定 */
+  screenplayPrompt(doc) {
+    if (Core.isProcess(doc)) return this.processScreenplayPrompt(doc);
+    const b = doc.basics;
+    const idea = doc.idea;
+    const people = doc.script.format === 'duo' ? 2 : doc.script.format === 'trio' ? 3 : 1;
+    const maxChars = Math.floor((b.durationTarget || 30) * 4.5);
+    const formReq = people > 1
+      ? `${people} 人对话，角色用 ${people === 2 ? '角色A、角色B' : '角色A、角色B、角色C'} 指代，每句台词前标注说话人（如「角色A：」），对话自然口语化、有来有回，共同推进剧情与卖点，不要写成独白。`
+      : '单人口播。';
+    const ideaReq = idea
+      ? `【已选定选题】「${idea.title}」。核心看点：${idea.highlight || '—'}；开场钩子：${idea.hook || '—'}；主要冲突：${idea.conflict || '—'}；结尾回报：${idea.ending || '—'}。剧本必须落实该选题的钩子、冲突与结尾设计。`
+      : '';
+    const shortReq = (b.durationTarget || 30) <= 30
+      ? `时长仅 ${b.durationTarget || 30} 秒，必须严格控制剧情信息量，避免塞入过多事件和人物。`
+      : '';
+    return `你现在是一名拥有丰富商业短片、电影短片和短剧经验的资深编剧兼导演。请根据以下信息创作一份完整的短视频剧本，保证剧本具有画面感，能够被导演直接理解，也能够被 AI 视频模型执行。
+【基本信息】题材：${b.topic || b.productName || '带货短视频'}；故事主题：${idea ? idea.title : (b.sellingPoints || b.productName || '待定')};视频时长：${b.durationTarget || 30} 秒；视频比例：${b.ratio}；视觉风格：${Core.stylePrompt(b.style)}；目标用户：${b.audience || '未提供'}；人物数量：${people} 人；故事场景：未限定，请合理设计。
+${ideaReq}
+【剧本创作要求】
+一、开头设计：前 3 秒必须出现吸引注意力的内容，可使用冲突、悬念、反常识、危险、误会或情绪刺激；禁止长篇背景介绍；尽可能通过画面和动作传递信息。
+二、中间发展：必须有明确的故事目标；人物必须有行动；必须出现矛盾或阻碍；冲突必须逐步升级；每一段都要推动故事发展。
+三、高潮设计：设计最重要的情绪爆发点，可使用反转、揭露真相、人物对抗或意外事件；高潮必须有前面的剧情铺垫。
+四、结尾设计：给观众明确的情绪回报；可以留下悬念或设置下一集的故事引子；不允许毫无意义地强行断尾。
+${shortReq}
+口播形式：${formReq}全文口播字数不超过 ${maxChars} 字（语速≤4.5字/秒）；避免广告法极限词与医疗功效宣称。
+只输出 JSON 对象，格式 {"title":"剧本名称","theme":"故事核心主题","logline":"故事一句话简介","characters":[{"name":"角色名","desc":"人物设定"}],"scenes":["场景设定"],"script":"完整口播/对白正文，对话形式每句前标注说话人，只含可口播的台词与必要动作提示","actions":["关键动作"],"sound":["音效和背景音乐建议"],"endingHook":"结尾悬念或互动设计"}，不要其他文字。`;
+  },
+  /* 商品过程模式剧本（源头工厂 / 工艺揭秘 skill）：无人出镜、纯旁白，原材料→制作过程→成品全流程叙事
+   * 输出 JSON 结构与角色模式一致（characters 恒为空数组），下游拆分 / 合规 / 附录复用 */
+  processScreenplayPrompt(doc) {
+    const b = doc.basics;
+    const idea = doc.idea;
+    const maxChars = Math.floor((b.durationTarget || 30) * 4.5);
+    const ideaReq = idea
+      ? `【已选定选题】「${idea.title}」。核心看点：${idea.highlight || '—'}；开场钩子：${idea.hook || '—'}；主要冲突：${idea.conflict || '—'}；结尾回报：${idea.ending || '—'}。剧本必须落实该选题的钩子与结尾设计。`
+      : '';
+    const shortReq = (b.durationTarget || 30) <= 30
+      ? `时长仅 ${b.durationTarget || 30} 秒，制作过程最多选 1-2 个关键工艺步骤，避免塞入过多环节。`
+      : '';
+    return `你现在是一名资深电商短视频编剧兼导演，擅长「源头工厂 / 工艺揭秘」式商品过程带货视频。请为产品「${b.productName || doc.product.name || '待定产品'}」创作一条展示从原材料到成品完整制作过程的旁白剧本：全程无人出镜（允许手部操作特写），所有台词均为旁白。
+【基本信息】产品：${b.productName || doc.product.name || '待定'}；核心卖点：${b.sellingPoints || '未提供，请合理发挥'}；视频时长：${b.durationTarget || 30} 秒；视频比例：${b.ratio}；视觉风格：${Core.stylePrompt(b.style)}；目标用户：${b.audience || '大众带货受众'}；投放平台：${b.platform}。
+${ideaReq}
+【叙事结构（必须按此推进）】
+一、前 3 秒钩子：用原材料反差 / 工艺悬念 / 反常识事实抓住注意力（如「你绝对想不到它是用什么做的」），禁止长篇背景介绍。
+二、原材料：展示原料源头与挑选标准，画面具体可拍，突出真实感。
+三、制作过程：1-2 个关键工艺步骤，动作具体可执行（手部操作 / 机器加工 / 手工细节），体现工艺价值。
+四、质检 / 细节：检查、测试或细节打磨的特写，建立信任感。
+五、成品展示：成品外观与产品参考图一致，呼应核心卖点。
+六、结尾：情绪回报 + 行动引导（关注 / 评论 / 下单提示），可留系列悬念。
+${shortReq}
+旁白要求：口语化、自然、像懂行的朋友在介绍，不是念广告；全文旁白字数不超过 ${maxChars} 字（语速≤4.5字/秒）；避免广告法极限词与医疗功效宣称。
+只输出 JSON 对象，格式 {"title":"剧本名称","theme":"核心主题","logline":"一句话简介","characters":[],"scenes":["原材料场景","制作过程场景","成品展示场景"],"script":"完整旁白正文（无说话人标注，只含旁白台词）","actions":["关键工艺动作"],"sound":["音效和背景音乐建议"],"endingHook":"结尾悬念或互动设计"}，characters 必须为空数组，不要其他文字。`;
+  },
+  /* 模块三：资深导演剧本优化（故事逻辑 / 人物 / 节奏 / 视觉表达 / 商业传播五维审查）
+   * 优化稿保留原有核心设定；重大剧情修改单独列入 majorChanges 等待人工确认 */
+  directorReviewPrompt(doc) {
+    const b = doc.basics;
+    const process = Core.isProcess(doc);
+    const people = doc.script.format === 'duo' ? 2 : doc.script.format === 'trio' ? 3 : 1;
+    const maxChars = Math.floor((b.durationTarget || 30) * 4.5);
+    const formReq = process ? '纯旁白（无人出镜，允许手部操作，无说话人标注）' : people > 1 ? `${people} 人对话，每句台词前用「角色A：/角色B：${people === 3 ? '/角色C：' : ''}」标注说话人` : '单人口播';
+    const dim2 = process
+      ? '二、过程叙事：原材料→制作过程→成品链路完整/工艺动作具体可拍/质检信任细节充分/成品外观与产品参考一致。'
+      : '二、人物塑造：性格鲜明/动机明确/关系清晰/表情行为符合性格。';
+    const specialReq = process
+      ? '优先保留原有工艺链路、核心卖点与关键旁白，不得为追求爆款擅自改变制作过程事实；任何重大内容修改必须单独列入 majorChanges 等待人工确认；不要大量无意义旁白，不要设计AI难以稳定生成的复杂动作，不要加入人物剧情。'
+      : '优先保留原有人物、核心事件、人物关系和关键对白，不得为追求爆款擅自改变原故事核心设定；任何重大剧情修改必须单独列入 majorChanges 等待人工确认；不要为反转牺牲故事逻辑，不要大量无意义对白，不要设计AI难以稳定生成的复杂动作。';
+    const ideaReq = doc.idea ? `已选选题「${doc.idea.title}」：钩子 ${doc.idea.hook || '—'}；冲突 ${doc.idea.conflict || '—'}；结尾 ${doc.idea.ending || '—'}。` : '';
+    return `你现在是一名资深电影导演、短剧导演和商业短视频导演。请站在专业导演角度全面审查并优化以下带货短视频剧本。
+【基本信息】时长 ${b.durationTarget || 30} 秒；画幅 ${b.ratio}；风格 ${Core.stylePrompt(b.style)}；口播形式 ${formReq}；产品 ${b.productName || doc.product.name || '待定'}。${ideaReq}
+【审查维度】一、故事逻辑：完整性/行为合理/因果成立/逻辑漏洞/反转铺垫。${dim2}三、节奏设计：开头吸引力/拖沓情节/无效对白/冲突升级/高潮突出。四、视觉表达：无法视觉化的文字/用动作代替对白/值得记忆的画面/适合AI视频制作。五、商业传播：停留理由/情绪价值/评论讨论空间/下一集观看动力。
+【特别要求】${specialReq}
+优化后剧本要求：${formReq}；全文口播字数不超过 ${maxChars} 字（语速≤4.5字/秒）；前3秒钩子、冲突升级、结尾情绪回报；避免广告法极限词与医疗功效宣称；只含可口播台词与必要动作提示。
+只输出 JSON 对象，格式 {"problems":[{"issue":"问题","reason":"原因","suggestion":"优化建议"}],"optimizedScript":"优化后的完整剧本正文","changes":["原版与优化版的主要差异"],"majorChanges":["重大剧情修改（无则空数组）"],"opinion":"导演最终审核意见"}，不要其他文字。
+原剧本：\n${doc.script.text}`;
+  },
+  /* 模块四：电影级导演分镜生成（导演 / 摄影指导 / 分镜师 skill）
+   * 景别 / 机位运镜 / 光影 / 转场存入镜头导演字段，向第六步提示词与导出清单传递 */
+  splitPrompt(doc) {
+    const process = Core.isProcess(doc);
+    const chars = (doc.characters || []).filter(c => c.name);
+    const roster = chars.map((c, i) => `${i + 1}. ${c.name}${c.profile && c.profile.appearance ? '（' + c.profile.appearance.slice(0, 40) + '）' : ''}`).join('；');
+    const charReq = process
+      ? '本视频为商品过程模式，无人出镜（允许手部操作特写，禁止完整人脸）：characters 一律给空数组 []，speaker 一律给空字符串 ""，所有 dialogue 均为旁白。每个镜头必须给出 stage：从 material（原材料）/ process（制作过程）/ product（成品展示）中选 1 个；镜头顺序必须覆盖原材料→制作过程→成品的全流程，开场钩子可用原材料反差，结尾必须是成品展示。'
+      : roster
+        ? `角色清单（按顺序）：${roster}。每个镜头必须给出 characters（本镜出场角色名数组，只能从清单中选，单人镜头不要拉入其他角色，纯产品空镜给空数组）与 speaker（本镜说话人角色名，旁白或无口播时给空字符串）。脚本中若用 角色A/角色B/角色C 标注说话人，按清单顺序对应到真实角色名。`
+        : '';
+    const t = Number(doc.basics.durationTarget) || 30;
+    const cap = Core.videoMaxDur(doc);
+    const r = Core.shotCountRange(t, cap);
+    const n = Core.clamp(Math.round(Number(doc.basics.shotCount) || r.def), r.min, r.max);
+    const per = t / n;
+    const countReq = `目标镜头数：${n} 个（用户设定，必须严格输出 ${n} 个镜头，不多不少）。单镜头时长在 4-${cap} 秒内按叙事需要分配（API 硬限），平均约 ${Math.round(per)} 秒，各镜头 duration 之和应接近 ${t} 秒。` + (per >= 10
+      ? '每个镜头都要单独调用一次视频生成，镜头越少费用越低：相邻台词与同一场景的连续动作必须并入同一长镜头，用镜头内连续动作序列与运镜（推拉摇移跟）推进叙事、制造画面变化，只有场景转换或情绪高潮必须强特写时才拆新镜头。'
+      : per <= 5.5 ? '快节奏短镜头，多景别切换。' : '节奏均衡，景别搭配有变化。');
+    const actionReq = per >= 10 ? '复杂动作用同一长镜头内的连续动作序列表达（起点→过程→结束），不要为拆而拆' : '复杂动作拆成多个可控镜头';
+    const contReq = process ? '注意工艺动作的连续性、手部与工具/道具的空间关系' : '注意人物视线方向与轴线关系、走位和动作连续性';
+    const sceneDesc = process ? '画面描述（含工艺动作/手部操作/动作起点与过程/前中背景与道具，无人出镜）' : '画面描述（含人物位置/动作起点与过程/表情/前中背景与道具）';
+    const stageField = process ? ',"stage":"material|process|product"' : '';
+    return `你现在是一名专业影视导演、摄影指导和分镜师。请把以下带货短视频剧本转换成专业导演分镜脚本，用摄影机语言讲述故事，而不是简单把文字切成镜头。
+总时长约 ${t} 秒，画幅 ${doc.basics.ratio}，视觉风格 ${Core.stylePrompt(doc.basics.style)}。${countReq}
+${CINE_TERMS}
+【分镜设计要求】每个镜头必须有叙事目的，先定观众此刻要看懂什么（哪项动作/证据/关系变化）再选景别机位，不按说话人逐句正反打；景别要有变化，重要情绪给特写，重要动作保证空间关系清晰；固定与运动并重：固定镜头须写明观察对象与观看目的，运动镜头写明起幅→运动→落幅，不要把所有运动缩水成一个慢推，不为凑技法加无意义晃动环绕；${actionReq}；${contReq}。
+【时长预算（先算后拆）】台词时长=可发音字数（不含标点）÷语速：标准3.5-5字/秒，慢速重音（宣言/强情绪）<3.5，快速争吵>5但连续不超过3秒；另加句读停顿（逗号顿号每处0.1-0.3秒、句号问号叹号每处0.3-0.6秒）与必要情绪余韵，同一停顿不重复计。必须依次发生的动作/对白顺序相加；确能同时发生的动作、对白与运镜取最长轨不叠加。每镜 duration ≥ 台词+停顿+必要动作时间，不为凑时长快放台词。
+【首尾承接】严禁把镜头边界切在半句台词或未完成动作（起手/接触/受力）中段；transition 写明上镜末态（人物位置/朝向/持物/动作阶段/持续声音）如何接入本镜开场，下一镜不重复起手、不复位位置、不重说台词；切点落在信息足够辨认或动作需承接的具体时刻。
+${charReq}
+【声音设计要求】每个有台词的镜头给出 emotion：从 愤怒/哭泣委屈/惊恐慌张/冷笑不屑/疲惫绝望/激昂热血 中选 1 个最贴合剧情的核心情绪，平静台词给空字符串，不要堆砌多个情绪；ambient 给环境音描述（如：轻微室内环境底噪），可留空由系统按画面自动匹配。
+只输出 JSON 数组，格式 [{"duration":秒数,"dialogue":"口播台词","scene":"${sceneDesc}","shotSize":"景别中文全名（英文缩写），如：中景（MS）","camera":"机位与运镜：中文名称（英文）+起幅→运动路径速度→落幅；固定镜头写主体与观察目的，30-60字","lighting":"光影设计（真实光源/位置方向/色温/硬柔/氛围，灯位随空间固定）","transition":"上镜末态→本镜开场的承接与切点","speaker":"说话人角色名","characters":["出场角色名"],"emotion":"台词情绪","ambient":"环境音描述"${stageField}}]，不要其他文字。剧本：\n${doc.script.text}`;
+  },
+  characterPrompt(doc, char) {
+    const c = char || (doc.characters && doc.characters[0]) || doc.character;
+    return `${Core.stylePrompt(doc.basics.style)}风格角色定妆图，全身正面：${c.profile.appearance || '活泼亲切的带货主播'}。气质：${c.profile.personality || '活泼亲切'}。纯色背景，角色完整清晰，无文字水印。`;
+  },
+  /* AI 产品图提示词：融入项目选题 / 卖点 / 文案摘录 / 视觉风格
+   * 有参考图 → 严格保留产品外观只优化光影构图；无参考图 → 按名称 + 卖点设计
+   * 多张时按 index 变换构图；商品过程模式支持阶段图：material 原材料 / process 制作过程 / product 成品 */
+  productImagePrompt(doc, { hasRefs = false, index = 0, total = 1, stage = 'product' } = {}) {
+    const b = doc.basics;
+    const name = doc.product.name || b.productName || '';
+    const style = b.style || '写实';
+    const realistic = style === '写实';
+    const st = stage === 'material' || stage === 'process' ? stage : 'product';
+    const variants = st === 'material'
+      ? ['原材料全貌平铺', '原材料质感特写', '原材料源头场景', '挑选 / 对比细节']
+      : st === 'process'
+        ? ['关键工艺操作特写', '制作流程全景', '手工 / 机器加工细节', '质检 / 打磨特写']
+        : ['正面主视觉全貌', '45 度侧面质感细节', '使用场景特写', '包装与配件组合'];
+    const variant = variants[Math.min(index, variants.length - 1)];
+    const ctx = [];
+    if (b.topic) ctx.push('题材：' + b.topic);
+    if (b.audience) ctx.push('目标用户：' + b.audience);
+    if (b.sellingPoints) ctx.push('核心卖点：' + b.sellingPoints);
+    if (doc.idea && doc.idea.title) ctx.push('已选选题：' + doc.idea.title);
+    const scriptHint = String(doc.script.text || '').replace(/\s+/g, ' ').slice(0, 150);
+    if (scriptHint) ctx.push('文案摘录（用于理解工艺与使用场景）：' + scriptHint);
+    const task = st === 'material'
+      ? `请为商品过程带货视频生成一张「原材料」阶段图${total > 1 ? `（第 ${index + 1}/${total} 张，本张构图：${variant}）` : ''}：展示制作产品「${name || '未命名产品'}」所用的原材料 / 原料 / 零部件。`
+      : st === 'process'
+        ? `请为商品过程带货视频生成一张「制作过程」阶段图${total > 1 ? `（第 ${index + 1}/${total} 张，本张构图：${variant}）` : ''}：展示产品「${name || '未命名产品'}」的关键制作 / 加工工艺画面。`
+        : `请为带货短视频项目生成一张高质量产品图${total > 1 ? `（第 ${index + 1}/${total} 张，本张构图：${variant}）` : ''}。`;
+    const refReq = st === 'material'
+      ? (hasRefs
+        ? '参考图是成品外观：请根据产品的结构与材质推断合理可信的原材料 / 原料 / 零部件（如食品对应食材、器具对应材料坯料），原材料必须与成品有清晰的逻辑对应关系；本张不要直接生成成品。'
+        : '无成品参考图：根据产品名称与卖点推断合理可信的原材料 / 原料 / 零部件，突出与卖点相关的材质细节，不要虚构品牌 Logo。')
+      : st === 'process'
+        ? (hasRefs
+          ? '参考图是成品外观：请展示通向该成品的制作 / 加工过程，画面中出现的半成品或成品，其形状、包装、配色、Logo 必须与参考图一致，不得改变产品设计。'
+          : '无成品参考图：根据产品名称与卖点设计合理可信的制作 / 加工过程画面，工艺动作符合真实生产逻辑。')
+        : (hasRefs
+          ? '参考图中是该产品真实外观：严格保留产品形状、包装、配色、Logo 与材质细节，不得改变产品设计，只优化光影、构图与背景。'
+          : '无产品参考图：根据产品名称与卖点设计合理可信的产品外观与包装，突出卖点相关的结构细节，不要虚构品牌 Logo。');
+    const peopleReq = st === 'product'
+      ? '产品是画面绝对主体，完整清晰，适合作为后续分镜视频的产品一致性参考；禁止出现文字、水印、二维码与无关杂物。'
+      : '画面无人出镜（允许手部与工具操作特写，禁止完整人脸）；主体完整清晰，适合作为后续分镜视频的阶段一致性参考；禁止出现文字、水印、二维码与无关杂物。';
+    return [
+      '你是一名顶级商业产品摄影师和 AI 产品视觉设计师。' + task,
+      st === 'product' ? `产品名称：${name || '未命名产品'}。` : `产品名称：${name || '未命名产品'}；当前阶段：${st === 'material' ? '原材料' : '制作过程'}。`,
+      ctx.length ? '【项目上下文】' + ctx.join('；') + '。' : '',
+      `视觉风格：${Core.stylePrompt(style)}${realistic ? '' : '，遵循该风格的设计语言'}。`,
+      realistic ? '布光与背景：柔和棚拍光或真实场景光，干净背景带少量场景氛围。' : '',
+      refReq,
+      peopleReq
+    ].filter(Boolean).join('\n');
+  },
+  /* 专业三视图设定图模板（影视角色资产规范）：正面/侧面/背面并列，作为角色视觉参考基准
+   * 非写实风格自动适配措辞，避免与非人类 / 萌系角色冲突；空字段不发送占位符 */
+  characterSheetPrompt(doc, char) {
+    const c = char || (doc.characters && doc.characters[0]) || doc.character;
+    const p = (c && c.profile) || {};
+    const style = doc.basics.style || '写实';
+    const realistic = style === '写实';
+    const idx = (doc.characters || []).findIndex(x => c && x.id === c.id);
+    const charId = 'CHAR_' + String((idx >= 0 ? idx : 0) + 1).padStart(3, '0');
+    const info = [
+      '人物 ID：' + charId,
+      '人物姓名：' + ((c && c.name) || '未命名角色'),
+      '人物外貌：' + (p.appearance || '活泼亲切的带货主播'),
+      '人物气质：' + (p.personality || '活泼亲切')
+    ];
+    /* 结构化造型细节（身份/年龄/身高体型/发型/面部特征/服装/鞋子及配饰）拆成标准字段行；自由文本仍走补充行 */
+    if (p.details) {
+      const LABELS = { '身份': '人物身份', '年龄': '年龄', '身高体型': '身高体型', '发型': '发型', '面部特征': '面部特征', '服装': '服装', '鞋子及配饰': '鞋子及配饰', '配饰': '鞋子及配饰', '鞋子': '鞋子及配饰' };
+      const rest = [];
+      String(p.details).split(/[；;]/).map(s => s.trim()).filter(Boolean).forEach(s => {
+        const m = s.match(/^([^：:]{1,6})[:：]\s*(.+)$/);
+        const key = m && LABELS[m[1].trim()];
+        if (key) info.push(key + '：' + m[2].trim());
+        else rest.push(s);
+      });
+      if (rest.length) info.push('造型细节补充：' + rest.join('；'));
+    }
+    info.push('视觉风格：' + Core.stylePrompt(style));
+    const visualReq = [
+      realistic ? '采用真实人体比例。' : '身体比例协调准确，严格遵循角色设定（允许非人类角色）。',
+      '五官结构清晰自然。', '面部细节真实。', '服装材质真实。', '头发纹理清晰。',
+      '身体结构准确。', '手部结构正常。', '服装褶皱符合真实物理规律。',
+      '保持人物年龄特征。', '保持人物固定的视觉识别特征。',
+      '身高与体型严格沿用资料中的具体数值（含厘米值），三个视图同一比例，不临时更改。',
+      '三视图脸型、骨相、五官、发际线与肤色完全一致，仅机位角度不同。'
+    ];
+    const neg = ['人物身份不一致', '三个视图面部不同', '发型变化', '服装变化', '身高比例变化', '年龄变化', '五官畸形', '多余肢体', '手指错误', '脚部错误', '身体截断', '多人混入', '背景杂乱'];
+    if (realistic) neg.push('卡通化', '过度磨皮');
+    neg.push('文字', '水印', 'Logo');
+    const styleStd = realistic
+      ? '电影级写实人物设计，真实皮肤质感，真实服装材质，精细面部结构，专业影视角色造型设定图，高清细节。'
+      : Core.stylePrompt(style) + '角色概念设计，材质与光影精细，面部结构清晰，专业影视角色造型设定图，高清细节。';
+    return [
+      '一、角色设定',
+      '你是一名国际电影工业级角色概念设计师、影视人物造型师和 AI 角色一致性设计专家。根据我提供的人物资产资料，为该人物制作专业的影视角色标准资产设定图。',
+      '二、人物基础信息',
+      info.join('\n'),
+      '三、生成任务',
+      '生成一张专业影视角色三视图设定图。画面包含同一个人物的三个完整视角：1.正面全身站立视图。2.侧面全身站立视图。3.背面全身站立视图。三个视图必须严格保持同一个人物的身份、面部、发型、身材比例、服装、鞋子及配饰一致。',
+      '四、角色视觉要求',
+      visualReq.map(t => '- ' + t).join('\n'),
+      '五、画面构图',
+      '- 人物完整展示，从头顶到脚底。\n- 三个视图并列排列。\n- 人物处于自然站立状态。\n- 双手自然下垂。\n- 不遮挡身体重要结构。\n- 使用干净的中性灰背景。\n- 柔和均匀的影视棚拍光线，三个视图同一光源：同一光向、同一色温、同一曝光，只改变机位，不逐视图换光。\n- 不使用夸张透视。\n- 不使用复杂环境。\n- 适合作为后续 AI 视频角色参考图。',
+      '六、风格标准',
+      styleStd,
+      '七、负面约束',
+      '禁止出现：' + neg.join('、') + '。',
+      '八、输出要求',
+      '输出高清、清晰、结构完整的人物标准三视图资产图。该图片将作为 ' + charId + ' 后续所有 AI 视频镜头的人物视觉参考基准。不得自行改变人物原始设定。'
+    ].join('\n');
+  },
+  /* AI 选角推荐（选角导演 + 角色概念设计师 skill）：基于已选选题 + 剧本人物设定 + 口播人数推荐角色阵容
+   * 推荐数量与剧本说话人数一致（solo 1 / duo 2 / trio 3）；角色A/B/C 按顺序映射为真实姓名；外貌按视觉风格适配 */
+  characterRecommendPrompt(doc, excludeNames) {
+    const b = doc.basics;
+    const style = b.style || '写实';
+    const realistic = style === '写实';
+    const people = doc.script.format === 'duo' ? 2 : doc.script.format === 'trio' ? 3 : 1;
+    const idea = doc.idea;
+    const brief = doc.script.brief;
+    const parts = [];
+    if (idea) parts.push(`已选选题「${idea.title}」：核心看点 ${idea.highlight || '—'}；开场钩子 ${idea.hook || '—'}；主要冲突 ${idea.conflict || '—'}；结尾回报 ${idea.ending || '—'}。`);
+    if (brief) {
+      if (brief.logline) parts.push('故事简介：' + brief.logline);
+      if (Array.isArray(brief.characters) && brief.characters.length) parts.push('剧本人物设定：' + brief.characters.map(c => `${c.name}（${c.desc || ''}）`).join('；'));
+      if (Array.isArray(brief.scenes) && brief.scenes.length) parts.push('场景设定：' + brief.scenes.join('；'));
+    }
+    const context = parts.length ? parts.join('\n') : '（未提供选题与人物设定，请根据产品、卖点与题材合理设计）';
+    const mapReq = people > 1
+      ? `剧本用 ${people === 2 ? '角色A、角色B' : '角色A、角色B、角色C'} 标注说话人，请按 A/B${people === 3 ? '/C' : ''} 顺序输出对应角色，姓名必须是符合剧情的真实姓名（不要叫「角色A」）；若剧本人物设定已给出姓名，优先沿用。`
+      : '剧本为单人口播，只推荐 1 个出镜主播角色。';
+    const styleReq = realistic
+      ? '真人写实电影风格，真实人体比例，普通真实人物，避免夸张造型与奇装异服。'
+      : Core.stylePrompt(style) + '角色设定，严格遵循该风格的设计语言（允许非人类角色），视觉识别特征鲜明。';
+    const exclude = (Array.isArray(excludeNames) ? excludeNames : []).map(s => String(s || '').trim()).filter(Boolean);
+    const excludeReq = exclude.length
+      ? '\n8. 已有候选角色：' + exclude.join('、') + '。本批必须推荐全新角色，姓名严禁与已有候选重复；并在身份定位、年龄段、气质路线、造型风格上与已有候选明显差异化，提供不同路线的选角方案供挑选。'
+      : '';
+    const voiceReq = '\n7. 每个角色同时推荐音色（供 AI 视频同步配音与后期配音使用）：voiceType 从内置音色库选一个（沉稳男声/少年男声/温柔女声/御姐女声/长辈女声/讲师男声/知性女声/搞怪男声），voice 为 40-80 字音色明细（年龄段/音质/语速/语气/呼吸感），必须与角色年龄、身份、性格匹配；多角色之间音色必须明显区分（性别/年龄/音质），避免同框串音。';
+    return `你是一名资深影视选角导演和 AI 角色概念设计师。请根据以下带货短视频的选题与剧本，推荐最适合出镜的角色阵容，供后续生成三视图定妆图与 AI 视频使用。
+【项目信息】产品：${b.productName || doc.product.name || '待定'}；卖点：${b.sellingPoints || '未提供'}；题材：${b.topic || '带货短视频'}；目标用户：${b.audience || '大众带货受众'}；账号定位：${b.positioning || '垂直带货账号'}；时长：${b.durationTarget || 30} 秒；视觉风格：${Core.stylePrompt(style)}。
+【剧情上下文】\n${context}
+【推荐要求】
+1. 推荐 ${people} 个角色。${mapReq}每个候选必须带 slot 字段：对应剧本说话人 角色A/角色B/角色C 的字母（A/B/C），单人口播固定 "A"；同一批内每个角色位各一个候选。
+2. 外貌必须具体、可视化、可稳定生成三视图：年龄段、发型发色、五官脸型、身高体型。details 必须按固定 7 项输出，中文分号分隔，顺序固定：身份：…；年龄：…岁；身高体型：…cm体型；发型：…；面部特征：…；服装：…；鞋子及配饰：…。每项 8-18 字抓重点（具体颜色/款式/材质），合计≤120 字，不写长篇小作文。示例：身份：美妆店店长；年龄：26岁；身高体型：165cm匀称；发型：棕色齐耳短发；面部特征：圆脸杏眼、肤色白皙；服装：亮黄色卫衣+白色T恤；鞋子及配饰：白色板鞋、圆框眼镜。
+3. ${styleReq}
+4. 多个角色之间外形差异明显（发型、服装颜色区分），避免同框混淆；性格气质与台词风格匹配。
+5. 每个角色说明推荐理由：为什么适合该选题、目标用户与带货转化。
+6. 避免广告法极限词与医疗功效宣称。${voiceReq}${excludeReq}
+只输出紧凑单行 JSON 数组（不要缩进换行、不要代码块标记），${people} 个元素，格式 [{"name":"角色姓名","slot":"A","role":"身份定位","appearance":"外貌描述","personality":"性格气质","details":"身份：…；年龄：…岁；身高体型：…；发型：…；面部特征：…；服装：…；鞋子及配饰：…","voiceType":"沉稳男声","voice":"音色明细提示词","reason":"推荐理由"}]。字段字数上限：name≤8字、role≤15字、appearance≤80字、personality≤20字、details≤120字、voiceType≤6字、voice≤80字、reason≤40字。不要其他文字。
+剧本正文：\n${(doc.script.text || '（暂无剧本正文，按选题与项目信息设计）').slice(0, 2000)}`;
+  },
+  /* 模块五：AI 视频生成提示词转换（顶级 AI 视频提示词架构师 skill）
+   * 参考图编号唯一口径 Core.shotRefPlan：角色定妆图(按出场顺序) + 过程阶段参考图 + 产品主参考 + 分镜构图，@图片N 与实际下发严格一致
+   * 导演分镜字段（景别/运镜/光影/转场）自动融入；一镜一核心动作；含负面约束；商品过程模式无人出镜（允许手部操作） */
+  shotVideoPrompt(doc, shot, useAtRefs) {
+    const process = Core.isProcess(doc);
+    const cast = Core.shotCast(doc, shot);
+    const names = Core.castNames(doc, shot);
+    const n = names.length;
+    const pname = doc.product.name || doc.basics.productName;
+    let prefix = '';
+    if (useAtRefs) {
+      prefix = Core.shotRefPlan(doc, shot, true).map((it, i) => '@图片' + (i + 1) + ' 是' + it.label).join('，') + '。\n';
+    }
+    const stageName = process ? Core.stageLabel(shot.stage) : '';
+    const hasStageRef = process && !!Core.stageRef(doc, shot);
+    const charDesc = process
+      ? '本镜无人出镜（允许手部操作特写），画面主体为' + (stageName ? stageName + '画面' : '产品/工艺画面')
+      : n
+        ? names.map((nm, i) => `角色「${nm}」形象与 @图片${i + 1} 定妆图保持一致`).join('，')
+        : '本镜无角色出镜（产品/空镜画面）';
+    const castReq = n > 1 ? `本镜仅出场角色：${names.join('、')}，其他角色不要入画。` : n === 1 ? `本镜仅角色「${names[0]}」出镜。` : '';
+    const speakReq = shot.dialogue
+      ? (cast.length ? `口播台词由「${Core.speakerName(doc, shot)}」说出：${shot.dialogue}。` : `旁白口播：${shot.dialogue}。`)
+      : '本镜无口播。';
+    const dir = [];
+    if (shot.shotSize) dir.push('景别：' + shot.shotSize);
+    if (shot.camera) dir.push('机位与运镜：' + shot.camera);
+    if (shot.lighting) dir.push('光影：' + shot.lighting);
+    const dirLine = dir.length ? dir.join('；') + '。' : '景别与运镜：中景平视，镜头稳定，缓慢推近主体。';
+    const transLine = shot.transition ? '转场衔接：' + shot.transition + '，结尾画面为下一镜头预留衔接状态。' : '结尾画面保持稳定构图，为下一镜头预留衔接状态。';
+    const consLine = process
+      ? charDesc + '，成品「' + pname + '」外观与产品参考图一致' + (hasStageRef ? '，本镜工艺主体与阶段参考图一致' : '') + '。'
+      : charDesc + '，产品「' + pname + '」外观与参考图一致。';
+    const negHead = process
+      ? '负面约束：禁止完整人物出镜与人脸特写（手部操作除外）；禁止产品外观/包装/配色/Logo漂移；禁止手部畸形、多余手指、动作瞬移断裂、穿模、物体无故消失；'
+      : '负面约束：禁止人物变脸、五官漂移、年龄/发型/服装变化；禁止肢体畸形、多余手指、动作瞬移断裂、穿模、物体无故消失；';
+    const neg = negHead + '禁止背景闪烁、空间结构变化、道具位置无故改变、光线方向突变；禁止无意义镜头抖动、突然变焦、无目的环绕；' + (process ? '手部/工具与物体接触合理' : '人物与物体接触合理') + '，运动符合重力与惯性。音频负面约束：禁止' + VOICE_NEG + '。';
+    const chars = Core.speechChars(shot.dialogue);
+    const paceLine = chars ? `本镜台词 ${chars} 字，按≤4.5字/秒含句读停顿至少需 ${(chars / 4.5).toFixed(1)} 秒，剩余时间完成动作与落幅，不为凑时长快放台词。` : '';
+    const sidx = doc.shots.findIndex(x => x.id === shot.id);
+    const prev = sidx > 0 ? doc.shots[sidx - 1] : null;
+    const prevLine = prev ? '开场承接上一镜末态（位置/朝向/持物/动作阶段/持续声音），不重复已完成动作、不复位；' : '';
+    const voice = Core.shotVoicePrompt(doc, shot);
+    const soundLine = voice
+      ? '【声音设计】' + voice
+      : '【声音设计】本镜无口播：仅保留环境音（' + Core.ambientFor(shot) + '），音量低，不盖过画面主体，无额外音乐，无人声。';
+    return `${prefix}${Core.stylePrompt(doc.basics.style)}风格${process ? '商品过程' : ''}带货短视频镜头，时长 ${shot.duration} 秒，画幅 ${doc.basics.ratio}。
+【画面内容】${shot.scene || shot.dialogue}。${speakReq}${castReq}情绪写成可见动作（眼神落点/呼吸起伏/停顿/姿态变化/物件交互），不用抽象心理描写。${paceLine}
+${process ? '【产品与过程一致性】' : '【人物与产品一致性】'}${consLine}
+【镜头设计】${dirLine}术语用中文名称（英文）+具体执行；运镜写明起幅、运动路径与速度、落幅，固定镜头写明主体与观察目的。一个镜头只表达一个核心动作，动作有起点、方向、过程与结束状态。
+【起始与结束】${prevLine}${process ? '起始画面主体位置与状态明确' : '起始画面人物位置与姿势明确'}；${transLine}
+${soundLine}
+【画面质感】光源位置/方向/色温随空间固定，切换机位不重置灯位与影子，低照度写明真实光源与可见范围、不凭空补光；材质细节真实，景深自然，底部留出字幕安全区，画面无文字水印。
+${neg}`;
+  },
+  /* 模块五：单镜头提示词 AI 优化（架构师角色，保留 @图片N 引用与一致性锚点；商品过程模式禁止加入人物） */
+  promptOptimizePrompt(doc, shot, base) {
+    const process = Core.isProcess(doc);
+    const pname = doc.product.name || doc.basics.productName;
+    const charNames = Core.castNames(doc, shot).join('、') || (doc.characters || []).map(c => c.name).filter(Boolean).join('、') || (doc.character && doc.character.name) || '主播';
+    const idx = doc.shots.findIndex(x => x.id === shot.id);
+    const next = doc.shots[idx + 1];
+    const contReq = next ? '结尾为下一镜头（' + String(next.scene || next.dialogue || '').slice(0, 30) + '）预留衔接状态。' : '结尾画面保持稳定，便于收尾。';
+    const actionDesc = process ? '起始画面/工艺动作（手部操作）起点方向过程与结束' : '起始画面/人物动作起点方向过程与结束';
+    const keepReq = process
+      ? `保留产品名「${pname}」与 @图片N 引用标记（如有），保留字幕安全区与无水印要求；本镜无人出镜（允许手部操作特写），不要加入人物角色与人脸特写。`
+      : `保留角色名「${charNames}」与产品名「${pname}」，保留 @图片N 引用标记（如有），保留字幕安全区与无水印要求。`;
+    const negReq = process
+      ? '加入负面约束：禁止完整人物出镜与人脸特写（手部操作除外）、产品外观/包装/配色/Logo漂移、手部畸形/多余手指/动作瞬移断裂/穿模、背景闪烁/空间结构变化/道具位置无故改变/光线突变、无意义抖动/突然变焦/无目的环绕；运动符合物理逻辑。'
+      : '加入负面约束：禁止人物变脸/五官漂移/年龄发型服装变化、肢体畸形/多余手指/动作瞬移断裂/穿模、背景闪烁/空间结构变化/道具位置无故改变/光线突变、无意义抖动/突然变焦/无目的环绕；运动符合物理逻辑。';
+    const chars = Core.speechChars(shot.dialogue);
+    const lockLine = `【时长与台词锁定】本镜时长固定 ${shot.duration} 秒，台词原文与说话人不得增删改写；${chars ? `台词 ${chars} 字（不含标点）按≤4.5字/秒含句读停顿至少需 ${(chars / 4.5).toFixed(1)} 秒，动作与运镜安排在剩余时间内，不为凑时长快放台词；` : ''}不引入新剧情、新角色、新道具。`;
+    return `你是顶级AI视频提示词架构师和电影级视觉设计师。请把以下带货镜头提示词优化为可直接用于AI视频生成模型的专业提示词。
+${CINE_TERMS}
+${CINE_RULES}
+要求：画面具体（${actionDesc}/运镜景别机位/光影色彩材质景深/结束画面）；一个镜头只表达一个核心动作，复杂动作建议拆分；不用抽象情绪代替具体动作；${contReq}
+${lockLine}
+${keepReq}
+保留【声音设计】段原文（音色/情绪/环境音/负面词），不要改写或删除其中的配音提示词。
+${negReq}
+中文输出，直接给提示词正文不要解释。
+
+${base}`;
+  },
+  /* 第七步：抖音运营优化（标题 / 封面 / 发布文案 / 评论互动 / 系列方向） */
+  operationPrompt(doc) {
+    const b = doc.basics;
+    const process = Core.isProcess(doc);
+    const ideaLine = doc.idea ? '已选选题：' + doc.idea.title + '（看点：' + (doc.idea.highlight || '—') + '）。' : '';
+    const shotLine = doc.shots.length ? '共 ' + doc.shots.length + ' 个镜头，总时长约 ' + doc.shots.reduce((a, s) => a + Number(s.duration || 0), 0) + ' 秒。' : '';
+    const modeLine = '；视频模式：' + Core.modeLabel(doc) + (process ? '（无人出镜，原材料→制作过程→成品全流程展示，纯旁白）' : '');
+    const seriesReq = process ? '系列方向可延续本产品的工艺揭秘 / 源头溯源 / 质检对比路线' : '系列方向可延续本视频人设与冲突';
+    return `你是资深抖音运营操盘手。请为以下带货短视频设计发布运营方案，符合抖音观看与互动习惯。
+【视频信息】产品：${b.productName || doc.product.name || '待定'}；平台：${b.platform}；风格：${Core.stylePrompt(b.style)}；时长：${b.durationTarget} 秒；目标用户：${b.audience || '大众带货受众'}；账号定位：${b.positioning || '垂直带货账号'}${modeLine}。${ideaLine}${shotLine}
+剧本梗概：${(doc.script.text || '').slice(0, 300)}
+要求：标题≤20字、有钩子不标题党；封面文案≤12字、大字报式一眼可读；发布文案口语化、含3-5个相关话题标签；评论互动问题能引发站队或分享经历；${seriesReq}。
+只输出 JSON 对象，格式 {"title":"视频标题","coverText":"封面文案","postText":"发布文案（含话题标签）","commentQuestion":"评论区置顶互动问题","seriesIdeas":["后续系列方向1","方向2","方向3"]}，不要其他文字。`;
+  },
+  /* 第八步：质量审核（导演 / AI视频生成 / 抖音运营三视角，问题必须带修改方案；商品过程模式审查产品与阶段一致性） */
+  auditPrompt(doc) {
+    const process = Core.isProcess(doc);
+    const shotsSummary = doc.shots.map(s => `${s.id}（${s.duration}s${process ? '，阶段：' + (Core.stageLabel(s.stage) || '成品展示') : ''}）台词：${(s.dialogue || '无').slice(0, 30)}；画面：${(s.scene || '无').slice(0, 40)}；景别：${s.shotSize || '未填'}；运镜：${s.camera || '未填'}；转场：${s.transition || '未填'}；提示词${s.prompt.status === 'confirmed' ? '已确认' : '未确认'}；视频${s.video.status === 'success' ? '已生成' : '未生成'}；评审${s.review.result}`).join('\n');
+    const opLine = doc.operation ? '运营方案：标题「' + doc.operation.title + '」，封面「' + doc.operation.coverText + '」。' : '运营方案：尚未生成。';
+    const modeLine = '；视频模式：' + Core.modeLabel(doc) + (process ? '（无人出镜，允许手部操作，纯旁白）' : '');
+    const aiView = process ? '单镜头动作复杂度/产品与阶段一致性风险（成品外观漂移、工艺画面与阶段不符、违规真人出镜）/提示词可执行性/时长与语速匹配/运镜起幅落幅可执行性/光源灯位连续性' : '单镜头动作复杂度/人物一致性风险/提示词可执行性/时长与语速匹配/运镜起幅落幅可执行性/光源灯位连续性';
+    return `你是短视频质量审核专家。请从导演、AI视频生成、抖音运营三个角度分别检查以下项目，发现问题必须给出具体修改方案。
+【项目信息】产品：${doc.basics.productName || doc.product.name || '待定'}；时长目标 ${doc.basics.durationTarget} 秒；风格 ${Core.stylePrompt(doc.basics.style)}；合规扫描：${doc.script.compliance.result}${modeLine}。
+【剧本】${(doc.script.text || '').slice(0, 400)}
+【分镜与生成状态】
+${shotsSummary || '暂无镜头'}
+【运营】${opLine}
+检查要点：导演角度（故事逻辑/节奏/镜头语言/情绪高潮/轴线与连续性${process ? '/原材料→制作过程→成品链路完整性' : ''}）；AI生成角度（${aiView}）；运营角度（标题封面吸引力/完播与互动设计/系列化潜力）。
+只输出 JSON 对象，格式 {"director":[{"issue":"问题","fix":"修改方案"}],"ai":[{"issue":"问题","fix":"修改方案"}],"operation":[{"issue":"问题","fix":"修改方案"}],"summary":"总体结论与优先处理项"}，不要其他文字。`;
+  }
+};

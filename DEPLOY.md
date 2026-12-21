@@ -7,13 +7,24 @@
 ```
 仓库根目录/
 ├── index.html      ← 工作台页面（云端唯一数据源：数据存数据库，本地不存业务数据）
-├── worker.js       ← 服务端：/api/data 读写 D1 + 访问口令校验
-├── wrangler.toml   ← 部署配置（✅ 已按你的 Worker / D1 信息填好）
+├── worker.js       ← 服务端：/api/data 驾驶舱读写 D1 + /api/kv 视频工坊 KV + /api/ai/chat AI 转发 + /api/media/transfer 媒体转存 R2 + /api/media/delete 旧文件物理删除 + /api/media/stats 存储用量统计
+├── wrangler.toml   ← 部署配置（✅ 已按你的 Worker / D1 / R2 信息填好）
 ├── schema.sql      ← 建表 SQL（worker 会自动建表，此文件仅参考/手动备用）
 ├── _headers        ← 静态资源安全响应头（防收录/防嵌套/防 MIME 嗅探，部署时自动生效）
 ├── .assetsignore   ← 防止源码/配置文件被当作静态资源公开
+├── video/          ← AI 带货视频工坊（共用本 Worker 与 D1，入口 video/list.html）
 └── DEPLOY.md       ← 本说明
 ```
+
+## AI 带货视频工坊（共用本 Worker / D1，无需新建）
+
+视频工坊不再单独建 Worker，与驾驶舱跑在同一个 `xupppersonale` Worker、同一个 D1 库里：
+
+- **页面入口**：`https://<worker名>.<你的子域>.workers.dev/video/list.html`（静态页面直接可开，数据接口才要口令）
+- **接口**：`/api/kv`（GET 拉取 / PUT 单键 / DELETE 删除）、`/api/kv/bulk`（批量）、`/api/health`（测试连接）；与驾驶舱 `/api/data` 互不影响
+- **存储**：D1 里独立的 `kv` 表（`alien:*` 键），驾驶舱的 accounts / account_parts / meta 表不受影响
+- **口令**：沿用同一个 `ACCESS_TOKEN` Secret，无需新增变量
+- **初始化数据**：打开视频工坊 → 设置 → 数据与诊断 → 云端存储，填本 Worker 网址 + 口令 → 「启用并上传本机数据」；详见 `video/DEPLOY.md`
 
 ## 第一步：wrangler.toml（✅ 已填好，无需再改）
 
@@ -22,8 +33,11 @@
 - `name = "xupppersonale"`（你连接了 GitHub 的 Worker）
 - `database_name = "xupppersonale"`
 - `database_id = "c743aead-2609-4516-9a5f-d5228058416e"`
+- `[[r2_buckets]]` `binding = "MEDIA"` → 桶 `video-studio`（媒体转存：图片/视频文件本体存 R2，D1 只存永久 URL）
+- `[vars]` `R2_PUBLIC_BASE = "https://pub-24d515b2f23d4461b05ecd6f68b3bb9d.r2.dev"`（桶的公共开发 URL）
 
-> 以后如果换 Worker 或换数据库，才需要改这个文件。
+> R2 走 Worker 绑定直连，**无需创建 API 密钥**；推 GitHub 自动部署即生效。
+> 以后如果换 Worker、换数据库或换 R2 桶，才需要改这个文件。
 
 ## 第二步：设置访问口令（在 Cloudflare 后台，不进代码、不进 Git）
 

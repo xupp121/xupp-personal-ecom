@@ -1,0 +1,226 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<style data-remove-only-penpot>html { visibility: hidden; }</style>
+<script data-remove-only-penpot src="https://devsecops.midea.com/designResource/tailwind/preview-hack-1.0.js"></script>
+<link rel="stylesheet" href="https://devsecops.midea.com/designResource/tailwind/tailwind.min.css" />
+<script src="https://devsecops.midea.com/designResource/tailwind/runtime.js"></script>
+<script src="https://devsecops.midea.com/designResource/lucide/package/dist/umd/lucide.min.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="best-print-width" content="1920">
+<meta name="best-print-height" content="1080">
+<meta name="device-type" content="pc">
+<title>提示词编辑 · AI 带货视频工坊</title>
+<style>body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif; }</style>
+</head>
+<body class="min-h-screen bg-gradient-to-b from-sky-50 via-slate-50 to-sky-50 text-slate-700" data-name="prompt-body">
+<div class="mx-auto max-w-[1440px] px-6 py-6" data-name="prompt-page">
+<header id="app-header" data-name="page-header"></header>
+<div id="app-stepper" data-name="stepper-wrap"></div>
+<main data-name="prompt-main">
+  <div class="mb-4 flex flex-wrap items-center gap-3" data-name="title-row">
+    <span class="rounded-lg bg-sky-600 px-2.5 py-1 text-xs font-bold text-white" data-name="page-num">页面 6</span>
+    <h1 class="text-lg font-bold text-slate-800" data-name="page-title">镜头提示词编辑</h1>
+    <span id="proj-chip" class="text-xs text-slate-500" data-name="project-chip"></span>
+    <div id="shot-nav" class="ml-auto flex flex-wrap items-center gap-1.5" data-name="shot-nav"></div>
+  </div>
+  <section id="no-shot-card" class="hidden rounded-2xl border border-sky-100 bg-white p-10 text-center shadow-sm" data-name="no-shot-card">
+    <span class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-sky-50" data-name="no-shot-icon-box"><i data-lucide="clapperboard" class="h-7 w-7 text-sky-500" data-name="no-shot-icon"></i></span>
+    <h2 class="text-base font-bold text-slate-800" data-name="no-shot-title">还没有镜头，先完成第五步「分镜编排」</h2>
+    <p class="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500" data-name="no-shot-desc">提示词是按镜头逐个编辑的。请先在分镜编排里用「AI 拆分脚本为分镜」或「手动加镜头」创建镜头，再回到这里为每个镜头填写 / 确认提示词。</p>
+    <a id="link-go-shots" href="shots.html" class="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-5 py-2.5 text-sm font-medium text-white shadow hover:bg-sky-700" data-name="go-shots-link"><i data-lucide="arrow-left" class="h-4 w-4" data-name="go-shots-icon"></i>去分镜编排创建镜头</a>
+  </section>
+  <div id="prompt-grid" class="grid gap-4 lg:grid-cols-3" data-name="prompt-grid">
+    <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm lg:col-span-2" data-name="editor-card">
+      <div class="mb-3 flex flex-wrap items-center gap-2" data-name="editor-toolbar">
+        <h2 class="flex items-center gap-2 text-sm font-bold text-slate-800" data-name="editor-title"><i data-lucide="pen-line" class="h-4 w-4 text-sky-600" data-name="editor-title-icon"></i>提示词 <span id="cur-shot-id" class="rounded-lg bg-slate-800 px-2 py-0.5 text-xs text-white" data-name="cur-shot-id"></span></h2>
+        <span id="prompt-status" data-name="prompt-status"></span>
+        <button id="btn-template" type="button" class="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="template-btn"><i data-lucide="file-code-2" class="h-4 w-4" data-name="template-btn-icon"></i>模板填充</button>
+        <button id="btn-ai" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-medium text-white hover:bg-violet-700" data-name="ai-btn"><i data-lucide="sparkles" class="h-4 w-4" data-name="ai-btn-icon"></i>AI 优化</button>
+        <button id="btn-snap" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="snap-btn"><i data-lucide="bookmark-plus" class="h-4 w-4" data-name="snap-btn-icon"></i>存快照</button>
+      </div>
+      <textarea id="f-prompt" rows="12" placeholder="描述画面主体、动作、运镜、氛围；模板已含起始/结束画面、一致性锚点与负面约束。v2 接口用 @图片N 引用参考图（顺序见右侧「参考图口径」）。可先点「模板填充」再修改。" class="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm leading-6 focus:border-sky-400 focus:outline-none" data-name="prompt-textarea"></textarea>
+      <div class="mt-3 flex flex-wrap items-center gap-3" data-name="editor-meta">
+        <span id="dirty-hint" class="hidden text-xs text-amber-600" data-name="dirty-hint">内容已修改，请保存</span>
+        <button id="btn-save" type="button" class="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-4 py-2 text-xs font-medium text-sky-700 hover:bg-sky-100" data-name="save-btn"><i data-lucide="save" class="h-4 w-4" data-name="save-btn-icon"></i>保存草稿</button>
+        <button id="btn-confirm" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-4 py-2 text-xs font-medium text-white hover:bg-sky-700" data-name="confirm-btn"><i data-lucide="check" class="h-4 w-4" data-name="confirm-btn-icon"></i>确认提示词</button>
+      </div>
+      <div id="snap-list" class="mt-4" data-name="snap-list"></div>
+    </section>
+    <aside class="grid content-start gap-4" data-name="side-col">
+      <section class="rounded-2xl border border-sky-100 bg-white p-5 shadow-sm" data-name="shot-info-card">
+        <h2 class="mb-3 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="shot-info-title"><i data-lucide="clapperboard" class="h-4 w-4 text-sky-600" data-name="shot-info-icon"></i>镜头信息</h2>
+        <dl id="shot-info" class="grid gap-2 text-xs leading-5" data-name="shot-info-list"></dl>
+        <a id="link-edit-shot" href="shots.html" class="mt-3 inline-flex items-center gap-1 text-xs text-sky-600 hover:underline" data-name="edit-shot-link"><i data-lucide="pencil" class="h-3.5 w-3.5" data-name="edit-shot-link-icon"></i>回分镜编排修改</a>
+      </section>
+      <section class="rounded-2xl border border-sky-100 bg-white p-5 shadow-sm" data-name="refs-card">
+        <h2 class="mb-2 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="refs-title"><i data-lucide="images" class="h-4 w-4 text-indigo-600" data-name="refs-title-icon"></i>参考图口径</h2>
+        <ul id="refs-list" class="grid gap-1.5 text-xs leading-5 text-slate-500" data-name="refs-list"></ul>
+      </section>
+    </aside>
+  </div>
+  <footer id="prompt-actionbar" class="mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-sky-100 bg-white px-5 py-4 shadow-sm" data-name="action-bar">
+    <a id="link-prev" href="#" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm text-slate-600 hover:border-sky-300" data-name="prev-link"><i data-lucide="arrow-left" class="h-4 w-4" data-name="prev-icon"></i>上一镜头</a>
+    <a id="link-next" href="#" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm text-slate-600 hover:border-sky-300" data-name="next-link">下一镜头<i data-lucide="arrow-right" class="h-4 w-4" data-name="next-link-icon"></i></a>
+    <span id="confirm-progress" class="text-xs text-slate-500" data-name="confirm-progress"></span>
+    <a id="link-storyboard" href="storyboard.html" class="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-5 py-2 text-sm font-medium text-white shadow hover:bg-sky-700" data-name="storyboard-link">下一步：分镜图生成<i data-lucide="arrow-right" class="h-4 w-4" data-name="storyboard-link-icon"></i></a>
+  </footer>
+</main>
+<p class="mt-6 text-center text-xs text-slate-400" data-name="boundary-footnote">本系统只产出分镜视频片段素材包 · 成片合成 / 配音 / 字幕请在剪映完成 · 数据保存在本机浏览器</p>
+</div>
+<div id="ui-modal-root" data-name="modal-root"></div>
+<div id="ui-toast-root" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2" data-name="toast-root"></div>
+<script src="assets/core.js"></script>
+<script src="assets/api.js"></script>
+<script src="assets/ui.js"></script>
+<script data-name="page-logic">
+let doc = UI.doc();
+const params = new URLSearchParams(location.search);
+let sid = params.get('shot') || (doc && doc.shots.length ? doc.shots[0].id : '');
+const ta = document.getElementById('f-prompt');
+function shot() { return Core.shotById(doc, sid); }
+function pageUrl(id) { return 'prompt.html?id=' + encodeURIComponent(doc.id) + '&shot=' + id; }
+function render() {
+  const s = shot();
+  if (!s) { document.getElementById('shot-info').innerHTML = '<p class="text-slate-400" data-name="no-shot">暂无镜头，请先到分镜编排添加。</p>'; return; }
+  document.getElementById('proj-chip').textContent = doc.name + '（' + doc.id + '）';
+  document.getElementById('cur-shot-id').textContent = s.id;
+  document.getElementById('prompt-status').innerHTML = s.prompt.status === 'confirmed'
+    ? '<span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-700" data-name="prompt-ok-badge">已确认</span>'
+    : '<span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-500" data-name="prompt-draft-badge">草稿</span>';
+  const castNames = Core.shotCast(doc, s).map(c => c.name || '未命名').join('、');
+  const process = Core.isProcess(doc);
+  document.getElementById('shot-info').innerHTML = `
+    <div data-name="info-dur"><dt class="font-medium text-slate-500" data-name="info-dur-t">时长</dt><dd class="text-slate-700" data-name="info-dur-v">${s.duration} 秒</dd></div>
+    <div data-name="info-cast"><dt class="font-medium text-slate-500" data-name="info-cast-t">出场角色</dt><dd class="text-slate-700" data-name="info-cast-v">${process ? '无人出镜（手部操作除外）' : (Core.esc(castNames) || '无（产品空镜）')}</dd></div>
+    ${process ? '<div data-name="info-stage"><dt class="font-medium text-slate-500" data-name="info-stage-t">所属阶段</dt><dd class="text-slate-700" data-name="info-stage-v">' + (Core.stageLabel(s.stage) || '成品展示（未指定）') + '</dd></div>' : ''}
+    <div data-name="info-speaker"><dt class="font-medium text-slate-500" data-name="info-speaker-t">说话人</dt><dd class="text-slate-700" data-name="info-speaker-v">${Core.esc(s.dialogue ? Core.speakerName(doc, s) : '无口播')}</dd></div>
+    <div data-name="info-dlg"><dt class="font-medium text-slate-500" data-name="info-dlg-t">${process ? '旁白台词' : '口播台词'}</dt><dd class="text-slate-700" data-name="info-dlg-v">${Core.esc(s.dialogue) || '—'}</dd></div>
+    <div data-name="info-scene"><dt class="font-medium text-slate-500" data-name="info-scene-t">画面描述</dt><dd class="text-slate-700" data-name="info-scene-v">${Core.esc(s.scene) || '—'}</dd></div>
+    <div data-name="info-note"><dt class="font-medium text-slate-500" data-name="info-note-t">备注</dt><dd class="text-slate-700" data-name="info-note-v">${Core.esc(s.note) || '—'}</dd></div>
+    <div data-name="info-dir"><dt class="font-medium text-slate-500" data-name="info-dir-t">导演分镜</dt><dd class="text-slate-700" data-name="info-dir-v">${Core.esc([s.shotSize, s.camera, s.lighting, s.transition].filter(Boolean).join(' ｜ ') || '—（可在分镜编排填写，模板自动融入）')}</dd></div>`;
+  document.getElementById('shot-nav').innerHTML = doc.shots.map(x => `<a href="${pageUrl(x.id)}" class="rounded-full px-2.5 py-1 text-[11px] font-medium ${x.id === sid ? 'bg-sky-600 text-white' : x.prompt.status === 'confirmed' ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}" data-name="nav-${x.id}">${x.id}</a>`).join('');
+  const idx = doc.shots.findIndex(x => x.id === sid);
+  const prev = doc.shots[idx - 1], next = doc.shots[idx + 1];
+  const lp = document.getElementById('link-prev'), ln = document.getElementById('link-next');
+  lp.href = prev ? pageUrl(prev.id) : 'shots.html?id=' + encodeURIComponent(doc.id);
+  ln.href = next ? pageUrl(next.id) : 'storyboard.html?id=' + encodeURIComponent(doc.id);
+  lp.innerHTML = '<i data-lucide="arrow-left" class="h-4 w-4" data-name="prev-icon"></i>' + (prev ? '上一镜头 ' + prev.id : '回分镜编排');
+  ln.innerHTML = (next ? '下一镜头 ' + next.id : '去分镜图生成') + '<i data-lucide="arrow-right" class="h-4 w-4" data-name="next-link-icon"></i>';
+  const done = doc.shots.filter(x => x.prompt.status === 'confirmed').length;
+  document.getElementById('confirm-progress').textContent = '已确认 ' + done + ' / ' + doc.shots.length + ' 个镜头提示词';
+  document.getElementById('dirty-hint').classList.toggle('hidden', ta.value === s.prompt.text);
+  renderRefs(); renderSnaps(); UI.icons();
+}
+/* 参考图口径唯一来源 Core.shotRefPlan：角色定妆图(按出场顺序) + 过程阶段参考图 + 产品主参考 + 分镜构图，与实际下发编号严格一致 */
+function renderRefs() {
+  const el = document.getElementById('refs-list');
+  if (!el) return;
+  const s = shot();
+  const process = Core.isProcess(doc);
+  const plan = s ? Core.shotRefPlan(doc, s, true) : [];
+  const lines = plan.map((it, i) => {
+    const suffix = it.url ? '' : it.label === '产品参考图' ? '（未选定）' : it.label === '分镜构图参考' ? '（页面 7 生成）' : '（待生成）';
+    return '· @图片' + (i + 1) + ' = ' + it.label + suffix;
+  });
+  if (process) lines.unshift('· 本镜无人出镜（产品/过程画面，允许手部操作特写）');
+  else if (s && !Core.castNames(doc, s).length) lines.unshift('· 本镜无角色出镜（产品空镜）');
+  lines.push('· 编号与参考图实际下发顺序一致；v1（veo/omni）不支持 @引用，模板会自动去掉前缀');
+  el.innerHTML = lines.map((t, i) => '<li data-name="ref-rule-' + (i + 1) + '">' + Core.esc(t) + '</li>').join('');
+}
+function renderSnaps() {
+  const s = shot(); const el = document.getElementById('snap-list');
+  if (!s || !s.prompt.snapshots.length) { el.innerHTML = ''; return; }
+  el.innerHTML = '<p class="mb-1.5 text-xs font-medium text-slate-500" data-name="snap-title">提示词快照</p><div class="flex flex-wrap gap-2" data-name="snap-chips">' + s.prompt.snapshots.map(sn => `<span class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-600" data-name="snap-${sn.id}">${sn.id} · ${Core.fmt(sn.savedAt)}<button type="button" class="text-sky-600 hover:underline" data-view="${sn.id}" data-name="snap-view-${sn.id}">查看</button><button type="button" class="text-rose-500 hover:underline" data-del="${sn.id}" data-name="snap-del-${sn.id}">删除</button></span>`).join('') + '</div>';
+  el.querySelectorAll('[data-view]').forEach(b => b.onclick = () => {
+    const sn = shot().prompt.snapshots.find(x => x.id === b.dataset.view);
+    if (!sn) return;
+    UI.modal('<h3 class="mb-2 text-sm font-bold text-slate-800" data-name="snap-modal-title">' + Core.esc(sn.id) + ' · ' + Core.fmt(sn.savedAt) + '</h3><pre class="whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-xs leading-5 text-slate-700" style="max-height:400px;overflow-y:auto" data-name="snap-modal-text">' + Core.esc(sn.text) + '</pre>');
+  });
+  el.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    const ok = await UI.confirm({ title: '删除该提示词快照？', body: '删除后不可恢复', ok: '删除', danger: true });
+    if (!ok) return;
+    doc = Core.deletePromptSnapshot(doc, sid, b.dataset.del);
+    renderSnaps(); UI.toast('快照已删除', 'success');
+  });
+}
+function saveDraft() {
+  const s = shot(); if (!s) throw new Error('镜头不存在');
+  doc = Core.savePromptText(doc, sid, ta.value.trim());
+  render(); UI.stepper(doc, 6);
+}
+document.getElementById('btn-template').onclick = () => {
+  const s = shot(); if (!s) return;
+  ta.value = API.shotVideoPrompt(doc, s, (Core.activeVideoProfile() || {}).videoMode === 'v2');
+  render(); UI.toast('模板已填充，可直接修改', 'success');
+};
+document.getElementById('btn-save').onclick = () => { try { saveDraft(); UI.toast('提示词草稿已保存', 'success'); } catch (e) { UI.toast(e.message, 'error'); } };
+document.getElementById('btn-snap').onclick = () => { try { saveDraft(); doc = Core.snapshotPrompt(doc, sid); renderSnaps(); UI.toast('快照已保存', 'success'); } catch (e) { UI.toast(e.message, 'error'); } };
+document.getElementById('btn-ai').onclick = async (ev) => {
+  const btn = ev.currentTarget; const s = shot(); if (!s) return;
+  try {
+    UI.busy(btn, true, 'AI 优化中…');
+    const base = ta.value.trim() || API.shotVideoPrompt(doc, s, (Core.activeVideoProfile() || {}).videoMode === 'v2');
+    ta.value = await API.aiChat([{ role: 'user', content: API.promptOptimizePrompt(doc, s, base) }]);
+    saveDraft(); UI.toast('AI 已优化，请核对后确认', 'success');
+  } catch (e) { UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
+};
+document.getElementById('btn-confirm').onclick = () => {
+  try {
+    saveDraft();
+    doc = Core.confirmPrompt(doc, sid);
+    render(); UI.toast(sid + ' 提示词已确认', 'success');
+    const next = doc.shots.find(x => x.prompt.status !== 'confirmed');
+    if (next && next.id !== sid) setTimeout(() => location.href = pageUrl(next.id), 500);
+  } catch (e) { UI.toast(e.message, 'error'); }
+};
+ta.addEventListener('input', () => { const s = shot(); if (s) document.getElementById('dirty-hint').classList.toggle('hidden', ta.value === s.prompt.text); });
+/* 点「下一步：分镜图生成」时，把未填写的镜头提示词按模板自动补全为草稿：
+ * 第六步完成态如实点亮，第七步不会因提示词为空而全部跳过；已填写/已确认的不覆盖 */
+function fillEmptyPrompts() {
+  const s = shot();
+  if (s && ta.value.trim() && ta.value !== s.prompt.text) saveDraft(); // 先保住当前镜头未保存的手改
+  const v2 = (Core.activeVideoProfile() || {}).videoMode !== 'v1'; // 与生成接口默认一致：未设 v1 即 v2
+  let n = 0;
+  doc.shots.forEach(x => {
+    if (!x.prompt.text.trim()) { doc = Core.savePromptText(doc, x.id, API.shotVideoPrompt(doc, x, v2)); n++; }
+  });
+  if (n) UI.toast('已按分镜模板自动补全 ' + n + ' 个空提示词（草稿，可回本页修改后再确认）', 'success');
+  return n;
+}
+function goStoryboard(e) {
+  if (e && e.preventDefault) e.preventDefault();
+  try { fillEmptyPrompts(); } catch (err) { UI.toast(err.message, 'error'); }
+  location.href = 'storyboard.html?id=' + encodeURIComponent(doc.id);
+}
+document.getElementById('link-storyboard').onclick = goStoryboard;
+document.getElementById('link-next').onclick = (e) => {
+  if (String(document.getElementById('link-next').href).indexOf('storyboard.html') === 0) goStoryboard(e);
+};
+if (doc) {
+  UI.header(); UI.stepper(doc, 6);
+  document.getElementById('proj-chip').textContent = doc.name + '（' + doc.id + '）';
+  if (!doc.shots.length) {
+    // 无镜头时不再强制弹回第五步：展示引导空状态，由用户决定何时去创建镜头
+    document.getElementById('prompt-grid').classList.add('hidden');
+    document.getElementById('prompt-actionbar').classList.add('hidden');
+    document.getElementById('no-shot-card').classList.remove('hidden');
+    document.getElementById('link-go-shots').href = 'shots.html?id=' + encodeURIComponent(doc.id);
+    UI.icons();
+  }
+  else {
+    if (!shot()) sid = doc.shots[0].id;
+    const s = shot();
+    if (s) {
+      ta.value = s.prompt.text;
+      document.getElementById('link-edit-shot').href = 'shots.html?id=' + encodeURIComponent(doc.id);
+      document.getElementById('link-storyboard').href = 'storyboard.html?id=' + encodeURIComponent(doc.id);
+      render();
+    }
+  }
+}
+</script>
+<script data-name="icon-init">lucide.createIcons();</script>
+</body>
+</html>

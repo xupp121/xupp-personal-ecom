@@ -1,0 +1,361 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<style data-remove-only-penpot>html { visibility: hidden; }</style>
+<script data-remove-only-penpot src="https://devsecops.midea.com/designResource/tailwind/preview-hack-1.0.js"></script>
+<link rel="stylesheet" href="https://devsecops.midea.com/designResource/tailwind/tailwind.min.css" />
+<script src="https://devsecops.midea.com/designResource/tailwind/runtime.js"></script>
+<script src="https://devsecops.midea.com/designResource/lucide/package/dist/umd/lucide.min.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="best-print-width" content="1920">
+<meta name="best-print-height" content="1080">
+<meta name="device-type" content="pc">
+<title>项目基础 · AI 带货视频工坊</title>
+<style>body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif; }</style>
+</head>
+<body class="min-h-screen bg-gradient-to-b from-sky-50 via-slate-50 to-sky-50 text-slate-700" data-name="setup-body">
+<div class="mx-auto max-w-[1440px] px-6 py-6" data-name="setup-page">
+<header id="app-header" data-name="page-header"></header>
+<div id="app-stepper" data-name="stepper-wrap"></div>
+<main data-name="setup-main">
+  <div class="mb-4 flex flex-wrap items-center gap-3" data-name="title-row">
+    <span class="rounded-lg bg-sky-600 px-2.5 py-1 text-xs font-bold text-white" data-name="page-num">页面 1</span>
+    <h1 class="text-lg font-bold text-slate-800" data-name="page-title">项目基础 &amp; 素材入库</h1>
+    <p class="text-xs text-slate-500" data-name="page-goal">创建视频项目，录入基础信息；产品参考图可在页面 4 补充</p>
+  </div>
+  <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="form-card">
+    <div class="grid gap-5 md:grid-cols-2" data-name="form-grid">
+      <div class="md:col-span-2" data-name="mode-block">
+        <span class="mb-1 block text-xs font-medium text-slate-600" data-name="mode-label-text">视频模式 *</span>
+        <div class="grid gap-3 md:grid-cols-2" data-name="mode-cards">
+          <label id="mode-card-character" class="flex cursor-pointer items-start gap-2.5 rounded-xl border-2 border-sky-400 bg-sky-50/60 p-3.5" data-name="mode-card-character">
+            <input id="f-mode-character" type="radio" name="f-mode" value="character" class="mt-0.5 h-4 w-4 accent-sky-600" data-name="mode-radio-character" checked>
+            <span class="block" data-name="mode-character-text">
+              <span class="flex items-center gap-1.5 text-sm font-bold text-slate-800" data-name="mode-character-title"><i data-lucide="user-round" class="h-4 w-4 text-sky-600" data-name="mode-character-icon"></i>角色出镜</span>
+              <span class="mt-1 block text-[11px] leading-4 text-slate-500" data-name="mode-character-desc">主播 / 角色口播或对话带货，需要角色档案与定妆图（第 3 步）</span>
+            </span>
+          </label>
+          <label id="mode-card-process" class="flex cursor-pointer items-start gap-2.5 rounded-xl border-2 border-slate-200 bg-white p-3.5 hover:border-sky-200" data-name="mode-card-process">
+            <input id="f-mode-process" type="radio" name="f-mode" value="process" class="mt-0.5 h-4 w-4 accent-sky-600" data-name="mode-radio-process">
+            <span class="block" data-name="mode-process-text">
+              <span class="flex items-center gap-1.5 text-sm font-bold text-slate-800" data-name="mode-process-title"><i data-lucide="factory" class="h-4 w-4 text-emerald-600" data-name="mode-process-icon"></i>商品过程</span>
+              <span class="mt-1 block text-[11px] leading-4 text-slate-500" data-name="mode-process-desc">无人出镜（允许手部操作特写），原材料 → 制作过程 → 成品全流程展示 + 旁白带货；只需产品图，第 3 步自动跳过</span>
+            </span>
+          </label>
+        </div>
+        <span id="mode-hint" class="mt-1.5 block text-[11px] leading-4 text-slate-400" data-name="mode-hint"></span>
+      </div>
+      <label class="block" data-name="name-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="name-label-text">项目名称 *</span><input id="f-name" type="text" placeholder="如：便携榨汁杯 · 夏季带货视频" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="name-input"></label>
+      <label class="block" data-name="product-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="product-label-text">产品名称</span><input id="f-product" type="text" placeholder="如：便携榨汁杯" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="product-input"></label>
+      <label class="block" data-name="ratio-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="ratio-label-text">画幅比例</span><select id="f-ratio" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="ratio-select"></select></label>
+      <label class="block" data-name="platform-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="platform-label-text">投放平台</span><select id="f-platform" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="platform-select"></select></label>
+      <label class="block" data-name="style-label"><span class="mb-1 flex items-center justify-between text-xs font-medium text-slate-600" data-name="style-label-text">视觉风格<a href="settings.html#prefs" class="font-normal text-sky-600 hover:underline" data-name="style-manage-link">管理风格</a></span><select id="f-style" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="style-select"></select><span id="style-hint" class="mt-1 block text-[11px] leading-4 text-slate-400" data-name="style-hint"></span></label>
+      <label class="block" data-name="duration-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="duration-label-text">目标总时长（秒）</span><input id="f-duration" type="number" min="10" max="120" value="30" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="duration-input"></label>
+      <label class="block" data-name="shotcount-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="shotcount-label-text">目标镜头数量（AI 拆分镜头数）</span><input id="f-shotcount" type="number" min="1" max="20" value="2" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="shotcount-input"><span id="shotcount-hint" class="mt-1 block text-[11px] text-slate-400" data-name="shotcount-hint"></span></label>
+      <label class="block md:col-span-2" data-name="points-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="points-label-text">核心卖点（供 AI 脚本使用）</span><textarea id="f-points" rows="3" placeholder="如：便携 / 长续航 / 易清洗，主打办公室与差旅场景" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="points-input"></textarea></label>
+      <div class="md:col-span-2 rounded-xl border border-slate-100 bg-slate-50/60 p-4" data-name="plan-block">
+        <div class="mb-3 flex flex-wrap items-center gap-2" data-name="plan-header">
+          <h3 class="flex items-center gap-1.5 text-xs font-bold text-slate-700" data-name="plan-title"><i data-lucide="lightbulb" class="h-4 w-4 text-amber-500" data-name="plan-title-icon"></i>内容策划（可选，供 AI 选题与专业剧本使用）</h3>
+          <button id="btn-idea-open" type="button" class="hidden inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-white px-3 py-2 text-xs text-violet-600 hover:bg-violet-50" data-name="idea-open-btn"><i data-lucide="list" class="h-4 w-4" data-name="idea-open-icon"></i>查看上次选题</button>
+          <label class="ml-auto flex items-center gap-1.5 text-xs font-medium text-slate-600" data-name="idea-count-label">数量<input id="f-idea-count" type="number" min="1" max="20" value="5" class="w-16 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs focus:border-sky-400 focus:outline-none" data-name="idea-count-input"></label>
+          <button id="btn-ideas" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-medium text-white hover:bg-violet-700" data-name="ideas-btn"><i data-lucide="sparkles" class="h-4 w-4" data-name="ideas-btn-icon"></i>AI 爆款选题</button>
+        </div>
+        <div class="grid gap-3 md:grid-cols-3" data-name="plan-fields">
+          <label class="block" data-name="topic-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="topic-text">内容方向 / 题材</span><input id="f-topic" type="text" placeholder="如：办公室好物测评 / 职场反转小故事" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="topic-input"></label>
+          <label class="block" data-name="audience-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="audience-text">目标用户</span><input id="f-audience" type="text" placeholder="如：25-35 岁上班族" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="audience-input"></label>
+          <label class="block" data-name="positioning-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="positioning-text">账号定位</span><input id="f-positioning" type="text" placeholder="如：真实测评型带货账号" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="positioning-input"></label>
+        </div>
+        <div id="idea-selected" class="mt-3 hidden flex flex-wrap items-center gap-2 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2" data-name="idea-selected">
+          <span class="text-xs text-violet-800" data-name="idea-selected-text">已选选题：<b id="idea-selected-title" data-name="idea-selected-title"></b>（将驱动第二步专业剧本生成）</span>
+          <button id="btn-idea-clear" type="button" class="ml-auto text-xs text-rose-500 hover:underline" data-name="idea-clear-btn">清除</button>
+        </div>
+        <p class="mt-3 text-[11px] leading-4 text-slate-400" data-name="plan-hint">填写内容方向后点「AI 爆款选题」：按设定数量生成差异化选题（默认 5 个，最多 20 个），六维打分（开场吸引力 / 新鲜度 / 情绪 / 视觉 / AI制作容易度 / 系列化），综合分排序并推荐前 3；AI 文案有错别字可点卡片「编辑」修改（评分不变），修改已选用的选题会自动同步；「选用该选题」后第二步将按专业编剧 skill 落实其钩子、冲突与结尾。</p>
+      </div>
+    </div>
+    <div class="mt-4 flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2.5" data-name="hint-box">
+      <i data-lucide="info" class="mt-0.5 h-4 w-4 shrink-0 text-sky-500" data-name="hint-icon"></i>
+      <p class="text-xs leading-5 text-sky-800" data-name="hint-text">保存后进入「脚本生成 &amp; 合规校验」。语速上限 4.5 字/秒；单镜头时长上限随第 8 步所选生成模型（默认 15 秒，happywan-720p 最长 45 秒）。图片/视频只保存返回的 URL，请留意链接时效。</p>
+    </div>
+  </section>
+  <section id="idea-panel" class="mt-4 hidden rounded-2xl border border-violet-100 bg-white p-6 shadow-sm" data-name="idea-panel">
+    <div class="mb-3 flex flex-wrap items-center gap-2" data-name="idea-panel-header">
+      <h2 class="flex items-center gap-2 text-sm font-bold text-slate-800" data-name="idea-panel-title"><i data-lucide="lightbulb" class="h-4 w-4 text-amber-500" data-name="idea-panel-icon"></i>AI 爆款选题 <span id="idea-count" class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500" data-name="idea-count"></span></h2>
+      <span class="text-xs text-slate-400" data-name="idea-panel-note">按综合分排序 · 前 3 为推荐优先制作 · 点「编辑」可修正 AI 错别字</span>
+      <button id="btn-idea-close" type="button" class="ml-auto inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="idea-close-btn">收起</button>
+    </div>
+    <div id="idea-list" class="grid gap-3 md:grid-cols-2" data-name="idea-list"></div>
+  </section>
+  <footer class="mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-sky-100 bg-white px-5 py-4 shadow-sm" data-name="action-bar">
+    <a href="list.html" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm text-slate-600 hover:border-sky-300" data-name="back-link"><i data-lucide="arrow-left" class="h-4 w-4" data-name="back-icon"></i>返回我的项目</a>
+    <button id="btn-draft" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm text-slate-600 hover:border-sky-300" data-name="draft-btn"><i data-lucide="save" class="h-4 w-4" data-name="draft-icon"></i>保存草稿</button>
+    <button id="btn-next" type="button" class="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-5 py-2 text-sm font-medium text-white shadow hover:bg-sky-700" data-name="next-btn">下一步：脚本生成 &amp; 合规校验<i data-lucide="arrow-right" class="h-4 w-4" data-name="next-icon"></i></button>
+  </footer>
+</main>
+<p class="mt-6 text-center text-xs text-slate-400" data-name="boundary-footnote">本系统只产出分镜视频片段素材包 · 成片合成 / 配音 / 字幕请在剪映完成 · 数据保存在本机浏览器</p>
+</div>
+<div id="ui-modal-root" data-name="modal-root"></div>
+<div id="ui-toast-root" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2" data-name="toast-root"></div>
+<script src="assets/core.js"></script>
+<script src="assets/api.js"></script>
+<script src="assets/ui.js"></script>
+<script data-name="page-logic">
+const editId = new URLSearchParams(location.search).get('id');
+let doc = editId ? Core.load(editId) : null;
+let ideas = [];
+let editingIdea = -1;
+let shotCountTouched = false;
+function fillSelect(id, options, value) {
+  document.getElementById(id).innerHTML = options.map(o => `<option value="${o}" ${o === value ? 'selected' : ''} data-name="opt-${o}">${o}</option>`).join('');
+}
+function init() {
+  fillSelect('f-ratio', RATIOS, doc ? doc.basics.ratio : '9:16');
+  fillSelect('f-platform', PLATFORMS, doc ? doc.basics.platform : '视频号');
+  const styleList = Core.styles();
+  const curStyle = doc ? doc.basics.style : '写实';
+  if (curStyle && !styleList.includes(curStyle)) styleList.unshift(curStyle); // 项目已选风格即使被删也保留显示
+  fillSelect('f-style', styleList, curStyle);
+  const curMode = doc && doc.basics.videoMode === 'process' ? 'process' : 'character';
+  document.getElementById('f-mode-character').checked = curMode === 'character';
+  document.getElementById('f-mode-process').checked = curMode === 'process';
+  modeHint();
+  if (doc) {
+    document.getElementById('f-name').value = doc.name;
+    document.getElementById('f-product').value = doc.basics.productName || doc.product.name || '';
+    document.getElementById('f-duration').value = doc.basics.durationTarget;
+    document.getElementById('f-shotcount').value = doc.basics.shotCount;
+    document.getElementById('f-points').value = doc.basics.sellingPoints;
+    document.getElementById('f-topic').value = doc.basics.topic || '';
+    document.getElementById('f-audience').value = doc.basics.audience || '';
+    document.getElementById('f-positioning').value = doc.basics.positioning || '';
+    document.getElementById('f-idea-count').value = doc.basics.ideaCount || 5;
+    ideas = Array.isArray(doc.ideas) ? doc.ideas : [];
+    if (ideas.length) document.getElementById('btn-idea-open').classList.remove('hidden');
+    renderIdeaSelected();
+    UI.stepper(doc, 1);
+  }
+  shotCountTouched = !!doc; // 已有项目的镜头数视为用户意图，改时长时不自动重置
+  if (!doc) document.getElementById('f-shotcount').value = Core.shotCountRange(Number(document.getElementById('f-duration').value) || 30, Core.videoMaxDur(doc)).def;
+  shotCountHint();
+  styleHint();
+}
+/* 视频模式：radio 取值 + 卡片高亮与流程提示 */
+function modeValue() { return document.getElementById('f-mode-process').checked ? 'process' : 'character'; }
+function modeHint() {
+  const m = modeValue();
+  document.getElementById('mode-hint').textContent = m === 'process'
+    ? '商品过程模式：第 2 步生成纯旁白剧本（原材料 → 制作过程 → 成品），第 3 步角色档案自动跳过；第 4 步产品图按「原材料 / 制作过程 / 成品展示」三阶段打标，镜头按阶段自动绑定参考图，主参考必须是成品图。'
+    : '角色出镜模式：第 2 步可选单人 / 双人 / 三人口播，第 3 步为每个出镜角色建档并生成定妆图。';
+  const on = 'flex cursor-pointer items-start gap-2.5 rounded-xl border-2 border-sky-400 bg-sky-50/60 p-3.5';
+  const off = 'flex cursor-pointer items-start gap-2.5 rounded-xl border-2 border-slate-200 bg-white p-3.5 hover:border-sky-200';
+  document.getElementById('mode-card-character').className = m === 'character' ? on : off;
+  document.getElementById('mode-card-process').className = m === 'process' ? on : off;
+}
+document.getElementById('f-mode-character').addEventListener('change', modeHint);
+document.getElementById('f-mode-process').addEventListener('change', modeHint);
+function collect() {
+  const name = document.getElementById('f-name').value.trim();
+  if (!name) throw new Error('请填写项目名称');
+  const durationTarget = Core.clamp(Number(document.getElementById('f-duration').value) || 30, 10, 120);
+  const r = Core.shotCountRange(durationTarget, Core.videoMaxDur(doc));
+  const shotCount = Core.clamp(Math.round(Number(document.getElementById('f-shotcount').value) || r.def), r.min, r.max);
+  document.getElementById('f-shotcount').value = shotCount;
+  return {
+    name, productName: document.getElementById('f-product').value.trim(),
+    videoMode: modeValue(),
+    ratio: document.getElementById('f-ratio').value, platform: document.getElementById('f-platform').value,
+    style: document.getElementById('f-style').value, durationTarget, shotCount,
+    sellingPoints: document.getElementById('f-points').value.trim(),
+    topic: document.getElementById('f-topic').value.trim(), audience: document.getElementById('f-audience').value.trim(), positioning: document.getElementById('f-positioning').value.trim(),
+    ideaCount: Core.clamp(Math.round(Number(document.getElementById('f-idea-count').value) || 5), 1, 20)
+  };
+}
+/* 目标镜头数量：默认按所选视频模型的单镜上限打满；改时长时未手动改过则跟随重算，改过则只做范围钳制 */
+function shotCountHint() {
+  const t = Core.clamp(Number(document.getElementById('f-duration').value) || 30, 10, 120);
+  const cap = Core.videoMaxDur(doc);
+  const r = Core.shotCountRange(t, cap);
+  const el = document.getElementById('f-shotcount');
+  el.min = r.min; el.max = r.max;
+  const n = Core.clamp(Math.round(Number(el.value) || r.def), r.min, r.max);
+  document.getElementById('shotcount-hint').textContent = '默认按 ' + cap + ' 秒/镜计算 · 单镜约 ' + Math.round(t / n) + ' 秒 · 可选 ' + r.min + '-' + r.max + ' 个';
+}
+/* 视觉风格明细提示：展示所选风格的明细提示词（超长截断，完整见 title）；未填明细时引导去设置页补充 */
+function styleHint() {
+  const name = document.getElementById('f-style').value;
+  const desc = Core.styleDesc(name);
+  const el = document.getElementById('style-hint');
+  el.title = desc || '';
+  el.textContent = desc ? '风格明细：' + (desc.length > 80 ? desc.slice(0, 80) + '…' : desc) : '该风格未填明细提示词，AI 仅按名称自由理解；可到「管理风格」补充';
+}
+document.getElementById('f-style').addEventListener('change', styleHint);
+document.getElementById('f-duration').addEventListener('input', () => {
+  const t = Core.clamp(Number(document.getElementById('f-duration').value) || 30, 10, 120);
+  const r = Core.shotCountRange(t, Core.videoMaxDur(doc));
+  const el = document.getElementById('f-shotcount');
+  el.value = shotCountTouched ? Core.clamp(Math.round(Number(el.value) || r.def), r.min, r.max) : r.def;
+  shotCountHint();
+});
+document.getElementById('f-shotcount').addEventListener('input', () => { shotCountTouched = true; shotCountHint(); });
+async function persist(goNext) {
+  try {
+    const b = collect();
+    if (!doc) { doc = Core.newDoc(b); }
+    else {
+      const modeChanged = doc.basics.videoMode !== b.videoMode;
+      if (modeChanged) {
+        const toProcess = b.videoMode === 'process';
+        const ok = await UI.confirm({
+          title: '切换视频模式？',
+          body: toProcess
+            ? '切换为「商品过程」后：所有镜头的出场角色与说话人将被清空（台词转为旁白），口播形式改为单人；已生成的分镜图 / 视频将失效，已确认提示词降为草稿待复核。第 3 步角色档案自动跳过。'
+            : '切换为「角色出镜」后：需要在第 3 步为出镜角色重新建档并生成定妆图；已生成的分镜图 / 视频将失效，已确认提示词降为草稿待复核。',
+          ok: '确认切换', danger: true
+        });
+        if (!ok) {
+          document.getElementById('f-mode-character').checked = doc.basics.videoMode !== 'process';
+          document.getElementById('f-mode-process').checked = doc.basics.videoMode === 'process';
+          modeHint();
+          return;
+        }
+      }
+      const ratioChanged = doc.basics.ratio !== b.ratio;
+      const oldMode = doc.basics.videoMode;
+      Object.assign(doc.basics, b); doc.name = b.name; doc.product.name = b.productName;
+      if (modeChanged) { doc.basics.videoMode = oldMode; doc = Core.setVideoMode(doc, b.videoMode); } // 还原旧值让 setVideoMode 执行清空与失效
+      if (ratioChanged && doc.shots.some(s => s.storyboard.url || s.video.url)) {
+        UI.toast('画幅已变更：已有分镜图/视频建议重新生成', 'error');
+      }
+    }
+    Core.save(doc);
+    UI.toast('已保存到本机浏览器', 'success');
+    if (goNext) location.href = 'script.html?id=' + encodeURIComponent(doc.id);
+    else { UI.stepper(doc, 1); history.replaceState(null, '', 'setup.html?id=' + encodeURIComponent(doc.id)); }
+  } catch (e) { UI.toast(e.message, 'error'); }
+}
+/* ---------- AI 爆款选题（模块一） ---------- */
+const SCORE_LABEL = { opening: '开场', freshness: '新鲜', emotion: '情绪', visual: '视觉', aiEase: 'AI易制', series: '系列化' };
+function normIdea(x) {
+  const s = (x && x.scores) || {};
+  const num = v => Core.clamp(Math.round(Number(v) || 0), 0, 100);
+  const scores = { opening: num(s.opening), freshness: num(s.freshness), emotion: num(s.emotion), visual: num(s.visual), aiEase: num(s.aiEase), series: num(s.series) };
+  const total = Math.round((scores.opening + scores.freshness + scores.emotion + scores.visual + scores.aiEase + scores.series) / 6);
+  return { title: String(x.title || '').trim(), highlight: String(x.highlight || '').trim(), hook: String(x.hook || '').trim(), conflict: String(x.conflict || '').trim(), ending: String(x.ending || '').trim(), whyWatch: String(x.whyWatch || '').trim(), whyEngage: String(x.whyEngage || '').trim(), reason: String(x.reason || '').trim(), scores, total };
+}
+function renderIdeaSelected() {
+  const box = document.getElementById('idea-selected');
+  if (doc && doc.idea) { box.classList.remove('hidden'); document.getElementById('idea-selected-title').textContent = doc.idea.title; }
+  else box.classList.add('hidden');
+}
+const IDEA_FIELDS = [
+  { k: 'title', label: '标题', rows: 0, required: true },
+  { k: 'highlight', label: '核心看点', rows: 2 },
+  { k: 'hook', label: '前3秒钩子', rows: 2 },
+  { k: 'conflict', label: '主要冲突', rows: 2 },
+  { k: 'ending', label: '结尾 / 反转', rows: 2 },
+  { k: 'whyWatch', label: '为什么愿意看完', rows: 2 },
+  { k: 'whyEngage', label: '为什么点赞评论关注', rows: 2 },
+  { k: 'reason', label: '推荐理由', rows: 2 }
+];
+function ideaEditForm(t, i) {
+  const fields = IDEA_FIELDS.map(f => {
+    const val = Core.esc(t[f.k] || '');
+    const input = f.rows
+      ? '<textarea data-ef="' + f.k + '" rows="' + f.rows + '" class="mt-0.5 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-normal leading-5 focus:border-sky-400 focus:outline-none">' + val + '</textarea>'
+      : '<input data-ef="' + f.k + '" type="text" value="' + val + '" class="mt-0.5 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm font-bold focus:border-sky-400 focus:outline-none">';
+    return '<label class="block text-[11px] font-medium text-slate-600">' + f.label + (f.required ? ' *' : '') + input + '</label>';
+  }).join('');
+  return '<div data-editcard="' + i + '" class="rounded-xl border border-sky-300 bg-sky-50/40 p-4">' +
+    '<div class="mb-2 flex items-center gap-2"><span class="rounded bg-sky-600 px-1.5 py-0.5 text-[10px] font-bold text-white">编辑中</span><span class="text-[11px] text-slate-500">修正 AI 错别字 / 措辞，六维评分与综合分不变</span></div>' +
+    '<div class="grid gap-2">' + fields + '</div>' +
+    '<div class="mt-3 flex gap-2">' +
+    '<button type="button" data-save="' + i + '" class="flex-1 rounded-lg bg-sky-600 px-3 py-2 text-xs font-medium text-white hover:bg-sky-700">保存修改</button>' +
+    '<button type="button" data-cancel class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600 hover:border-sky-300">取消</button></div></div>';
+}
+function renderIdeas() {
+  const list = document.getElementById('idea-list');
+  document.getElementById('idea-count').textContent = ideas.length + ' 个';
+  const sorted = ideas.map((t, i) => ({ t, i })).sort((a, b) => b.t.total - a.t.total);
+  list.innerHTML = sorted.map((x, rank) => {
+    const t = x.t;
+    if (x.i === editingIdea) return ideaEditForm(t, x.i);
+    const rec = rank < 3;
+    const scores = Object.keys(SCORE_LABEL).map(k => '<span class="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500">' + SCORE_LABEL[k] + ' ' + (t.scores[k] || 0) + '</span>').join('');
+    return '<div class="rounded-xl border p-4 ' + (rec ? 'border-violet-200 bg-violet-50/40' : 'border-slate-200 bg-white') + '">' +
+      '<div class="flex items-center gap-2">' + (rec ? '<span class="rounded bg-violet-600 px-1.5 py-0.5 text-[10px] font-bold text-white">推荐 ' + (rank + 1) + '</span>' : '') + '<span class="text-sm font-bold text-slate-800">' + Core.esc(t.title) + '</span>' + (t.editedAt ? '<span class="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-700">已编辑</span>' : '') + '<span class="ml-auto rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-bold text-white">' + t.total + ' 分</span></div>' +
+      '<p class="mt-1.5 text-xs leading-5 text-slate-600">看点：' + Core.esc(t.highlight) + '</p>' +
+      '<div class="mt-2 grid gap-1 text-[11px] leading-4 text-slate-500"><p>前3秒：' + Core.esc(t.hook) + '</p><p>冲突：' + Core.esc(t.conflict) + '</p><p>结尾：' + Core.esc(t.ending) + '</p></div>' +
+      '<div class="mt-2 flex flex-wrap gap-1">' + scores + '</div>' +
+      '<details class="mt-2 text-[11px] leading-4 text-slate-500"><summary class="cursor-pointer text-slate-400">完播 / 互动分析</summary><p class="mt-1">愿意看完：' + Core.esc(t.whyWatch) + '</p><p class="mt-1">点赞评论关注：' + Core.esc(t.whyEngage) + '</p><p class="mt-1">推荐理由：' + Core.esc(t.reason) + '</p></details>' +
+      '<div class="mt-3 flex gap-2"><button type="button" data-edit="' + x.i + '" class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300">编辑</button><button type="button" data-use="' + x.i + '" class="flex-1 rounded-lg border border-violet-300 bg-white px-3 py-2 text-xs font-medium text-violet-700 hover:bg-violet-50">选用该选题</button></div></div>';
+  }).join('');
+  list.querySelectorAll('[data-use]').forEach(b => b.onclick = () => useIdea(Number(b.dataset.use)));
+  list.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { editingIdea = Number(b.dataset.edit); renderIdeas(); });
+  const sv = list.querySelector('[data-save]');
+  if (sv) sv.onclick = () => saveIdeaEdit(Number(sv.dataset.save));
+  const cc = list.querySelector('[data-cancel]');
+  if (cc) cc.onclick = () => { editingIdea = -1; renderIdeas(); };
+}
+/* 保存选题文案修改：写回列表并落盘；若改的是已选用选题则同步 doc.idea（驱动第二步剧本） */
+function saveIdeaEdit(i) {
+  const t = ideas[i]; if (!t) { editingIdea = -1; renderIdeas(); return; }
+  const card = document.querySelector('#idea-list [data-editcard]');
+  if (!card) return;
+  const val = k => { const el = card.querySelector('[data-ef="' + k + '"]'); return el ? el.value.trim() : String(t[k] || ''); };
+  if (!val('title')) { UI.toast('标题不能为空', 'error'); return; }
+  const wasSelected = !!(doc && doc.idea && doc.idea.title === t.title && doc.idea.highlight === t.highlight && doc.idea.hook === t.hook && doc.idea.conflict === t.conflict && doc.idea.ending === t.ending);
+  const updated = Object.assign({}, t, { editedAt: Date.now() });
+  IDEA_FIELDS.forEach(f => { updated[f.k] = val(f.k); });
+  ideas[i] = updated;
+  if (doc) {
+    doc = Core.setIdeas(doc, ideas);
+    if (wasSelected) { doc = Core.setIdea(doc, updated); renderIdeaSelected(); }
+  }
+  editingIdea = -1;
+  renderIdeas();
+  UI.toast(wasSelected ? (doc.script && doc.script.confirmedAt ? '已保存并同步已选选题；已确认的脚本不会自动改写，如需可到第 2 步重新生成' : '已保存并同步已选选题') : '选题文案已修改', 'success');
+}
+async function useIdea(i) {
+  const t = ideas[i]; if (!t) return;
+  if (!document.getElementById('f-name').value.trim()) document.getElementById('f-name').value = t.title;
+  await persist(false); // 先落盘项目（含策划字段与模式切换确认）；persist 内部已 catch
+  if (!doc) return;
+  if (ideas.length) doc = Core.setIdeas(doc, ideas); // 新建项目时把当前选题列表一并落盘
+  doc = Core.setIdea(doc, t);
+  renderIdeaSelected();
+  UI.toast('已选用选题「' + t.title + '」，第二步将据此生成专业剧本', 'success');
+}
+document.getElementById('btn-ideas').onclick = async (ev) => {
+  const btn = ev.currentTarget;
+  const topic = document.getElementById('f-topic').value.trim();
+  if (!topic) { UI.toast('请先填写「内容方向 / 题材」', 'error'); return; }
+  const count = Core.clamp(Math.round(Number(document.getElementById('f-idea-count').value) || 5), 1, 20);
+  document.getElementById('f-idea-count').value = count;
+  try {
+    UI.busy(btn, true, 'AI 策划中…');
+    const basics = { topic, audience: document.getElementById('f-audience').value.trim(), positioning: document.getElementById('f-positioning').value.trim(), durationTarget: Core.clamp(Number(document.getElementById('f-duration').value) || 30, 10, 120), platform: document.getElementById('f-platform').value, style: document.getElementById('f-style').value, productName: document.getElementById('f-product').value.trim(), videoMode: modeValue() };
+    const raw = await API.topicIdeas(basics, count);
+    if (!Array.isArray(raw) || !raw.length) throw new Error('AI 未返回有效选题数组');
+    ideas = raw.slice(0, count).map(normIdea).filter(t => t.title);
+    if (!ideas.length) throw new Error('AI 返回的选题均无标题，请重试');
+    editingIdea = -1; // 重新生成覆盖列表，退出编辑态
+    if (doc) { doc.basics.ideaCount = count; doc = Core.setIdeas(doc, ideas); }
+    renderIdeas();
+    document.getElementById('idea-panel').classList.remove('hidden');
+    document.getElementById('btn-idea-open').classList.remove('hidden');
+    UI.toast(ideas.length < count
+      ? '已生成 ' + ideas.length + '/' + count + ' 个选题（上游输出长度受限），可减小数量后重试'
+      : '已生成 ' + ideas.length + ' 个选题，前 ' + Math.min(3, ideas.length) + ' 为推荐', ideas.length < count ? 'error' : 'success');
+  } catch (e) { UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
+};
+document.getElementById('btn-idea-open').onclick = () => { renderIdeas(); document.getElementById('idea-panel').classList.remove('hidden'); };
+document.getElementById('btn-idea-close').onclick = () => document.getElementById('idea-panel').classList.add('hidden');
+document.getElementById('btn-idea-clear').onclick = () => { if (!doc) return; doc = Core.setIdea(doc, null); renderIdeaSelected(); UI.toast('已清除选题', 'success'); };
+document.getElementById('btn-draft').onclick = () => persist(false);
+document.getElementById('btn-next').onclick = () => persist(true);
+UI.header();
+init();
+</script>
+<script data-name="icon-init">lucide.createIcons();</script>
+</body>
+</html>

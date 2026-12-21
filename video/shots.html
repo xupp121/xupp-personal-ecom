@@ -1,0 +1,231 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<style data-remove-only-penpot>html { visibility: hidden; }</style>
+<script data-remove-only-penpot src="https://devsecops.midea.com/designResource/tailwind/preview-hack-1.0.js"></script>
+<link rel="stylesheet" href="https://devsecops.midea.com/designResource/tailwind/tailwind.min.css" />
+<script src="https://devsecops.midea.com/designResource/tailwind/runtime.js"></script>
+<script src="https://devsecops.midea.com/designResource/lucide/package/dist/umd/lucide.min.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="best-print-width" content="1920">
+<meta name="best-print-height" content="1080">
+<meta name="device-type" content="pc">
+<title>分镜编排 · AI 带货视频工坊</title>
+<style>body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif; }</style>
+</head>
+<body class="min-h-screen bg-gradient-to-b from-sky-50 via-slate-50 to-sky-50 text-slate-700" data-name="shots-body">
+<div class="mx-auto max-w-[1440px] px-6 py-6" data-name="shots-page">
+<header id="app-header" data-name="page-header"></header>
+<div id="app-stepper" data-name="stepper-wrap"></div>
+<main data-name="shots-main">
+  <div class="mb-4 flex flex-wrap items-center gap-3" data-name="title-row">
+    <span class="rounded-lg bg-sky-600 px-2.5 py-1 text-xs font-bold text-white" data-name="page-num">页面 5</span>
+    <h1 class="text-lg font-bold text-slate-800" data-name="page-title">分镜编排（单镜上限随生成模型，默认 15 秒）</h1>
+    <span id="proj-chip" class="text-xs text-slate-500" data-name="project-chip"></span>
+    <label class="ml-auto inline-flex items-center gap-1.5 text-xs text-slate-500" data-name="count-label">目标镜头数
+      <input id="f-count" type="number" min="1" max="20" value="2" title="AI 导演分镜按此数量拆分；每个镜头单独生成一次视频，镜头越少越省生成费用；与页面 1 的目标镜头数量同步" class="w-16 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-600 focus:border-sky-400 focus:outline-none" data-name="count-input">
+      <span id="count-hint" class="text-[11px] text-slate-400" data-name="count-hint"></span>
+    </label>
+    <button id="btn-split" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-medium text-white hover:bg-violet-700" data-name="split-btn"><i data-lucide="sparkles" class="h-4 w-4" data-name="split-btn-icon"></i>AI 导演分镜</button>
+    <button id="btn-add" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="add-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-btn-icon"></i>手动加镜头</button>
+  </div>
+  <section class="mb-4 flex flex-wrap items-center gap-4 rounded-2xl border border-sky-100 bg-white px-5 py-3 shadow-sm" data-name="summary-bar">
+    <span id="sum-duration" class="text-xs text-slate-600" data-name="sum-duration"></span>
+    <span id="sum-speech" class="text-xs" data-name="sum-speech"></span>
+    <span id="sum-hint" class="text-xs text-slate-400" data-name="sum-hint">时长 / 台词 / 画面 / 出场角色 / 说话人 / 导演分镜字段修改后，对应镜头的分镜图与视频会失效</span>
+    <button id="btn-save" type="button" class="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-4 py-2 text-xs font-medium text-sky-700 hover:bg-sky-100" data-name="save-btn"><i data-lucide="save" class="h-4 w-4" data-name="save-btn-icon"></i>保存全部修改</button>
+  </section>
+  <div id="shot-list" class="grid gap-3" data-name="shot-list"></div>
+  <p id="shot-empty" class="rounded-2xl border border-sky-100 bg-white px-4 py-10 text-center text-xs text-slate-400 shadow-sm" data-name="shot-empty">暂无镜头。点击「AI 导演分镜」或「手动加镜头」。</p>
+  <footer class="mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-sky-100 bg-white px-5 py-4 shadow-sm" data-name="action-bar">
+    <a id="link-back" href="product.html" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm text-slate-600 hover:border-sky-300" data-name="back-link"><i data-lucide="arrow-left" class="h-4 w-4" data-name="back-icon"></i>上一步：产品资产</a>
+    <button id="btn-next" type="button" class="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-5 py-2 text-sm font-medium text-white shadow hover:bg-sky-700" data-name="next-btn">下一步：提示词编辑<i data-lucide="arrow-right" class="h-4 w-4" data-name="next-icon"></i></button>
+  </footer>
+</main>
+<p class="mt-6 text-center text-xs text-slate-400" data-name="boundary-footnote">本系统只产出分镜视频片段素材包 · 成片合成 / 配音 / 字幕请在剪映完成 · 数据保存在本机浏览器</p>
+</div>
+<div id="ui-modal-root" data-name="modal-root"></div>
+<div id="ui-toast-root" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2" data-name="toast-root"></div>
+<script src="assets/core.js"></script>
+<script src="assets/api.js"></script>
+<script src="assets/ui.js"></script>
+<script data-name="page-logic">
+let doc = UI.doc();
+function rowHtml(s) {
+  const process = Core.isProcess(doc);
+  const rate = s.duration > 0 ? Core.speechChars(s.dialogue) / s.duration : 0;
+  const promptBadge = s.prompt.status === 'confirmed'
+    ? '<span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-700" data-name="prompt-ok-' + s.id + '">提示词已确认</span>'
+    : '<span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-500" data-name="prompt-draft-' + s.id + '">提示词待编辑</span>';
+  const chars = doc.characters || [];
+  const multi = !process && chars.length > 1;
+  const ids = Array.isArray(s.characterIds) ? s.characterIds : chars.map(c => c.id);
+  const castChecks = chars.map(c => '<label class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-600" data-name="cast-label-' + s.id + '-' + c.id + '"><input type="checkbox" data-cast="' + c.id + '" ' + (ids.includes(c.id) ? 'checked' : '') + ' class="h-3.5 w-3.5 accent-sky-600" data-name="cast-' + s.id + '-' + c.id + '">' + Core.esc(c.name || '未命名') + '</label>').join('');
+  const speakerOpts = '<option value="">未指定（默认首位出场角色）</option>' + chars.map(c => '<option value="' + c.id + '" ' + (s.speaker === c.id ? 'selected' : '') + '>' + Core.esc(c.name || '未命名') + '</option>').join('');
+  const emoOpts = '<option value="">默认（跟随音色基线）</option>' + EMOTION_DEFAULTS.map(e => '<option value="' + e.name + '" ' + (s.emotion === e.name ? 'selected' : '') + ' data-name="emo-opt-' + s.id + '-' + e.name + '">' + e.name + '</option>').join('');
+  const castFields = multi ? `
+      <div class="md:col-span-4" data-name="cast-wrap-${s.id}"><span class="mb-1 block text-[11px] font-medium text-slate-500" data-name="cast-text-${s.id}">出场角色（勾选本镜入画角色，全不勾 = 产品空镜）</span><div class="flex flex-wrap gap-1.5" data-name="cast-box-${s.id}">${castChecks}</div></div>
+      <label class="block md:col-span-2" data-name="speaker-label-${s.id}"><span class="mb-1 block text-[11px] font-medium text-slate-500" data-name="speaker-text-${s.id}">说话人（台词由谁说出）</span><select data-f="speaker" class="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="speaker-input-${s.id}">${speakerOpts}</select></label>` : '';
+  /* 商品过程模式：镜头绑定三阶段，自动下发对应阶段参考图；未指定按成品处理 */
+  const stageField = process ? `
+      <label class="block md:col-span-2" data-name="stage-label-${s.id}"><span class="mb-1 block text-[11px] font-medium text-slate-500" data-name="stage-text-${s.id}">所属阶段（自动引用该阶段参考图）</span><select data-f="stage" class="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="stage-input-${s.id}"><option value=""${!s.stage ? ' selected' : ''}>未指定（按成品处理）</option>${PRODUCT_STAGES.map(p => '<option value="' + p.key + '"' + (s.stage === p.key ? ' selected' : '') + '>' + p.label + '</option>').join('')}</select></label>` : '';
+  return `
+  <section class="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm" data-name="shot-row-${s.id}" data-row="${s.id}">
+    <div class="flex flex-wrap items-center gap-2" data-name="shot-head-${s.id}">
+      <span class="rounded-lg bg-slate-800 px-2 py-1 text-xs font-bold text-white" data-name="shot-id-${s.id}">${s.id}</span>
+      ${promptBadge}
+      <span class="text-[11px] ${rate > 4.5 ? 'text-amber-600' : 'text-slate-400'}" data-name="shot-rate-${s.id}">语速 ${rate.toFixed(2)} 字/秒${rate > 4.5 ? ' ⚠' : ''}</span>
+      <a href="prompt.html?id=${encodeURIComponent(doc.id)}&shot=${s.id}" class="ml-auto inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] text-sky-600 hover:border-sky-300" data-name="shot-prompt-link-${s.id}"><i data-lucide="pen-line" class="h-3.5 w-3.5" data-name="shot-prompt-icon-${s.id}"></i>提示词</a>
+      <button type="button" class="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-[11px] text-rose-500 hover:bg-rose-50" data-del="${s.id}" data-name="shot-del-${s.id}"><i data-lucide="trash-2" class="h-3.5 w-3.5" data-name="shot-del-icon-${s.id}"></i>删除</button>
+    </div>
+    <div class="mt-3 grid gap-3 md:grid-cols-6" data-name="shot-fields-${s.id}">
+      <label class="block" data-name="dur-label-${s.id}"><span class="mb-1 block text-[11px] font-medium text-slate-500" data-name="dur-text-${s.id}">时长（4-${Core.videoMaxDur(doc)} 秒）</span><input type="number" min="4" max="${Core.videoMaxDur(doc)}" value="${s.duration}" data-f="duration" class="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="dur-input-${s.id}"></label>
+      <label class="block md:col-span-3" data-name="dlg-label-${s.id}"><span class="mb-1 block text-[11px] font-medium text-slate-500" data-name="dlg-text-${s.id}">${process ? '旁白台词' : '口播台词'}</span><textarea rows="2" data-f="dialogue" class="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="dlg-input-${s.id}">${Core.esc(s.dialogue)}</textarea></label>
+      <label class="block md:col-span-2" data-name="scene-label-${s.id}"><span class="mb-1 block text-[11px] font-medium text-slate-500" data-name="scene-text-${s.id}">画面描述</span><textarea rows="2" data-f="scene" class="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="scene-input-${s.id}">${Core.esc(s.scene)}</textarea></label>
+      ${castFields}
+      ${stageField}
+      <label class="block ${process ? 'md:col-span-4' : 'md:col-span-6'}" data-name="note-label-${s.id}"><span class="mb-1 block text-[11px] font-medium text-slate-500" data-name="note-text-${s.id}">备注（道具 / 注意事项，可空）</span><input type="text" value="${Core.esc(s.note)}" data-f="note" class="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="note-input-${s.id}"></label>
+      <details class="md:col-span-6 rounded-xl border border-slate-100 bg-slate-50/60 px-3 py-2" data-name="dir-wrap-${s.id}">
+        <summary class="cursor-pointer text-[11px] font-medium text-slate-500" data-name="dir-sum-${s.id}">导演分镜（景别 / 机位运镜 / 光影 / 转场，可空，AI 拆分自动填写并传入提示词）</summary>
+        <div class="mt-2 grid gap-2 md:grid-cols-4" data-name="dir-grid-${s.id}">
+          <label class="block" data-name="size-label-${s.id}"><span class="mb-1 block text-[11px] font-medium text-slate-500" data-name="size-text-${s.id}">景别</span><input type="text" value="${Core.esc(s.shotSize || '')}" data-f="shotSize" placeholder="如：近景" class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="size-input-${s.id}"></label>
+          <label class="block" data-name="cam-label-${s.id}"><span class="mb-1 block text-[11px] font-medium text-slate-500" data-name="cam-text-${s.id}">机位 / 运镜</span><input type="text" value="${Core.esc(s.camera || '')}" data-f="camera" placeholder="如：平视，缓慢推近" class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="cam-input-${s.id}"></label>
+          <label class="block" data-name="light-label-${s.id}"><span class="mb-1 block text-[11px] font-medium text-slate-500" data-name="light-text-${s.id}">光影</span><input type="text" value="${Core.esc(s.lighting || '')}" data-f="lighting" placeholder="如：左侧柔光，暖色" class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="light-input-${s.id}"></label>
+          <label class="block" data-name="trans-label-${s.id}"><span class="mb-1 block text-[11px] font-medium text-slate-500" data-name="trans-text-${s.id}">转场 / 衔接</span><input type="text" value="${Core.esc(s.transition || '')}" data-f="transition" placeholder="如：动作衔接硬切" class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="trans-input-${s.id}"></label>
+        </div>
+      </details>
+      <details class="md:col-span-6 rounded-xl border border-slate-100 bg-slate-50/60 px-3 py-2" data-name="sound-wrap-${s.id}">
+        <summary class="cursor-pointer text-[11px] font-medium text-slate-500" data-name="sound-sum-${s.id}">声音设计（台词情绪 / 环境音，可空；自动并入视频提示词与导出配音清单）</summary>
+        <div class="mt-2 grid gap-2 md:grid-cols-4" data-name="sound-grid-${s.id}">
+          <label class="block" data-name="emotion-label-${s.id}"><span class="mb-1 block text-[11px] font-medium text-slate-500" data-name="emotion-text-${s.id}">台词情绪（只选 1 个核心情绪）</span><select data-f="emotion" class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="emotion-input-${s.id}">${emoOpts}</select></label>
+          <label class="block md:col-span-3" data-name="ambient-label-${s.id}"><span class="mb-1 block text-[11px] font-medium text-slate-500" data-name="ambient-text-${s.id}">环境音（音量低于人声）</span><input type="text" value="${Core.esc(s.ambient || '')}" data-f="ambient" placeholder="留空 = 按画面描述自动匹配（室内 / 街头 / 山林 / 悬疑）" class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="ambient-input-${s.id}"></label>
+        </div>
+      </details>
+    </div>
+  </section>`;
+}
+function renderSummary() {
+  const rows = collectRows(false);
+  const dur = rows.reduce((a, r) => a + r.duration, 0);
+  const target = doc.basics.durationTarget;
+  const sd = document.getElementById('sum-duration');
+  sd.textContent = '共 ' + rows.length + ' 个镜头 · 总时长 ' + dur + 's / 目标 ' + target + 's' + (Math.abs(dur - target) > target * 0.2 ? '（偏差 >20% ⚠）' : '');
+  let max = 0; rows.forEach(r => { if (r.duration > 0) max = Math.max(max, Core.speechChars(r.dialogue) / r.duration); });
+  const ss = document.getElementById('sum-speech');
+  ss.textContent = '最高语速 ' + max.toFixed(2) + ' / 4.5 字/秒' + (max > 4.5 ? '（超速 ⚠）' : ' ✓');
+  ss.className = 'text-xs ' + (max > 4.5 ? 'text-amber-600' : 'text-emerald-600');
+}
+function render() {
+  document.getElementById('proj-chip').textContent = doc.name + '（' + doc.id + '）';
+  const list = document.getElementById('shot-list');
+  document.getElementById('shot-empty').classList.toggle('hidden', doc.shots.length > 0);
+  list.innerHTML = doc.shots.map(rowHtml).join('');
+  list.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    const ok = await UI.confirm({ title: '删除镜头 ' + b.dataset.del + '？', body: doc.shots.some(s => s.storyboard.url || s.video.url) ? '删除后镜头重新编号，<b>已有分镜图 / 视频将失效</b>。' : '删除后镜头将重新编号。', ok: '删除', danger: true });
+    if (!ok) return;
+    const shots = doc.shots.filter(s => s.id !== b.dataset.del).map((s, i) => { s.seq = i + 1; s.id = 'S' + String(i + 1).padStart(2, '0'); return s; });
+    doc = Core.setShots(doc, shots); render(); UI.stepper(doc, 5);
+  });
+  list.querySelectorAll('[data-f]').forEach(el => el.addEventListener('input', renderSummary));
+  renderSummary(); UI.icons();
+}
+function collectRows(strict) {
+  const rows = [];
+  document.querySelectorAll('[data-row]').forEach(row => {
+    const get = f => { const el = row.querySelector('[data-f="' + f + '"]'); return el ? el.value : ''; };
+    const dur = Core.clamp(Math.round(Number(get('duration')) || 5), 4, Core.videoMaxDur(doc));
+    if (strict && !get('dialogue').trim() && !get('scene').trim()) throw new Error(row.dataset.row + ' 台词与画面描述不能同时为空');
+    const r = { id: row.dataset.row, duration: dur, dialogue: get('dialogue').trim(), scene: get('scene').trim(), note: get('note').trim(), shotSize: get('shotSize').trim(), camera: get('camera').trim(), lighting: get('lighting').trim(), transition: get('transition').trim(), emotion: get('emotion'), ambient: get('ambient').trim() };
+    const castEls = row.querySelectorAll('[data-cast]');
+    if (castEls.length) r.characterIds = Array.from(castEls).filter(cb => cb.checked).map(cb => cb.dataset.cast);
+    const spEl = row.querySelector('[data-f="speaker"]');
+    if (spEl) r.speaker = spEl.value;
+    const stEl = row.querySelector('[data-f="stage"]');
+    if (stEl) r.stage = stEl.value;
+    rows.push(r);
+  });
+  return rows;
+}
+const countInput = document.getElementById('f-count');
+function syncCountHint() {
+  const t = Number(doc.basics.durationTarget) || 30;
+  const r = Core.shotCountRange(t, Core.videoMaxDur(doc));
+  countInput.min = r.min; countInput.max = r.max;
+  const n = Core.clamp(Math.round(Number(countInput.value) || r.def), r.min, r.max);
+  document.getElementById('count-hint').textContent = '单镜约 ' + Math.round(t / n) + ' 秒 · 可选 ' + r.min + '-' + r.max + ' 个';
+}
+countInput.onchange = () => {
+  const r = Core.shotCountRange(doc.basics.durationTarget, Core.videoMaxDur(doc));
+  const n = Core.clamp(Math.round(Number(countInput.value) || r.def), r.min, r.max);
+  countInput.value = n;
+  doc.basics.shotCount = n; doc = Core.save(doc);
+  syncCountHint();
+  UI.toast('目标镜头数已保存：' + n + ' 个，下次 AI 拆分按此数量设计', 'success');
+};
+document.getElementById('btn-save').onclick = () => {
+  try {
+    collectRows(true).forEach(r => { doc = Core.saveShot(doc, r); });
+    render(); UI.stepper(doc, 5); UI.toast('分镜已保存', 'success');
+  } catch (e) { UI.toast(e.message, 'error'); }
+};
+document.getElementById('btn-add').onclick = () => {
+  try {
+    collectRows(false).forEach(r => { doc = Core.saveShot(doc, r); });
+    const r = Core.shotCountRange(doc.basics.durationTarget, Core.videoMaxDur(doc));
+    const n = Core.clamp(Math.round(Number(doc.basics.shotCount) || r.def), r.min, r.max);
+    const defDur = Core.clamp(Math.round((Number(doc.basics.durationTarget) || 30) / n), 4, Core.videoMaxDur(doc));
+    const shots = doc.shots.concat([Core.newShot(doc.shots.length + 1, { duration: defDur, characterIds: Core.isProcess(doc) ? [] : (doc.characters || []).map(c => c.id), stage: Core.isProcess(doc) ? 'product' : '' })]);
+    doc = Core.setShots(doc, shots); render(); UI.stepper(doc, 5);
+  } catch (e) { UI.toast(e.message, 'error'); }
+};
+document.getElementById('btn-split').onclick = async (ev) => {
+  const btn = ev.currentTarget;
+  if (!doc.script.text.trim()) { UI.toast('脚本为空，请先完成页面 2', 'error'); return; }
+  if (doc.shots.length) {
+    const ok = await UI.confirm({ title: 'AI 重新拆分？', body: '将<b>覆盖现有 ' + doc.shots.length + ' 个镜头</b>，已有分镜图 / 视频状态会失效。建议先保存修改。', ok: '覆盖拆分', danger: true });
+    if (!ok) return;
+  }
+  try {
+    UI.busy(btn, true, 'AI 分镜设计中…');
+    const text = await API.aiChat([{ role: 'user', content: API.splitPrompt(doc) }]);
+    const arr = API.extractJSON(text);
+    if (!Array.isArray(arr) || !arr.length) throw new Error('AI 未返回有效分镜数组');
+    const nameToId = {}; (doc.characters || []).forEach(c => { if (c.name) nameToId[c.name] = c.id; });
+    const allIds = (doc.characters || []).map(c => c.id);
+    const process = Core.isProcess(doc);
+    const shots = arr.slice(0, 20).map((x, i) => {
+      let ids = process ? [] : (Array.isArray(x.characters) ? x.characters : []).map(nm => nameToId[String(nm).trim()]).filter(Boolean);
+      if (!process && !ids.length && !Array.isArray(x.characters)) ids = allIds.slice(); // AI 未给出场角色时默认全部
+      const speaker = process ? '' : (nameToId[String(x.speaker || '').trim()] || '');
+      if (speaker && !ids.includes(speaker)) ids.push(speaker);
+      const emo = String(x.emotion || '').trim();
+      const stage = process ? (PRODUCT_STAGES.some(p => p.key === x.stage) ? x.stage : 'product') : ''; // 过程模式阶段非法时按成品兜底
+      return Core.newShot(i + 1, {
+        duration: Core.clamp(Math.round(Number(x.duration) || 5), 4, Core.videoMaxDur(doc)),
+        dialogue: String(x.dialogue || '').trim(), scene: String(x.scene || '').trim(),
+        shotSize: String(x.shotSize || '').trim(), camera: String(x.camera || '').trim(), lighting: String(x.lighting || '').trim(), transition: String(x.transition || '').trim(),
+        characterIds: ids, speaker, stage,
+        emotion: EMOTION_DEFAULTS.some(e => e.name === emo) ? emo : '', ambient: String(x.ambient || '').trim()
+      });
+    });
+    doc = Core.setShots(doc, shots);
+    render(); UI.stepper(doc, 5); UI.toast('已生成 ' + shots.length + ' 个导演分镜，请核对时长、台词、' + (process ? '阶段' : '出场角色') + '与景别 / 运镜 / 转场', 'success');
+  } catch (e) { UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
+};
+document.getElementById('btn-next').onclick = () => {
+  if (!doc.shots.length) { UI.toast('请先添加镜头', 'error'); return; }
+  try { collectRows(true).forEach(r => { doc = Core.saveShot(doc, r); }); } catch (e) { UI.toast(e.message, 'error'); return; }
+  location.href = 'prompt.html?id=' + encodeURIComponent(doc.id) + '&shot=' + doc.shots[0].id;
+};
+if (doc) {
+  countInput.value = doc.basics.shotCount;
+  syncCountHint();
+  document.getElementById('link-back').href = 'product.html?id=' + encodeURIComponent(doc.id);
+  if (Core.isProcess(doc)) document.getElementById('sum-hint').textContent = '时长 / 旁白台词 / 画面 / 所属阶段 / 导演分镜字段修改后，对应镜头的分镜图与视频会失效';
+  UI.header(); UI.stepper(doc, 5); render();
+}
+</script>
+<script data-name="icon-init">lucide.createIcons();</script>
+</body>
+</html>

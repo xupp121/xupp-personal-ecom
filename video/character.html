@@ -1,0 +1,599 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<style data-remove-only-penpot>html { visibility: hidden; }</style>
+<script data-remove-only-penpot src="https://devsecops.midea.com/designResource/tailwind/preview-hack-1.0.js"></script>
+<link rel="stylesheet" href="https://devsecops.midea.com/designResource/tailwind/tailwind.min.css" />
+<script src="https://devsecops.midea.com/designResource/tailwind/runtime.js"></script>
+<script src="https://devsecops.midea.com/designResource/lucide/package/dist/umd/lucide.min.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="best-print-width" content="1920">
+<meta name="best-print-height" content="1080">
+<meta name="device-type" content="pc">
+<title>角色档案 · AI 带货视频工坊</title>
+<style>body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif; } .clamp2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }</style>
+</head>
+<body class="min-h-screen bg-gradient-to-b from-sky-50 via-slate-50 to-sky-50 text-slate-700" data-name="character-body">
+<div class="mx-auto max-w-[1440px] px-6 py-6" data-name="character-page">
+<header id="app-header" data-name="page-header"></header>
+<div id="app-stepper" data-name="stepper-wrap"></div>
+<main data-name="character-main">
+  <div class="mb-4 flex flex-wrap items-center gap-3" data-name="title-row">
+    <span class="rounded-lg bg-sky-600 px-2.5 py-1 text-xs font-bold text-white" data-name="page-num">页面 3</span>
+    <h1 class="text-lg font-bold text-slate-800" data-name="page-title">角色档案 &amp; 定妆图</h1>
+    <span id="proj-chip" class="text-xs text-slate-500" data-name="project-chip"></span>
+    <span id="lock-chip" data-name="lock-chip"></span>
+  </div>
+  <div id="process-banner" class="mb-4 hidden flex items-start gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3" data-name="process-banner">
+    <i data-lucide="factory" class="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" data-name="process-banner-icon"></i>
+    <div class="min-w-0 flex-1" data-name="process-banner-text">
+      <p class="text-xs font-bold text-emerald-800" data-name="process-banner-title">当前项目为「商品过程」模式：无人出镜，无需角色档案与定妆图</p>
+      <p class="mt-0.5 text-[11px] leading-4 text-emerald-700" data-name="process-banner-desc">本步已自动跳过。直接前往产品资产，按「原材料 / 制作过程 / 成品展示」三阶段准备产品图即可；如需角色出镜，请回第 1 步切换视频模式。</p>
+    </div>
+    <a id="link-skip-product" href="product.html" class="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-emerald-700" data-name="skip-product-link">前往产品资产<i data-lucide="arrow-right" class="h-3.5 w-3.5" data-name="skip-product-icon"></i></a>
+  </div>
+  <div class="grid gap-4 lg:grid-cols-3" data-name="character-grid">
+    <div class="grid min-w-0 content-start gap-4" data-name="char-left-col">
+      <section class="rounded-2xl border border-sky-100 bg-white p-5 shadow-sm" data-name="char-list-card">
+        <div class="mb-3 flex items-center justify-between">
+          <h2 class="flex items-center gap-2 text-sm font-bold text-slate-800"><i data-lucide="users" class="h-4 w-4 text-indigo-600"></i>角色列表</h2>
+          <div class="flex items-center gap-1.5" data-name="char-list-actions">
+            <button id="btn-recommend" type="button" title="按选题与剧本生成角色推荐" class="inline-flex items-center gap-1 rounded-lg border border-violet-300 bg-violet-50 px-2.5 py-1.5 text-xs font-medium text-violet-700 hover:bg-violet-100" data-name="recommend-btn"><i data-lucide="sparkles" class="h-3.5 w-3.5" data-name="recommend-icon"></i>AI 推荐</button>
+            <button id="btn-add-char" type="button" class="inline-flex items-center gap-1 rounded-lg border border-dashed border-slate-300 px-2.5 py-1.5 text-xs text-slate-500 hover:border-indigo-400 hover:text-indigo-600"><i data-lucide="plus" class="h-3.5 w-3.5"></i>添加</button>
+          </div>
+        </div>
+        <div id="char-list" class="flex flex-col gap-2" data-name="char-list"></div>
+      </section>
+      <section id="reco-card" class="hidden min-w-0 overflow-hidden rounded-2xl border border-violet-200 bg-white shadow-sm" data-name="reco-card">
+        <div class="flex min-w-0 items-center gap-2 px-4 py-3" data-name="reco-header">
+          <i data-lucide="sparkles" class="h-4 w-4 shrink-0 text-violet-600" data-name="reco-header-icon"></i>
+          <h2 class="shrink-0 text-sm font-bold text-slate-800" data-name="reco-title">AI 推荐角色</h2>
+          <span id="reco-count" class="shrink-0 rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-medium text-violet-700" data-name="reco-count">0</span>
+          <span id="reco-added" class="truncate text-[11px] text-slate-400" data-name="reco-added">未添加</span>
+          <button id="btn-reco-toggle" type="button" class="ml-auto shrink-0 rounded-md px-2 py-1 text-[11px] font-medium text-violet-600 hover:bg-violet-50" data-name="reco-toggle-btn"><span id="reco-toggle-label" data-name="reco-toggle-label">展开</span><i data-lucide="chevron-down" id="reco-toggle-chevron" class="ml-0.5 inline h-3.5 w-3.5 transition-transform" data-name="reco-toggle-chevron"></i></button>
+        </div>
+        <div id="reco-body" class="hidden min-w-0 border-t border-violet-100 px-4 pb-4 pt-3" data-name="reco-body">
+          <div class="mb-1.5 flex flex-wrap items-center gap-1.5" data-name="reco-toolbar">
+            <button id="btn-reco-regen" type="button" class="rounded-lg border border-violet-300 bg-violet-50 px-2.5 py-1 text-[11px] font-medium text-violet-700 hover:bg-violet-100" data-name="reco-regen-btn">再生成一批</button>
+            <button id="btn-reco-all" type="button" title="每个角色位（A/B/C）只采纳最新一批候选；已有采纳角色的位自动跳过" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] text-slate-600 hover:border-violet-300 hover:text-violet-700" data-name="reco-all-btn">按位添加</button>
+            <button id="btn-reco-clear" type="button" class="rounded-lg px-2 py-1 text-[11px] text-slate-400 hover:text-rose-500" data-name="reco-clear-btn">清空</button>
+          </div>
+          <p class="mb-2 text-[10px] leading-4 text-slate-400" data-name="reco-hint">按选题与剧本推荐，A/B/C 位对应剧本说话人；多次生成累积候选（同名以最新为准），「按位添加」每个角色位只取最新一批，同位旧候选标记为备选。</p>
+          <div id="reco-list" class="flex flex-col gap-2" data-name="reco-list"></div>
+        </div>
+      </section>
+    </div>
+    <div class="grid min-w-0 content-start gap-4 lg:col-span-2" data-name="char-detail-col">
+      <section id="profile-card" class="rounded-2xl border border-sky-100 bg-white p-5 shadow-sm" data-name="profile-card">
+        <div class="mb-3 flex items-center justify-between gap-2">
+          <h2 class="flex min-w-0 items-center gap-2 text-sm font-bold text-slate-800"><i data-lucide="bot" class="h-4 w-4 shrink-0 text-indigo-600"></i><span id="char-title" class="truncate">角色设定</span></h2>
+          <div class="flex shrink-0 items-center gap-2" data-name="profile-head-right">
+            <span id="save-state" class="text-[11px] text-slate-400" data-name="save-state">修改会自动保存</span>
+            <span id="char-lock-badge" class="shrink-0"></span>
+          </div>
+        </div>
+        <div class="grid gap-3" data-name="profile-form">
+          <div class="grid gap-3 sm:grid-cols-3" data-name="profile-main-row">
+            <label class="block min-w-0" data-name="cname-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="cname-text">角色名称 *</span><input id="f-cname" type="text" placeholder="如：小美店长" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="cname-input"></label>
+            <label class="block min-w-0 sm:col-span-2" data-name="appearance-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="appearance-text">外形描述（写得越具体，定妆图越稳定）</span><textarea id="f-appearance" rows="3" placeholder="如：黑色短发、圆脸、穿亮黄色卫衣，活泼有亲和力" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="appearance-input"></textarea></label>
+          </div>
+          <div class="grid gap-3 sm:grid-cols-3" data-name="voice-row">
+            <label class="block min-w-0" data-name="voice-type-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="voice-type-text">声音设定（音色）</span><select id="f-voice-type" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="voice-type-select"></select></label>
+            <label class="block min-w-0 sm:col-span-2" data-name="voice-desc-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="voice-desc-text">音色明细提示词（自动并入视频提示词与导出配音清单）</span><textarea id="f-voice-desc" rows="2" placeholder="如：青年女声，柔和温润，音色清甜不尖，语速舒缓，轻声叙述，呼吸自然，像耳边低语" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="voice-desc-input"></textarea></label>
+          </div>
+          <button id="btn-more" type="button" class="inline-flex items-center gap-1 justify-self-start text-xs text-slate-500 hover:text-sky-600" data-name="more-toggle"><i data-lucide="chevron-down" id="more-chevron" class="h-3.5 w-3.5 transition-transform" data-name="more-chevron"></i>更多设定（可选：性格气质 / 造型细节）</button>
+          <div id="more-fields" class="hidden" data-name="more-fields">
+            <div class="grid gap-3 sm:grid-cols-3" data-name="more-fields-inner">
+              <label class="block min-w-0" data-name="personality-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="personality-text">性格气质</span><input id="f-personality" type="text" placeholder="如：活泼亲切，语速快，爱比划" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="personality-input"></label>
+              <label class="block min-w-0 sm:col-span-2" data-name="details-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="details-text">造型细节（供三视图设定图使用）</span><textarea id="f-details" rows="3" placeholder="身份 / 年龄 / 身高体型 / 发型 / 面部特征 / 服装 / 鞋子及配饰，如：&#10;身份：美妆店店长；年龄：26 岁；身高体型：165cm 匀称&#10;发型：棕色短发；服装：亮黄色卫衣 + 白色T恤；配饰：圆框眼镜" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="details-input"></textarea></label>
+            </div>
+          </div>
+          <div id="lock-hint-box" class="hidden" data-name="lock-hint-box">
+            <div class="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5" data-name="lock-hint-inner">
+              <i data-lucide="lock" class="mt-0.5 h-4 w-4 shrink-0 text-amber-500" data-name="lock-hint-icon"></i>
+              <p class="text-xs leading-5 text-amber-800" data-name="lock-hint-text">该角色已锁定，是全片一致性基准；此时修改档案会使已有分镜图 / 视频失效。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="images-card">
+      <div class="mb-3 flex flex-wrap items-center gap-2" data-name="images-toolbar">
+        <h2 class="flex min-w-0 items-center gap-2 text-sm font-bold text-slate-800" data-name="images-title"><i data-lucide="image" class="h-4 w-4 shrink-0 text-sky-600" data-name="images-title-icon"></i>定妆图<span id="img-char-name" class="truncate text-xs font-medium text-slate-400" data-name="img-char-name"></span></h2>
+        <span id="img-count" class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500" data-name="img-count">0 张</span>
+        <span class="ml-auto text-[11px] text-slate-400" data-name="images-note">只存 URL，不存文件</span>
+      </div>
+      <div class="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-sky-100 bg-sky-50/60 px-4 py-3" data-name="primary-gen-row">
+        <button id="btn-gen-sheet" type="button" class="inline-flex items-center gap-2 rounded-lg bg-sky-600 px-4 py-2.5 text-sm font-medium text-white shadow hover:bg-sky-700" data-name="gen-sheet-btn"><i data-lucide="wand-2" class="h-4 w-4" data-name="gen-sheet-icon"></i>一键生成三视图定妆图</button>
+        <p class="text-xs leading-5 text-slate-500" data-name="gen-sheet-hint">正面 + 侧面 + 背面一张图（16:9 横版），作为全片角色一致性基准，约 10-90 秒。</p>
+      </div>
+      <button id="btn-more-gen" type="button" class="mb-3 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-sky-600" data-name="more-gen-toggle"><i data-lucide="chevron-down" id="more-gen-chevron" class="h-3.5 w-3.5 transition-transform" data-name="more-gen-chevron"></i>其他方式：补拍单视角 / 粘贴已有图片 URL</button>
+      <div id="more-gen" class="mb-4 hidden" data-name="more-gen-panel">
+        <div class="grid gap-2 rounded-xl border border-slate-100 bg-slate-50/60 p-3" data-name="more-gen-inner">
+        <div class="flex flex-wrap items-center gap-2" data-name="single-gen-row">
+          <span class="text-xs text-slate-500" data-name="single-gen-label">补拍单视角</span>
+          <select id="f-view" class="rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs" data-name="view-select"><option value="front" data-name="view-front">正面全身</option><option value="side" data-name="view-side">侧面</option><option value="back" data-name="view-back">背面</option><option value="detail" data-name="view-detail">特写</option></select>
+          <button id="btn-gen-single" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-white px-3 py-2 text-xs font-medium text-sky-700 hover:bg-sky-50" data-name="gen-single-btn"><i data-lucide="wand-2" class="h-3.5 w-3.5" data-name="gen-single-icon"></i>生成该视角</button>
+          <span class="text-[11px] text-slate-400" data-name="single-gen-hint">按项目画幅生成，约 10-60 秒</span>
+        </div>
+        <div class="flex flex-wrap gap-2" data-name="manual-row">
+          <input id="f-imgurl" type="url" placeholder="粘贴已有图片公网 URL（https://...）" class="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="imgurl-input">
+          <select id="f-urlview" class="rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs" data-name="urlview-select"><option value="front" data-name="urlview-front">标记为正面</option><option value="sheet" data-name="urlview-sheet">标记为三视图</option><option value="side" data-name="urlview-side">标记为侧面</option><option value="back" data-name="urlview-back">标记为背面</option><option value="detail" data-name="urlview-detail">标记为特写</option></select>
+          <button id="btn-add-url" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="add-url-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-url-icon"></i>添加</button>
+        </div>
+        </div>
+      </div>
+      <p class="mb-3 text-[11px] leading-4 text-slate-400" data-name="base-hint">标有「基准」的图会作为 @图片N 下发到镜头提示词：正面单图优先，其次三视图；编号按每个镜头的出场角色顺序，详见页面 6。</p>
+      <div id="img-grid" class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" data-name="img-grid"></div>
+      <div id="img-empty" class="rounded-xl bg-slate-50 px-4 py-8 text-center" data-name="img-empty">
+        <p class="text-sm font-medium text-slate-500" data-name="empty-title">三步完成定妆</p>
+        <ol class="mt-2 space-y-1 text-xs text-slate-400" data-name="empty-steps">
+          <li data-name="empty-step-1">① 在上方填写角色名称和外形描述，或点左侧「AI 推荐」按选题一键预填</li>
+          <li data-name="empty-step-2">② 点击上方「一键生成三视图定妆图」</li>
+          <li data-name="empty-step-3">③ 满意后点底部「锁定角色」进入产品资产</li>
+        </ol>
+      </div>
+    </section>
+    </div>
+  </div>
+  <footer class="mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-sky-100 bg-white px-5 py-4 shadow-sm" data-name="action-bar">
+    <a id="link-back" href="script.html" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm text-slate-600 hover:border-sky-300" data-name="back-link"><i data-lucide="arrow-left" class="h-4 w-4" data-name="back-icon"></i>上一步：脚本合规</a>
+<button id="btn-lock" type="button" class="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-5 py-2 text-sm font-medium text-white shadow hover:bg-sky-700" data-name="lock-btn"><i data-lucide="lock" class="h-4 w-4" data-name="lock-btn-icon"></i><span id="lock-label" data-name="lock-label">锁定角色，下一步：产品资产</span></button>
+  </footer>
+</main>
+<p class="mt-6 text-center text-xs text-slate-400" data-name="boundary-footnote">本系统只产出分镜视频片段素材包 · 成片合成 / 配音 / 字幕请在剪映完成 · 数据保存在本机浏览器</p>
+</div>
+<div id="ui-modal-root" data-name="modal-root"></div>
+<div id="ui-toast-root" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2" data-name="toast-root"></div>
+<script src="assets/core.js"></script>
+<script src="assets/api.js"></script>
+<script src="assets/ui.js"></script>
+<script data-name="page-logic">
+let doc = UI.doc();
+let currentCharId = '';
+let saveTimer = 0;
+let recoHidden = false;
+const recoOpen = new Set();
+const VIEW_LABEL = { front: '正面', side: '侧面', back: '背面', detail: '特写', sheet: '三视图' };
+
+function currentChar() { return (doc.characters || []).find(c => c.id === currentCharId) || (doc.characters && doc.characters[0]); }
+
+function renderCharList() {
+  const chars = doc.characters || [];
+  const list = document.getElementById('char-list');
+  list.innerHTML = chars.map(c => {
+    const active = c.id === currentCharId;
+    const imgOk = (c.refImages || []).some(i => /^https?:\/\//.test(i.url || ''));
+    const badge = imgOk ? '<span class="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-700">就绪</span>' : '<span class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">缺定妆图</span>';
+    return '<div class="flex items-center gap-2 rounded-xl border px-3 py-2.5 ' + (active ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 bg-white') + '">' +
+      '<button data-switch="' + c.id + '" class="flex-1 text-left"><div class="flex items-center gap-2">' + badge + '<span class="text-sm font-medium text-slate-800 truncate">' + Core.esc(c.name || '未命名') + '</span>' +
+      (c.locked ? '<span class="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-700">已锁定</span>' : '') + '</div>' +
+      '<div class="mt-0.5 text-xs text-slate-400">' + (c.refImages || []).length + ' 张定妆图</div></button>' +
+      (chars.length > 1 ? '<button data-delchar="' + c.id + '" class="rounded-md border border-rose-200 px-2 py-1 text-[10px] text-rose-500 hover:bg-rose-50">删除</button>' : '') +
+      '</div>';
+  }).join('');
+  list.querySelectorAll('[data-switch]').forEach(b => b.onclick = () => switchChar(b.dataset.switch));
+  list.querySelectorAll('[data-delchar]').forEach(b => b.onclick = async () => {
+    const ok = await UI.confirm({ title: '删除角色？', body: '删除后不可恢复；各镜头的出场角色 / 说话人引用会同步清理，已有分镜图 / 视频将失效。', ok: '删除', danger: true });
+    if (!ok) return;
+    flushSave();
+    doc = Core.deleteCharacter(doc, b.dataset.delchar);
+    currentCharId = (doc.characters[0] || {}).id;
+    render(); UI.toast('角色已删除', 'success');
+  });
+}
+
+function fillProfile() {
+  const c = currentChar();
+  if (!c) return;
+  document.getElementById('f-cname').value = c.name;
+  document.getElementById('f-appearance').value = c.profile.appearance;
+  document.getElementById('f-personality').value = c.profile.personality;
+  document.getElementById('f-details').value = c.profile.details || '';
+  const v = c.voice || { type: '', desc: '' };
+  document.getElementById('f-voice-type').value = v.type || '';
+  document.getElementById('f-voice-desc').value = v.desc || '';
+  document.getElementById('save-state').textContent = '修改会自动保存';
+}
+
+function renderMeta() {
+  const c = currentChar();
+  document.getElementById('proj-chip').textContent = doc.name + '（' + doc.id + '）';
+  const allLocked = (doc.characters || []).every(x => x.locked && x.name && (x.refImages || []).some(i => /^https?:\/\//.test(i.url || '')));
+  document.getElementById('lock-chip').innerHTML = allLocked
+    ? '<span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs text-emerald-700"><i data-lucide="lock" class="h-3 w-3"></i>全部已锁定</span>'
+    : '<span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-500">未全部锁定</span>';
+  if (!c) return;
+  document.getElementById('char-title').textContent = c.name ? '角色设定 · ' + c.name : '角色设定';
+  document.getElementById('char-lock-badge').innerHTML = c.locked
+    ? '<span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs text-emerald-700"><i data-lucide="lock" class="h-3 w-3"></i>已锁定</span>'
+    : '<span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-500">未锁定</span>';
+  document.getElementById('lock-hint-box').classList.toggle('hidden', !c.locked);
+  document.getElementById('img-count').textContent = (c.refImages || []).length + ' 张';
+  document.getElementById('img-char-name').textContent = c.name ? '· ' + c.name : '· 未命名';
+}
+
+function renderImages() {
+  const c = currentChar();
+  if (!c) return;
+  const grid = document.getElementById('img-grid');
+  const imgs = c.refImages || [];
+  const baseUrl = Core.charPick(c);
+  const baseImg = imgs.find(i => i.url === baseUrl);
+  document.getElementById('img-empty').classList.toggle('hidden', imgs.length > 0);
+  grid.innerHTML = imgs.map(im => {
+    const isBase = baseImg && im.id === baseImg.id;
+    return '<figure class="overflow-hidden rounded-xl border ' + (isBase ? 'border-emerald-300 ring-1 ring-emerald-200' : 'border-slate-200') + ' bg-slate-50' + (im.view === 'sheet' ? ' sm:col-span-2' : '') + '"><div class="relative ' + (im.view === 'sheet' ? 'aspect-video' : 'aspect-[3/4]') + ' w-full bg-slate-100"><img src="' + Core.esc(im.url) + '" alt="定妆图" class="h-full w-full object-cover" data-img="' + im.id + '"><span class="absolute left-2 top-2 flex gap-1"><span class="rounded-full bg-slate-900/60 px-2 py-0.5 text-[10px] text-white">' + (VIEW_LABEL[im.view] || im.view) + '</span>' + (isBase ? '<span class="rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-bold text-white">基准</span>' : '') + '</span></div><figcaption class="flex items-center gap-1 px-2.5 py-2"><span class="truncate text-[10px] text-slate-400">' + Core.fmt(im.createdAt) + '</span><a href="' + Core.esc(im.url) + '" target="_blank" rel="noopener" class="ml-auto text-[11px] text-sky-600 hover:underline">原图</a><button type="button" class="text-[11px] text-rose-500 hover:underline" data-del="' + im.id + '">删除</button></figcaption></figure>';
+  }).join('');
+  grid.querySelectorAll('[data-img]').forEach(el => el.onerror = () => UI.imgFail(el));
+  grid.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    const ok = await UI.confirm({ title: '删除该定妆图？', body: '移除记录并<b>物理删除 R2 上的图片文件</b>（被其他项目共享的除外）；若该角色正在被 @图片N 引用，已有分镜图 / 视频会失效。', ok: '删除', danger: true });
+    if (!ok) return;
+    try {
+      doc = Core.removeCharacterImageById(doc, c.id, b.dataset.del);
+      refresh(); UI.toast('已删除', 'success');
+    } catch (e) { UI.toast(e.message, 'error'); }
+  });
+}
+
+/* render 全量渲染（切换角色时重填表单）；refresh 不重填表单，避免打断正在输入的内容 */
+function render() { renderMeta(); renderCharList(); renderRecos(); fillProfile(); renderImages(); UI.icons(); }
+function refresh() { renderMeta(); renderCharList(); renderRecos(); renderImages(); UI.icons(); }
+
+function readProfile() {
+  return {
+    name: document.getElementById('f-cname').value.trim(),
+    profile: {
+      appearance: document.getElementById('f-appearance').value.trim(),
+      personality: document.getElementById('f-personality').value.trim(),
+      details: document.getElementById('f-details').value.trim()
+    },
+    voice: {
+      type: document.getElementById('f-voice-type').value,
+      desc: document.getElementById('f-voice-desc').value.trim()
+    }
+  };
+}
+
+function saveProfile(silent) {
+  const c = currentChar();
+  if (!c) return;
+  const v = readProfile();
+  const cv = c.voice || { type: '', desc: '' };
+  const changed = v.name !== c.name || v.profile.appearance !== c.profile.appearance || v.profile.personality !== c.profile.personality || v.profile.details !== (c.profile.details || '')
+    || v.voice.type !== (cv.type || '') || v.voice.desc !== (cv.desc || '');
+  if (!changed) { document.getElementById('save-state').textContent = '修改会自动保存'; if (!silent) UI.toast('档案已是最新', 'success'); return; }
+  const hadDownstream = c.locked && doc.shots.some(s => (s.storyboard && s.storyboard.url) || (s.video && s.video.url));
+  doc = Core.saveCharacterById(doc, c.id, v.name, v.profile, v.voice);
+  refresh(); UI.stepper(doc, 3);
+  document.getElementById('save-state').textContent = '已自动保存 ' + new Date().toTimeString().slice(0, 5);
+  if (hadDownstream) UI.toast('已锁定角色被修改：已有分镜图 / 视频已失效，需重新生成', 'error');
+  else if (!silent) UI.toast('档案已保存', 'success');
+}
+
+function flushSave() {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; }
+  try { saveProfile(true); } catch (e) { UI.toast(e.message, 'error'); }
+}
+
+function switchChar(id) {
+  if (id === currentCharId) return;
+  flushSave();
+  currentCharId = id;
+  render();
+  /* 窄屏单列布局时，点角色后把右侧工作区（档案+定妆图）滚到视口，避免表单在页面底部看不到 */
+  if (window.innerWidth && window.innerWidth < 1024) {
+    const pc = document.getElementById('profile-card');
+    if (pc && pc.scrollIntoView) pc.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+['f-cname', 'f-appearance', 'f-personality', 'f-details', 'f-voice-desc'].forEach(id => {
+  document.getElementById(id).addEventListener('input', () => {
+    document.getElementById('save-state').textContent = '保存中…';
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => { saveTimer = 0; try { saveProfile(true); } catch (e) { UI.toast(e.message, 'error'); } }, 600);
+  });
+});
+
+/* 音色预设：选项来自内置音色库；选中预设自动带出明细提示词（可再手动修改） */
+document.getElementById('f-voice-type').innerHTML = '<option value="">未设置（生成时用通用自然人声）</option>' + VOICE_DEFAULTS.map(v => '<option value="' + v.name + '" data-name="voice-opt-' + v.name + '">' + v.name + '</option>').join('');
+document.getElementById('f-voice-type').addEventListener('change', () => {
+  const desc = Core.voiceDesc(document.getElementById('f-voice-type').value);
+  if (desc) document.getElementById('f-voice-desc').value = desc;
+  try { saveProfile(true); } catch (e) { UI.toast(e.message, 'error'); }
+});
+
+document.getElementById('btn-more').onclick = () => {
+  const hidden = document.getElementById('more-fields').classList.toggle('hidden');
+  document.getElementById('more-chevron').classList.toggle('rotate-180', !hidden);
+};
+document.getElementById('btn-more-gen').onclick = () => {
+  const hidden = document.getElementById('more-gen').classList.toggle('hidden');
+  document.getElementById('more-gen-chevron').classList.toggle('rotate-180', !hidden);
+};
+
+document.getElementById('btn-add-char').onclick = () => {
+  flushSave();
+  doc = Core.addCharacter(doc, '');
+  currentCharId = doc.characters[doc.characters.length - 1].id;
+  render(); UI.toast('已添加新角色', 'success');
+};
+
+/* ---------- AI 推荐角色（选角导演）：基于选题 + 剧本 + 人物设定 + 口播人数 ---------- */
+/* 按角色位分组（slot A/B/C）；旧数据无 slot 时按姓名各自成组，行为退化为逐个添加 */
+function recoGroups() {
+  const groups = new Map();
+  (doc.charRecos || []).forEach(r => { const k = r.slot || ('n:' + (r.name || '').trim()); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); });
+  return groups;
+}
+/* 每个未填满的角色位取最新一批候选；已有采纳角色的位视为已填满，不再重复添加 */
+function slotPicks() {
+  const existing = new Set((doc.characters || []).map(c => (c.name || '').trim()).filter(Boolean));
+  const picks = [];
+  recoGroups().forEach(list => {
+    if (list.some(r => existing.has((r.name || '').trim()))) return;
+    picks.push(list.reduce((a, b) => (Number(b.batch) || 0) >= (Number(a.batch) || 0) ? b : a));
+  });
+  return picks;
+}
+function renderRecos() {
+  const recos = doc.charRecos || [];
+  document.getElementById('reco-card').classList.toggle('hidden', !recos.length);
+  document.getElementById('reco-count').textContent = String(recos.length);
+  const existing = new Set((doc.characters || []).map(c => (c.name || '').trim()).filter(Boolean));
+  const addedCount = recos.filter(r => existing.has((r.name || '').trim())).length;
+  document.getElementById('reco-added').textContent = addedCount ? '已添加 ' + addedCount + '/' + recos.length : '未添加';
+  document.getElementById('reco-body').classList.toggle('hidden', recoHidden);
+  document.getElementById('reco-toggle-label').textContent = recoHidden ? '展开' : '收起';
+  document.getElementById('reco-toggle-chevron').classList.toggle('rotate-180', !recoHidden);
+  const list = document.getElementById('reco-list');
+  const slotAdded = new Set(recos.filter(r => existing.has((r.name || '').trim())).map(r => r.slot).filter(Boolean));
+  list.innerHTML = recos.map((r, i) => {
+    const name = (r.name || '').trim();
+    const added = existing.has(name);
+    const open = recoOpen.has(name);
+    const isAlt = !added && r.slot && slotAdded.has(r.slot);
+    return '<div class="min-w-0 rounded-xl border border-violet-100 bg-white px-3 py-2.5">' +
+      '<div class="flex min-w-0 items-center gap-1.5">' +
+      '<span class="truncate text-sm font-bold text-slate-800">' + Core.esc(r.name || '未命名') + '</span>' +
+      (r.slot ? '<span class="shrink-0 rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600" title="对应剧本说话人角色' + Core.esc(r.slot) + '">' + Core.esc(r.slot) + ' 位</span>' : '') +
+      (isAlt ? '<span class="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-700" title="该角色位已有采纳角色，此候选为备选方案">备选</span>' : '') +
+      (r.role ? '<span class="max-w-[110px] shrink-0 truncate rounded bg-violet-50 px-1.5 py-0.5 text-[10px] text-violet-600" title="' + Core.esc(r.role) + '">' + Core.esc(r.role) + '</span>' : '') +
+      '<span class="ml-auto shrink-0">' +
+      (added
+        ? '<span class="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">已添加</span> <button data-overwrite="' + i + '" class="rounded-lg border border-violet-300 bg-white px-2 py-1 text-[11px] font-medium text-violet-700 hover:bg-violet-50" title="用新推荐覆盖该角色档案">覆盖</button>'
+        : '<button data-adopt="' + i + '" class="rounded-lg bg-violet-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-violet-700" title="添加为角色并预填档案">+ 添加</button>') +
+      ' <button data-droprec="' + i + '" class="rounded-md px-1 py-1 text-[11px] text-slate-300 hover:text-rose-500" title="移除该推荐（不影响已添加的角色）">✕</button>' +
+      '</span></div>' +
+      (r.appearance ? '<p class="' + (open ? '' : 'clamp2 ') + 'mt-1 break-words text-[11px] leading-4 text-slate-500" title="' + Core.esc(r.appearance) + '">' + Core.esc(r.appearance) + '</p>' : '') +
+      (r.reason ? '<p class="mt-0.5 truncate text-[11px] leading-4 text-violet-500" title="' + Core.esc(r.reason) + '">理由：' + Core.esc(r.reason) + '</p>' : '') +
+      '<button data-recodetail="' + Core.esc(name) + '" class="mt-1 text-[10px] text-slate-400 hover:text-violet-600">' + (open ? '收起详情 ▴' : '详情 ▾') + '</button>' +
+      (open ? '<div class="mt-1 space-y-0.5 border-t border-slate-100 pt-1.5 text-[11px] leading-4 text-slate-500">' +
+        (r.personality ? '<p><span class="text-slate-400">气质：</span>' + Core.esc(r.personality) + '</p>' : '') +
+        (r.voice ? '<p><span class="text-slate-400">音色：</span>' + (r.voiceType ? '[' + Core.esc(r.voiceType) + '] ' : '') + Core.esc(r.voice) + '</p>' : '') +
+        (r.details ? '<div class="flex flex-wrap items-start gap-1"><span class="shrink-0 text-slate-400">造型：</span>' + r.details.split(/[；;]/).map(s => s.trim()).filter(Boolean).map(s => '<span class="max-w-full break-words rounded bg-slate-50 px-1.5 py-0.5 text-[10px] leading-4 text-slate-600">' + Core.esc(s) + '</span>').join('') + '</div>' : '') +
+        (!r.personality && !r.details && !r.voice ? '<p class="text-slate-300">暂无更多设定</p>' : '') +
+        '</div>' : '') +
+      '</div>';
+  }).join('');
+  list.querySelectorAll('[data-adopt]').forEach(b => b.onclick = () => adoptReco(Number(b.dataset.adopt)));
+  list.querySelectorAll('[data-overwrite]').forEach(b => b.onclick = () => overwriteReco(Number(b.dataset.overwrite)));
+  list.querySelectorAll('[data-droprec]').forEach(b => b.onclick = () => {
+    doc = Core.removeCharReco(doc, Number(b.dataset.droprec));
+    refresh(); UI.toast('已移除该推荐', 'success');
+  });
+  list.querySelectorAll('[data-recodetail]').forEach(b => b.onclick = () => {
+    const n = b.dataset.recodetail;
+    recoOpen.has(n) ? recoOpen.delete(n) : recoOpen.add(n);
+    renderRecos(); UI.icons();
+  });
+  document.getElementById('btn-reco-all').classList.toggle('hidden', slotPicks().length === 0);
+}
+
+/* 造型细节控长：压缩空白；超 160 字在最后一个分号处整项截断，避免截碎语义 */
+function normDetails(s) {
+  let t = String(s || '').replace(/\s+/g, ' ').trim();
+  if (t.length > 160) { const cut = t.lastIndexOf('；', 160); t = cut > 40 ? t.slice(0, cut) : t.slice(0, 160); }
+  return t;
+}
+function recoProfile(r) {
+  const d = (r.details || '').trim();
+  const head = r.role && !/身份\s*[:：]/.test(d) ? '身份：' + r.role : '';
+  return { appearance: r.appearance || '', personality: r.personality || '', details: [head, d].filter(Boolean).join('；') };
+}
+/* 音色推荐：voiceType 只接受内置音色库名称（避免脏值进下拉框）；明细控长 ≤200 字 */
+function recoVoice(r) {
+  const t = String(r.voiceType || '').trim();
+  const type = VOICE_DEFAULTS.some(v => v.name === t) ? t : '';
+  return { type, desc: String(r.voice || '').trim().slice(0, 200) };
+}
+
+/* 采纳单个推荐：同名跳过；首个角色仍是空白占位时直接填充，避免留下未命名空角色卡住锁定 */
+function addRecoChar(r) {
+  const name = (r.name || '').trim();
+  if (!name) return null;
+  if ((doc.characters || []).some(c => (c.name || '').trim() === name)) return null;
+  const chars = doc.characters || [];
+  const c0 = chars[0];
+  const blank = chars.length === 1 && c0 && !c0.name && !c0.locked && !(c0.refImages || []).length && !c0.profile.appearance && !c0.profile.personality && !(c0.profile.details || '');
+  if (blank) {
+    doc = Core.saveCharacterById(doc, c0.id, name, recoProfile(r), recoVoice(r));
+    currentCharId = c0.id;
+  } else {
+    doc = Core.addCharacter(doc, name, recoProfile(r), recoVoice(r));
+    currentCharId = doc.characters[doc.characters.length - 1].id;
+  }
+  return name;
+}
+
+function adoptReco(i) {
+  const r = (doc.charRecos || [])[i];
+  if (!r) return;
+  flushSave();
+  const name = addRecoChar(r);
+  if (!name) { UI.toast('同名角色已存在，如需更新请点「覆盖档案」', 'error'); refresh(); return; }
+  render(); UI.toast('已添加角色「' + name + '」，档案已预填，可直接生成三视图定妆图', 'success');
+}
+
+/* 覆盖档案：用新推荐更新同名已有角色的外形/气质/造型；定妆图与锁定状态保留 */
+async function overwriteReco(i) {
+  const r = (doc.charRecos || [])[i];
+  if (!r) return;
+  flushSave();
+  const name = (r.name || '').trim();
+  const c = (doc.characters || []).find(x => (x.name || '').trim() === name);
+  if (!c) { UI.toast('未找到同名角色，请直接点「添加为角色」', 'error'); refresh(); return; }
+  const hadDownstream = c.locked && doc.shots.some(s => (s.storyboard && s.storyboard.url) || (s.video && s.video.url));
+  const ok = await UI.confirm({
+    title: '覆盖「' + name + '」的档案？',
+    body: '将用本次推荐覆盖该角色的外形描述 / 性格气质 / 造型细节 / 声音设定；定妆图与锁定状态保留。' + (hadDownstream ? '该角色已锁定且已有分镜图 / 视频，覆盖后将全部失效，需重新生成。' : '覆盖后建议重新生成三视图定妆图。'),
+    ok: '覆盖档案'
+  });
+  if (!ok) return;
+  doc = Core.saveCharacterById(doc, c.id, c.name, recoProfile(r), recoVoice(r));
+  currentCharId = c.id;
+  render();
+  if (hadDownstream) UI.toast('已覆盖「' + name + '」的档案：已有分镜图 / 视频已失效，需重新生成', 'error');
+  else UI.toast('已覆盖「' + name + '」的档案，可重新生成三视图定妆图', 'success');
+}
+
+async function genRecos(btn) {
+  if (!doc.script.text && !doc.idea) { UI.toast('请先在页面 1 选定选题，或在页面 2 生成 / 填写剧本，再推荐角色', 'error'); return; }
+  try {
+    UI.busy(btn, true, '选角导演推荐中…');
+    const raw = await API.aiChat([{ role: 'user', content: API.characterRecommendPrompt(doc, (doc.charRecos || []).map(r => r.name)) }]);
+    const arr = API.extractJSON(raw);
+    const recos = (Array.isArray(arr) ? arr : []).map((r, i) => ({
+      name: String(r.name || '').trim(), role: String(r.role || '').trim(),
+      slot: /^[ABC]$/.test(String(r.slot || '').trim().toUpperCase()) ? String(r.slot).trim().toUpperCase() : String.fromCharCode(65 + Math.min(i, 2)),
+      appearance: String(r.appearance || '').trim(), personality: String(r.personality || '').trim(),
+      details: normDetails(r.details), voiceType: String(r.voiceType || '').trim(), voice: String(r.voice || '').trim(), reason: String(r.reason || '').trim()
+    })).filter(r => r.name).slice(0, 6);
+    if (!recos.length) throw new Error('AI 未返回有效角色推荐，请重试');
+    const before = new Set((doc.charRecos || []).map(r => (r.name || '').trim()));
+    const fresh = recos.filter(r => !before.has(r.name)).length;
+    doc = Core.addCharRecos(doc, recos);
+    recoHidden = false;
+    renderRecos(); UI.icons();
+    const want = doc.script.format === 'duo' ? 2 : doc.script.format === 'trio' ? 3 : 1;
+    const cut = recos.length < want ? '；AI 输出被截断，仅恢复 ' + recos.length + '/' + want + ' 个，可再生成一批补齐' : '';
+    UI.toast((fresh
+      ? '本批推荐 ' + recos.length + ' 个（新增 ' + fresh + '、同名更新 ' + (recos.length - fresh) + '），候选共 ' + doc.charRecos.length + ' 条'
+      : '本批与已有候选同名，已原位更新；再生成一批会自动避开已有姓名') + cut, 'success');
+  } catch (e) { Core.logError('AI推荐角色', e.message); UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
+}
+
+document.getElementById('btn-recommend').onclick = async (ev) => {
+  const btn = ev.currentTarget;
+  if ((doc.charRecos || []).length) {
+    const ok = await UI.confirm({ title: '再生成一批推荐？', body: '将再次调用 AI，在现有 ' + doc.charRecos.length + ' 条候选基础上追加新一批（同名推荐以最新为准，已添加的角色不受影响）。只想查看现有推荐，展开下方「AI 推荐角色」面板即可。', ok: '再生成一批' });
+    if (!ok) return;
+  }
+  genRecos(btn);
+};
+document.getElementById('btn-reco-toggle').onclick = () => { recoHidden = !recoHidden; renderRecos(); UI.icons(); };
+document.getElementById('btn-reco-clear').onclick = async () => {
+  const ok = await UI.confirm({ title: '清空全部推荐？', body: '仅清空推荐候选列表，已添加的角色及其档案不受影响。', ok: '清空', danger: true });
+  if (!ok) return;
+  doc = Core.clearCharRecos(doc);
+  recoHidden = false;
+  refresh(); UI.toast('推荐候选已清空', 'success');
+};
+document.getElementById('btn-reco-regen').onclick = (ev) => genRecos(ev.currentTarget);
+document.getElementById('btn-reco-all').onclick = () => {
+  flushSave();
+  const picks = slotPicks();
+  if (!picks.length) { UI.toast('各角色位均已采纳，无需重复添加；想换人可删除角色后再添加备选', 'error'); refresh(); return; }
+  let n = 0; const names = [];
+  picks.forEach(r => { const name = addRecoChar(r); if (name) { n++; names.push((r.slot ? r.slot + '位·' : '') + name); } });
+  if (!n) { UI.toast('推荐角色均已存在，无需重复添加', 'error'); refresh(); return; }
+  render(); UI.toast('已按角色位采纳最新候选：' + names.join('、') + '（同位旧候选保留为备选）', 'success');
+};
+
+document.getElementById('btn-add-url').onclick = async () => {
+  const c = currentChar(); if (!c) return;
+  const url = document.getElementById('f-imgurl').value.trim();
+  if (!/^https?:\/\//.test(url)) { UI.toast('请填写 http(s) 公网图片 URL', 'error'); return; }
+  flushSave();
+  const m = await Core.transferMedia(url, { projectId: doc.id, kind: 'character' });
+  doc = Core.addCharacterImageById(doc, c.id, m.url, document.getElementById('f-urlview').value, { transferred: m.ok, srcUrl: m.srcUrl || '' });
+  document.getElementById('f-imgurl').value = ''; refresh();
+  UI.toast('已添加定妆图 URL' + (m.ok && !m.already ? '（已转存 R2 永久链接）' : ''), 'success');
+  if (!m.ok && !m.skipped) UI.toast('转存 R2 失败，已保留原链接：' + m.error + '（可在设置→数据与诊断补转存）', 'error');
+};
+
+async function genImage(btn, mode) {
+  const c = currentChar(); if (!c) return;
+  if (!UI.needFdaiKey()) return;
+  try {
+    flushSave();
+    let prompt, size, view;
+    if (mode === 'sheet') {
+      // 专业三视图：影视角色资产规范模板，固定 16:9 横版（三像并列）
+      prompt = API.characterSheetPrompt(doc, c); size = '16:9'; view = 'sheet';
+    } else {
+      view = document.getElementById('f-view').value;
+      prompt = API.characterPrompt(doc, c);
+      if (view !== 'front') prompt += ' 展示' + VIEW_LABEL[view] + '视角。';
+      size = doc.basics.ratio;
+    }
+    UI.busy(btn, true, mode === 'sheet' ? '三视图生成中（约 10-90 秒）…' : '生成中（约 10-60 秒）…');
+    const url = await API.genImage(prompt, [], size);
+    const m = await Core.transferMedia(url, { projectId: doc.id, kind: 'character' });
+    doc = Core.addCharacterImageById(doc, c.id, m.url, view, { transferred: m.ok, srcUrl: m.srcUrl || '' });
+    refresh();
+    UI.toast((mode === 'sheet' ? '三视图定妆图已生成' : '定妆图已生成') + (m.ok && !m.already ? '（已转存 R2 永久链接）' : '（只存 URL）'), 'success');
+    if (!m.ok && !m.skipped) UI.toast('转存 R2 失败，已保留原链接：' + m.error + '（可在设置→数据与诊断补转存）', 'error');
+  } catch (e) { Core.logError('定妆图生成', e.message); UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
+}
+
+document.getElementById('btn-gen-sheet').onclick = (ev) => genImage(ev.currentTarget, 'sheet');
+document.getElementById('btn-gen-single').onclick = (ev) => genImage(ev.currentTarget, 'single');
+
+/* 剧本需要的说话人数：取口播形式与正文中实际出现的 角色A/B/C 标注的较大值 */
+function requiredSpeakers(d) {
+  const labels = new Set((String(d.script.text || '').match(/角色[ABC]\s*[:：]/g) || []).map(s => s.replace(/[^ABC]/g, '')));
+  const byFormat = d.script.format === 'duo' ? 2 : d.script.format === 'trio' ? 3 : 1;
+  return Math.max(byFormat, labels.size);
+}
+
+document.getElementById('btn-lock').onclick = async () => {
+  try {
+    if (Core.isProcess(doc)) { location.href = 'product.html?id=' + encodeURIComponent(doc.id); return; } // 商品过程模式跳过角色档案
+    flushSave();
+    const chars = doc.characters || [];
+    const unlocked = chars.filter(c => !c.name || !(c.refImages || []).some(i => /^https?:\/\//.test(i.url || '')));
+    if (unlocked.length) {
+      const names = unlocked.map(c => c.name || '未命名角色').join('、');
+      UI.toast('这些角色还缺名称或公网定妆图：' + names, 'error'); return;
+    }
+    const need = requiredSpeakers(doc);
+    const short = chars.length < need;
+    const ok = await UI.confirm(short
+      ? { title: '角色少于剧本说话人，仍要锁定？', body: '剧本需要 ' + need + ' 个说话人，当前只有 ' + chars.length + ' 个角色。继续的话，其他说话人的台词会由现有角色说出（或转为旁白），画面不会出现第 2 个人。建议先「AI 推荐」或「添加」补齐角色并生成定妆图；若你打算一人分饰多角 / 旁白处理，可继续锁定。', ok: '仍要锁定', danger: true }
+      : { title: '锁定全部角色？', body: '锁定后进入产品资产环节。之后修改档案会使已有分镜图 / 视频失效。', ok: '锁定并继续' });
+    if (!ok) return;
+    chars.forEach(c => { c.locked = true; c.lockedAt = Date.now(); });
+    doc.status = 'character_ready';
+    doc = Core.save(doc);
+    location.href = 'product.html?id=' + encodeURIComponent(doc.id);
+  } catch (e) { UI.toast(e.message, 'error'); }
+};
+
+if (doc) {
+  if (!doc.characters || !doc.characters.length) doc.characters = [{ id: 'c1', name: '', profile: { appearance: '', personality: '', details: '' }, voice: { type: '', desc: '' }, refImages: [], locked: false, lockedAt: 0 }];
+  currentCharId = doc.characters[0].id;
+  recoHidden = (doc.charRecos || []).length > 0; // 重开页面默认收起，标题行保留数量与进度
+  document.getElementById('link-back').href = 'script.html?id=' + encodeURIComponent(doc.id);
+  if (Core.isProcess(doc)) {
+    document.getElementById('process-banner').classList.remove('hidden');
+    document.getElementById('lock-label').textContent = '跳过角色，前往产品资产';
+    document.getElementById('link-skip-product').href = 'product.html?id=' + encodeURIComponent(doc.id);
+  }
+  UI.header(); UI.stepper(doc, 3); render();
+}
+</script>
+<script data-name="icon-init">lucide.createIcons();</script>
+</body>
+</html>

@@ -15,5 +15,14 @@ binding = "DB"
 database_name = "xupppersonale"             # 你的 D1 数据库名称
 database_id = "c743aead-2609-4516-9a5f-d5228058416e" # 你的 D1 Database ID
 
+# 媒体转存：图片/视频生成后由 Worker 拉取写入 R2，D1 只存永久 URL
+# 绑定直连桶，无需 API 密钥；推 GitHub 自动部署即生效
+[[r2_buckets]]
+binding = "MEDIA"                           # 勿用 ASSETS（已被静态资源占用）
+bucket_name = "video-studio"                # 你的 R2 桶名称
+
+[vars]
+R2_PUBLIC_BASE = "https://pub-24d515b2f23d4461b05ecd6f68b3bb9d.r2.dev" # 桶的公共开发 URL（Settings → Public Development URL）
+
 [observability]
 enabled = true                              # Workers Logs：Dashboard → Worker → Logs 可查线上请求与报错

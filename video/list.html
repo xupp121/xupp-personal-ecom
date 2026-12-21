@@ -1,0 +1,138 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<style data-remove-only-penpot>html { visibility: hidden; }</style>
+<script data-remove-only-penpot src="https://devsecops.midea.com/designResource/tailwind/preview-hack-1.0.js"></script>
+<link rel="stylesheet" href="https://devsecops.midea.com/designResource/tailwind/tailwind.min.css" />
+<script src="https://devsecops.midea.com/designResource/tailwind/runtime.js"></script>
+<script src="https://devsecops.midea.com/designResource/lucide/package/dist/umd/lucide.min.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="best-print-width" content="1920">
+<meta name="best-print-height" content="1080">
+<meta name="device-type" content="pc">
+<title>我的项目 · AI 带货视频工坊</title>
+<style>body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif; }</style>
+</head>
+<body class="min-h-screen bg-gradient-to-b from-sky-50 via-slate-50 to-sky-50 text-slate-700" data-name="project-list-body">
+<div class="mx-auto max-w-[1440px] px-6 py-6" data-name="project-list-page">
+<header id="app-header" data-name="page-header"></header>
+<main data-name="project-list-main">
+  <div class="mb-4 flex flex-wrap items-center gap-3" data-name="title-row">
+    <span class="rounded-lg bg-sky-600 px-2.5 py-1 text-xs font-bold text-white" data-name="entry-badge">入口页</span>
+    <h1 class="text-lg font-bold text-slate-800" data-name="page-title">我的项目</h1>
+    <p class="text-xs text-slate-500" data-name="page-goal">找到项目 → 继续编辑（按状态自动落点）→ 流程页内用步骤条回退修改上游</p>
+    <span class="ml-auto rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs text-amber-700" data-name="dev-note">数据存本机浏览器 · 图片/视频只存 URL</span>
+  </div>
+  <div class="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-sky-100 bg-white px-4 py-3 shadow-sm" data-name="toolbar">
+    <label class="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2" data-name="search-label"><i data-lucide="search" class="h-4 w-4 text-slate-400" data-name="search-icon"></i><input id="q" type="text" placeholder="搜索项目名称 / 项目 ID" class="w-56 bg-transparent text-xs focus:outline-none" data-name="search-input"></label>
+    <div id="filters" class="flex items-center gap-1.5" data-name="filter-group"></div>
+    <label class="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm text-slate-600 hover:border-sky-300" data-name="import-label"><i data-lucide="upload" class="h-4 w-4" data-name="import-icon"></i>导入项目包<input id="import-file" type="file" accept=".json,application/json" class="hidden" data-name="import-input"></label>
+    <a href="setup.html" class="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow hover:bg-sky-700" data-name="new-link"><i data-lucide="plus" class="h-4 w-4" data-name="new-icon"></i>新建项目</a>
+  </div>
+  <div id="grid" class="grid gap-4 md:grid-cols-2" data-name="project-grid"></div>
+  <div id="empty" class="hidden rounded-2xl border border-dashed border-sky-200 bg-white/60 p-12 text-center" data-name="empty-state">
+    <i data-lucide="folder-open" class="mx-auto mb-3 h-10 w-10 text-sky-300" data-name="empty-icon"></i>
+    <p class="mb-1 text-sm font-bold text-slate-700" data-name="empty-title">还没有项目</p>
+    <p class="mb-4 text-xs text-slate-400" data-name="empty-desc">新建一个带货视频项目，或导入之前导出的项目包（.videopkg.json）</p>
+    <a href="setup.html" class="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-5 py-2 text-sm font-medium text-white shadow hover:bg-sky-700" data-name="empty-new-link"><i data-lucide="plus" class="h-4 w-4" data-name="empty-new-icon"></i>新建项目</a>
+  </div>
+</main>
+<p class="mt-6 text-center text-xs text-slate-400" data-name="boundary-footnote">本系统只产出分镜视频片段素材包 · 成片合成 / 配音 / 字幕请在剪映完成 · 数据保存在本机浏览器</p>
+</div>
+<div id="ui-modal-root" data-name="modal-root"></div>
+<div id="ui-toast-root" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2" data-name="toast-root"></div>
+<script src="assets/core.js"></script>
+<script src="assets/api.js"></script>
+<script src="assets/ui.js"></script>
+<script data-name="page-logic">
+let filter = 'all';
+const FILTERS = [
+  { key: 'all', label: '全部' },
+  { key: 'doing', label: '进行中' },
+  { key: 'draft', label: '待完善' },
+  { key: 'done', label: '已完成' }
+];
+function match(d) {
+  const q = document.getElementById('q').value.trim().toLowerCase();
+  if (q && !(d.name.toLowerCase().includes(q) || d.id.toLowerCase().includes(q))) return false;
+  if (filter === 'doing') return !d.archived && d.status !== 'draft' && d.status !== 'reviewed';
+  if (filter === 'draft') return d.status === 'draft';
+  if (filter === 'done') return d.status === 'reviewed' || d.archived;
+  return true;
+}
+function renderFilters(list) {
+  const count = k => list.filter(d => {
+    if (k === 'doing') return !d.archived && d.status !== 'draft' && d.status !== 'reviewed';
+    if (k === 'draft') return d.status === 'draft';
+    if (k === 'done') return d.status === 'reviewed' || d.archived;
+    return true;
+  }).length;
+  document.getElementById('filters').innerHTML = FILTERS.map(f =>
+    `<button type="button" data-f="${f.key}" class="rounded-full px-3 py-1 text-xs ${filter === f.key ? 'bg-sky-600 font-medium text-white' : 'border border-slate-200 bg-white text-slate-500 hover:border-sky-300'}" data-name="filter-${f.key}">${f.label} ${count(f.key)}</button>`).join('');
+  document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f; render(); });
+}
+function card(d) {
+  const doc = Core.load(d.id);
+  const shots = doc.shots.length ? `${doc.shots.length} 镜头 · ${doc.shots.reduce((a, s) => a + Number(s.duration || 0), 0)}s` : '未拆分镜';
+  const arch = d.archived;
+  return `<section class="rounded-2xl border ${arch ? 'border-slate-200 bg-slate-50/60' : 'border-sky-100 bg-white'} p-5 shadow-sm" data-name="project-card-${Core.esc(d.id)}">
+    <div class="mb-3 flex flex-wrap items-center gap-2" data-name="card-head">
+      <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-50 text-sky-600" data-name="card-iconbox"><i data-lucide="clapperboard" class="h-5 w-5" data-name="card-icon"></i></span>
+      <div data-name="card-title-box"><div class="text-sm font-bold text-slate-800" data-name="card-title">${Core.esc(d.name)}</div><div class="text-[11px] text-slate-400" data-name="card-id">${Core.esc(d.id)}</div></div>
+      <span class="ml-auto" data-name="card-badge">${UI.badge(d.status)}${arch ? ' <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-500" data-name="arch-badge">已归档</span>' : ''}</span>
+    </div>
+    <div class="mb-3 flex flex-wrap gap-1.5 text-[11px]" data-name="card-meta">
+      <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-slate-500" data-name="meta-ratio">${Core.esc(doc.basics.ratio)}</span>
+      <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-slate-500" data-name="meta-platform">${Core.esc(doc.basics.platform)}</span>
+      <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-slate-500" data-name="meta-style">${Core.esc(doc.basics.style)}</span>
+      <span class="rounded-full px-2.5 py-0.5 ${Core.isProcess(doc) ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}" data-name="meta-mode">${Core.modeLabel(doc)}</span>
+      <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-slate-500" data-name="meta-shots">${shots}</span>
+      <span class="ml-auto text-slate-400" data-name="meta-updated">更新于 ${Core.fmt(d.updatedAt)}</span>
+    </div>
+    <div class="mb-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-100" data-name="progress-track"><div class="h-full rounded-full ${arch ? 'bg-slate-300' : 'bg-sky-500'}" style="width:${d.progress}%" data-name="progress-bar"></div></div>
+    <div class="flex flex-wrap gap-2" data-name="card-actions">
+      <a href="${Core.landing(doc)}" class="inline-flex items-center gap-1.5 rounded-lg ${arch ? 'border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100' : 'bg-sky-600 text-white hover:bg-sky-700'} px-4 py-2 text-xs font-medium" data-name="continue-link"><i data-lucide="${arch ? 'eye' : 'play'}" class="h-3.5 w-3.5" data-name="continue-icon"></i>${arch ? '查看（只读）' : '继续编辑'}</a>
+      <button type="button" data-act="export" data-id="${Core.esc(d.id)}" class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="export-btn"><i data-lucide="download" class="h-3.5 w-3.5" data-name="export-btn-icon"></i>导出项目包</button>
+      <button type="button" data-act="dup" data-id="${Core.esc(d.id)}" class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="dup-btn"><i data-lucide="copy" class="h-3.5 w-3.5" data-name="dup-btn-icon"></i>复制</button>
+      <button type="button" data-act="arch" data-id="${Core.esc(d.id)}" class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="arch-btn"><i data-lucide="${arch ? 'archive-restore' : 'archive'}" class="h-3.5 w-3.5" data-name="arch-btn-icon"></i>${arch ? '取消归档' : '归档'}</button>
+      <button type="button" data-act="del" data-id="${Core.esc(d.id)}" class="ml-auto inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-rose-300 hover:text-rose-600" data-name="del-btn"><i data-lucide="trash-2" class="h-3.5 w-3.5" data-name="del-btn-icon"></i>删除</button>
+    </div>
+  </section>`;
+}
+function render() {
+  const list = Core.list();
+  renderFilters(list);
+  const shown = list.filter(match);
+  document.getElementById('grid').innerHTML = shown.map(card).join('');
+  document.getElementById('empty').classList.toggle('hidden', list.length > 0);
+  document.querySelectorAll('[data-act]').forEach(b => b.onclick = () => act(b.dataset.act, b.dataset.id));
+  UI.icons();
+}
+async function act(act, id) {
+  try {
+    if (act === 'export') { Core.download(id + '.videopkg.json', JSON.stringify(Core.exportPkg(id), null, 2), 'application/json'); UI.toast('项目包已导出（含全部 URL）', 'success'); }
+    if (act === 'dup') { const c = Core.duplicate(id); UI.toast('已复制为 ' + c.id, 'success'); render(); }
+    if (act === 'arch') { const d = Core.load(id); Core.setArchived(id, !d.archived); UI.toast(d.archived ? '已取消归档' : '已归档（只读）', 'success'); render(); }
+    if (act === 'del') {
+      const d = Core.load(id);
+      const n = d.shots ? d.shots.length : 0;
+      const detail = n ? `该项目已包含 ${n} 个镜头及脚本、角色、素材记录，` : '';
+      const ok = await UI.confirm({ title: `删除项目「${d.name}」？`, body: `${detail}删除后不可恢复，项目内的图片 / 视频文件将从 R2 <b>物理删除</b>（被其他项目共享的除外）。建议先「导出项目包」备份。`, ok: '删除', danger: true });
+      if (ok) { Core.remove(id); UI.toast('已删除「' + d.name + '」', 'success'); render(); }
+    }
+  } catch (e) { UI.toast(e.message, 'error'); }
+}
+document.getElementById('q').addEventListener('input', render);
+document.getElementById('import-file').addEventListener('change', async ev => {
+  const f = ev.target.files[0]; ev.target.value = '';
+  if (!f) return;
+  try { const obj = JSON.parse(await f.text()); const d = Core.importPkg(obj); UI.toast('已导入 ' + d.id, 'success'); render(); }
+  catch (e) { UI.toast('导入失败：' + e.message, 'error'); }
+});
+UI.header();
+render();
+</script>
+<script data-name="icon-init">lucide.createIcons();</script>
+</body>
+</html>

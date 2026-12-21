@@ -1,0 +1,363 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<style data-remove-only-penpot>html { visibility: hidden; }</style>
+<script data-remove-only-penpot src="https://devsecops.midea.com/designResource/tailwind/preview-hack-1.0.js"></script>
+<link rel="stylesheet" href="https://devsecops.midea.com/designResource/tailwind/tailwind.min.css" />
+<script src="https://devsecops.midea.com/designResource/tailwind/runtime.js"></script>
+<script src="https://devsecops.midea.com/designResource/lucide/package/dist/umd/lucide.min.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="best-print-width" content="1920">
+<meta name="best-print-height" content="1080">
+<meta name="device-type" content="pc">
+<title>视频生成 · AI 带货视频工坊</title>
+<style>body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif; }</style>
+</head>
+<body class="min-h-screen bg-gradient-to-b from-sky-50 via-slate-50 to-sky-50 text-slate-700" data-name="video-body">
+<div class="mx-auto max-w-[1440px] px-6 py-6" data-name="video-page">
+<header id="app-header" data-name="page-header"></header>
+<div id="app-stepper" data-name="stepper-wrap"></div>
+<main data-name="video-main">
+  <div class="mb-4 flex flex-wrap items-center gap-3" data-name="title-row">
+    <span class="rounded-lg bg-sky-600 px-2.5 py-1 text-xs font-bold text-white" data-name="page-num">页面 8</span>
+    <h1 class="text-lg font-bold text-slate-800" data-name="page-title">视频生成（试产 1 镜 → 批量）</h1>
+    <span id="proj-chip" class="text-xs text-slate-500" data-name="project-chip"></span>
+    <span id="mode-chip" class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs text-indigo-700" data-name="mode-chip"></span>
+  </div>
+  <section id="pilot-banner" class="mb-4 rounded-2xl border px-5 py-4" data-name="pilot-banner"></section>
+  <section class="mb-4 flex flex-wrap items-center gap-4 rounded-2xl border border-sky-100 bg-white px-5 py-3 shadow-sm" data-name="control-bar">
+    <span id="stats" class="text-xs text-slate-600" data-name="stats"></span>
+    <label class="flex items-center gap-1.5 text-xs text-slate-600" data-name="model-label">默认模型
+      <select id="f-video-model" class="max-w-[300px] rounded-lg border border-slate-200 px-2 py-1.5 text-xs" data-name="model-select">
+        <option value="">跟随设置配置</option>
+      </select>
+    </label>
+    <a href="settings.html#models" class="text-[11px] text-sky-600 hover:underline" data-name="model-manage-link">管理目录</a>
+    <span id="model-hint" class="text-[11px] text-slate-400" data-name="model-hint"></span>
+    <span id="cost-hint" class="text-[11px] font-medium text-slate-500" data-name="cost-hint"></span>
+    <label class="flex items-center gap-1.5 text-xs text-slate-600" data-name="conc-label">并发数
+      <select id="f-conc" class="rounded-lg border border-slate-200 px-2 py-1.5 text-xs" data-name="conc-select"><option value="1" data-name="conc-1">1</option><option value="2" data-name="conc-2">2</option><option value="3" data-name="conc-3">3</option></select>
+    </label>
+    <span class="text-xs text-slate-400" data-name="retry-hint">失败自动重试 ≤2 次 · 超时或刷新后「恢复查询」续等原任务，不重复扣费</span>
+    <button id="btn-batch" type="button" class="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-4 py-2 text-xs font-medium text-white hover:bg-sky-700" data-name="batch-btn"><i data-lucide="play" class="h-4 w-4" data-name="batch-icon"></i>开始批量生成</button>
+    <button id="btn-stop" type="button" class="hidden inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs text-rose-600 hover:bg-rose-50" data-name="stop-btn"><i data-lucide="square" class="h-4 w-4" data-name="stop-icon"></i>停止派发</button>
+  </section>
+  <div id="vg-grid" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-name="vg-grid"></div>
+  <p id="vg-empty" class="hidden rounded-2xl border border-sky-100 bg-white px-4 py-10 text-center text-xs text-slate-400 shadow-sm" data-name="vg-empty">暂无镜头，请先到分镜编排添加。</p>
+  <div id="ready-banner" class="mt-4 hidden items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4" data-name="ready-banner">
+    <i data-lucide="check-circle-2" class="h-5 w-5 text-emerald-600" data-name="ready-icon"></i>
+    <p class="text-sm font-medium text-emerald-700" data-name="ready-text">全部镜头视频已生成，进入评审与素材包导出。</p>
+    <a id="link-review-top" href="review.html" class="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700" data-name="ready-link">去评审导出<i data-lucide="arrow-right" class="h-4 w-4" data-name="ready-link-icon"></i></a>
+  </div>
+  <footer class="mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-sky-100 bg-white px-5 py-4 shadow-sm" data-name="action-bar">
+    <a id="link-back" href="storyboard.html" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm text-slate-600 hover:border-sky-300" data-name="back-link"><i data-lucide="arrow-left" class="h-4 w-4" data-name="back-icon"></i>上一步：分镜图</a>
+    <a id="link-review" href="review.html" class="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-5 py-2 text-sm font-medium text-white shadow hover:bg-sky-700" data-name="review-link">下一步：评审导出<i data-lucide="arrow-right" class="h-4 w-4" data-name="review-link-icon"></i></a>
+  </footer>
+</main>
+<p class="mt-6 text-center text-xs text-slate-400" data-name="boundary-footnote">本系统只产出分镜视频片段素材包 · 成片合成 / 配音 / 字幕请在剪映完成 · 数据保存在本机浏览器 · 视频只存 URL 请及时下载</p>
+</div>
+<div id="ui-modal-root" data-name="modal-root"></div>
+<div id="ui-toast-root" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2" data-name="toast-root"></div>
+<script src="assets/core.js"></script>
+<script src="assets/api.js"></script>
+<script src="assets/ui.js"></script>
+<script data-name="page-logic">
+let doc = UI.doc();
+let running = false, stopFlag = false;
+const V_META = {
+  pending: { label: '待生成', cls: 'bg-slate-100 text-slate-500' },
+  generating: { label: '生成中', cls: 'bg-amber-50 text-amber-700' },
+  success: { label: '已生成', cls: 'bg-emerald-50 text-emerald-700' },
+  failed: { label: '失败', cls: 'bg-rose-50 text-rose-700' }
+};
+/* 参考图下发唯一口径 Core.shotRefPlan：角色定妆图(按出场顺序) + 过程阶段参考图 + 产品主参考 + 本镜分镜图，与提示词 @图片N 编号严格一致 */
+function refsFor(s) {
+  return Core.shotRefPlan(doc, s, true).map(it => it.url).filter(u => /^https?:\/\//.test(u || ''));
+}
+function promptFor(s) {
+  const v2 = (Core.activeVideoProfile() || {}).videoMode === 'v2';
+  const base = (s.prompt.text || '').trim();
+  if (!base) return API.shotVideoPrompt(doc, s, v2);
+  if (v2 && !base.includes('@图片')) {
+    const head = Core.shotRefPlan(doc, s, true).map((it, i) => '@图片' + (i + 1) + ' 是' + it.label).join('，') + '。\n';
+    return head + base;
+  }
+  return base;
+}
+function curMeta() { return Core.videoModelMeta(doc.generation.videoModel); }
+/* 镜头级模型覆盖：镜头单独选择 > 项目默认模型 > 设置配置模型 */
+function shotModel(s) { return (s.video && s.video.model) || doc.generation.videoModel || ''; }
+function shotMeta(s) { return Core.videoModelMeta(shotModel(s)); }
+/* 目录模型约束校验（按本镜生效模型）：时长上限 / 参考图数量 / 仅图生视频；返回空串表示通过 */
+function modelIssue(s) {
+  const meta = shotMeta(s);
+  if (!meta) return '';
+  if (s.duration > meta.maxDuration) return s.id + '（' + meta.id + '）时长 ' + s.duration + 's 超出该模型上限 ' + meta.maxDuration + 's';
+  const refs = refsFor(s);
+  if (meta.maxImages && refs.length > meta.maxImages) return s.id + '（' + meta.id + '）参考图 ' + refs.length + ' 张超出该模型上限 ' + meta.maxImages + ' 张';
+  if (meta.requiresImage && !refs.length) return s.id + '（' + meta.id + '）仅支持图生视频，请先准备产品图 / 分镜图';
+  return '';
+}
+function isFirst(s) { return doc.shots.length && doc.shots[0].id === s.id; }
+function locked(s) { return doc.pilot.status !== 'passed' && !isFirst(s); }
+function cardHtml(s) {
+  const v = s.video; const m = V_META[v.status] || V_META.pending;
+  const lk = locked(s);
+  const pilotBtn = isFirst(s) && v.status === 'success' && doc.pilot.status !== 'passed'
+    ? '<button type="button" class="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-emerald-700" data-pilot="' + s.id + '" data-name="vg-pilot-' + s.id + '"><i data-lucide="badge-check" class="h-3.5 w-3.5" data-name="vg-pilot-icon-' + s.id + '"></i>试产合格，解锁批量</button>' : '';
+  let mainBtn = '';
+  if (v.status === 'pending' || v.status === 'failed') mainBtn = '<button type="button" class="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-[11px] font-medium text-sky-700 hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-40" data-gen="' + s.id + '" ' + (lk ? 'disabled' : '') + ' data-name="vg-gen-' + s.id + '"><i data-lucide="wand-2" class="h-3.5 w-3.5" data-name="vg-gen-icon-' + s.id + '"></i>' + (v.status === 'failed' ? '手动重试' : isFirst(s) && doc.pilot.status !== 'passed' ? '试产生成' : '生成') + '</button>';
+  else if (v.status === 'generating') mainBtn = '<button type="button" class="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-700 hover:bg-amber-100" data-resume="' + s.id + '" data-name="vg-resume-' + s.id + '"><i data-lucide="refresh-cw" class="h-3.5 w-3.5" data-name="vg-resume-icon-' + s.id + '"></i>恢复查询</button>';
+  else mainBtn = '<button type="button" class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] text-slate-500 hover:border-sky-300" data-regen="' + s.id + '" data-name="vg-regen-' + s.id + '"><i data-lucide="rotate-ccw" class="h-3.5 w-3.5" data-name="vg-regen-icon-' + s.id + '"></i>重新生成</button>';
+  const media = v.status === 'success' && v.url
+    ? `<video src="${Core.esc(v.url)}" controls preload="metadata" class="h-full w-full bg-black object-contain" data-name="vg-video-${s.id}"></video>`
+    : v.status === 'generating'
+      ? '<div class="flex h-full w-full flex-col items-center justify-center gap-2 text-xs text-amber-600" data-name="vg-loading-' + s.id + '"><i data-lucide="loader-2" class="h-6 w-6 animate-spin" data-name="vg-loading-icon-' + s.id + '"></i><span id="vg-prog-' + s.id + '" data-name="vg-prog-' + s.id + '">任务排队 / 生成中…</span></div>'
+      : '<div class="flex h-full w-full items-center justify-center text-xs ' + (lk ? 'text-slate-300' : 'text-slate-400') + '" data-name="vg-ph-' + s.id + '">' + (lk ? '试产通过后解锁' : v.status === 'failed' ? '生成失败，可重试' : '未生成') + '</div>';
+  /* 镜头级模型选择：默认跟随项目默认模型，可单独覆盖；附本镜费用预估与约束提示 */
+  const v1 = (Core.activeVideoProfile() || {}).videoMode === 'v1';
+  const sm = shotMeta(s);
+  const followLabel = '跟随默认' + (doc.generation.videoModel ? '（' + doc.generation.videoModel + '）' : '（设置配置）');
+  const modelOpts = '<option value="">' + Core.esc(followLabel) + '</option>' + Core.videoModels().map(m =>
+    '<option value="' + Core.esc(m.id) + '"' + ((v.model || '') === m.id ? ' selected' : '') + '>' + Core.esc(m.id + ' · ' + m.minDuration + '-' + m.maxDuration + 's · ¥' + m.price + '/' + (m.billing === 'second' ? '秒' : '次')) + '</option>').join('');
+  const shotCost = sm && v.status !== 'success' ? (sm.billing === 'second' ? '预估 ¥' + (sm.price * Number(s.duration || 0)).toFixed(2) : '预估 ¥' + sm.price.toFixed(2) + '/次') : '';
+  const issue = modelIssue(s);
+  return `
+  <section class="overflow-hidden rounded-2xl border ${v.status === 'success' ? 'border-emerald-200' : v.status === 'failed' ? 'border-rose-200' : 'border-sky-100'} bg-white shadow-sm ${lk ? 'opacity-70' : ''}" data-name="vg-card-${s.id}">
+    <div class="flex items-center gap-2 px-4 pt-3" data-name="vg-head-${s.id}">
+      <span class="rounded-lg bg-slate-800 px-2 py-0.5 text-xs font-bold text-white" data-name="vg-id-${s.id}">${s.id}</span>
+      <span class="rounded-full px-2 py-0.5 text-[10px] ${m.cls}" data-name="vg-status-${s.id}">${m.label}${v.version ? ' v' + v.version : ''}</span>
+      ${isFirst(s) && doc.pilot.status !== 'passed' ? '<span class="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] text-violet-700" data-name="vg-pilot-chip-' + s.id + '">试产镜头</span>' : ''}
+      <span class="ml-auto text-[10px] text-slate-400" data-name="vg-dur-${s.id}">${s.duration}s · ${doc.basics.ratio}</span>
+    </div>
+    <div class="relative mx-4 mt-2 aspect-video overflow-hidden rounded-xl bg-slate-100" data-name="vg-mediabox-${s.id}">${media}</div>
+    <p class="mx-4 mt-2 line-clamp-1 text-[11px] text-slate-500" data-name="vg-scene-${s.id}">${Core.esc(s.scene || s.dialogue || '—')}</p>
+      ${Core.isProcess(doc) ? `<p class="mx-4 mt-0.5 text-[10px] text-slate-400" data-name="vg-cast-${s.id}">阶段：${Core.stageLabel(s.stage) || '成品展示'} · 无人出镜 · 旁白</p>` : (doc.characters || []).length > 1 ? `<p class="mx-4 mt-0.5 text-[10px] text-slate-400" data-name="vg-cast-${s.id}">出场：${Core.esc(Core.shotCast(doc, s).map(c => c.name || '未命名').join('、')) || '空镜'} · 说话：${Core.esc(s.dialogue ? Core.speakerName(doc, s) : '无口播')}</p>` : ''}
+    <p class="mx-4 mt-0.5 min-h-[1rem] text-[10px] text-slate-400" id="vg-msg-${s.id}" data-name="vg-msg-${s.id}">${v.taskId && v.status === 'generating' ? '任务 ' + Core.esc(v.taskId) : ''}</p>
+    <div class="flex flex-wrap items-center gap-1.5 px-4 pt-1" data-name="vg-model-row-${s.id}">
+      <span class="shrink-0 text-[10px] text-slate-400">模型</span>
+      <select data-mshot="${s.id}" class="min-w-0 flex-1 rounded-lg border border-slate-200 px-1.5 py-1 text-[11px]" data-name="vg-model-${s.id}" ${v1 ? 'disabled' : ''}>${modelOpts}</select>
+      <span class="shrink-0 text-[10px] text-slate-400" data-name="vg-cost-${s.id}">${shotCost}</span>
+    </div>
+    <p class="mx-4 min-h-[0.875rem] pt-0.5 text-[10px] ${issue ? 'text-amber-600' : 'text-slate-300'}" data-name="vg-issue-${s.id}">${Core.esc(issue)}</p>
+    <div class="flex flex-wrap items-center gap-2 px-4 py-3" data-name="vg-ops-${s.id}">
+      ${mainBtn}${pilotBtn}
+      ${v.url ? '<a href="' + Core.esc(v.url) + '" target="_blank" rel="noopener" class="ml-auto text-[11px] text-sky-600 hover:underline" data-name="vg-open-' + s.id + '">视频 URL</a>' : ''}
+    </div>
+  </section>`;
+}
+function render() {
+  document.getElementById('proj-chip').textContent = doc.name + '（' + doc.id + '）';
+  const vp = Core.activeVideoProfile();
+  document.getElementById('mode-chip').textContent = vp
+    ? (vp.videoMode === 'v1' ? 'v1 · ' + (vp.v1Model || '未填模型') : 'v2 · ' + (doc.generation.videoModel || vp.videoModel || '未填模型'))
+    : '未启用视频配置';
+  const sel = document.getElementById('f-video-model');
+  /* 选项来自设置页「视频模型目录」；项目默认或镜头单独选的模型被删除时归一为跟随上级 */
+  const models = Core.videoModels();
+  let dirty = false;
+  if (doc.generation.videoModel && !models.some(m => m.id === doc.generation.videoModel)) { doc.generation.videoModel = ''; dirty = true; }
+  doc.shots.forEach(s => { if (s.video.model && !models.some(m => m.id === s.video.model)) { s.video.model = ''; dirty = true; } });
+  if (dirty) Core.save(doc);
+  sel.innerHTML = '<option value="">跟随设置配置</option>' + models.map(m =>
+    '<option value="' + Core.esc(m.id) + '">' + Core.esc(m.id + ' · ' + m.minDuration + '-' + m.maxDuration + 's · ¥' + m.price + '/' + (m.billing === 'second' ? '秒' : '次')) + '</option>').join('');
+  sel.value = doc.generation.videoModel || '';
+  sel.disabled = !!(vp && vp.videoMode === 'v1');
+  const meta = curMeta();
+  document.getElementById('model-hint').textContent = vp && vp.videoMode === 'v1'
+    ? '当前配置为 v1（veo/omni），目录模型需 v2 配置'
+    : meta ? meta.note : '默认模型供未单独设置的镜头使用；每个镜头卡片可单独覆盖';
+  const over = doc.shots.filter(s => modelIssue(s));
+  const queue = doc.shots.filter(s => s.video.status !== 'success');
+  /* 费用按各镜生效模型分别计价后汇总；跟随配置且目录无记录的镜头不计价 */
+  let cost = '';
+  if (queue.length) {
+    const groups = {}; let unknown = 0;
+    queue.forEach(s => {
+      const m = shotMeta(s);
+      if (!m) { unknown++; return; }
+      const g = groups[m.id] || (groups[m.id] = { meta: m, n: 0, secs: 0 });
+      g.n++; g.secs += Number(s.duration || 0);
+    });
+    const gs = Object.values(groups);
+    let total = 0; const parts = [];
+    gs.forEach(g => { const amt = g.meta.billing === 'second' ? g.meta.price * g.secs : g.meta.price * g.n; total += amt; parts.push(g.meta.id + ' ' + g.n + '镜 ¥' + amt.toFixed(2)); });
+    if (gs.length) {
+      cost = '待生成 ' + queue.length + ' 镜预估 ¥' + total.toFixed(2);
+      if (gs.length === 1) { const g = gs[0]; cost += g.meta.billing === 'second' ? '（' + g.secs + 's × ¥' + g.meta.price + '/秒）' : '（' + g.n + ' 次 × ¥' + g.meta.price + '/次）'; }
+      else cost += '（' + parts.join(' + ') + '）';
+    }
+    if (unknown) cost += (cost ? ' · ' : '') + unknown + ' 镜跟随配置未计价';
+  }
+  if (over.length) cost += (cost ? ' · ' : '') + '⚠ ' + over.length + ' 镜不符合所选模型约束';
+  const ch = document.getElementById('cost-hint');
+  ch.textContent = cost;
+  ch.className = 'text-[11px] font-medium ' + (over.length ? 'text-amber-600' : 'text-slate-500');
+  const banner = document.getElementById('pilot-banner');
+  if (doc.pilot.status !== 'passed') {
+    banner.className = 'mb-4 flex items-start gap-2 rounded-2xl border border-violet-200 bg-violet-50 px-5 py-4';
+    banner.innerHTML = '<i data-lucide="flask-conical" class="mt-0.5 h-4 w-4 shrink-0 text-violet-500" data-name="pilot-banner-icon"></i><p class="text-xs leading-5 text-violet-800" data-name="pilot-banner-text"><b>试产门禁：</b>先只生成第 1 个镜头（' + (doc.shots[0] ? doc.shots[0].id : '—') + '），人工检查' + (Core.isProcess(doc) ? '产品外观 / 阶段画面与参考图一致 / 无真人出镜（手部操作除外）/ 工艺动作' : '角色一致性 / 产品外观 / 动作') + '后点「试产合格」，再解锁批量生成，避免整批返工。</p>';
+  } else {
+    banner.className = 'mb-4 flex items-start gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4';
+    banner.innerHTML = '<i data-lucide="badge-check" class="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" data-name="pilot-banner-icon"></i><p class="text-xs leading-5 text-emerald-800" data-name="pilot-banner-text">试产已通过（' + Core.fmt(doc.pilot.confirmedAt) + '），批量生成已解锁。生成结果自动转存 R2 永久链接（未启用云端时仅存临时 URL，请及时在评审页下载）。</p>';
+  }
+  const st = Core.videoStats(doc);
+  document.getElementById('stats').textContent = '共 ' + st.total + ' 镜 · 成功 ' + st.ok + ' · 生成中 ' + st.gen + ' · 失败 ' + st.fail + ' · 待生成 ' + st.pending;
+  document.getElementById('f-conc').value = String(doc.generation.concurrency || 2);
+  const batchBtn = document.getElementById('btn-batch');
+  batchBtn.disabled = running || doc.pilot.status !== 'passed' || !doc.shots.length;
+  batchBtn.classList.toggle('opacity-40', batchBtn.disabled);
+  batchBtn.classList.toggle('cursor-not-allowed', batchBtn.disabled);
+  document.getElementById('vg-empty').classList.toggle('hidden', doc.shots.length > 0);
+  const grid = document.getElementById('vg-grid');
+  grid.innerHTML = doc.shots.map(cardHtml).join('');
+  grid.querySelectorAll('[data-gen]').forEach(b => b.onclick = () => manualRun(b.dataset.gen));
+  grid.querySelectorAll('[data-resume]').forEach(b => b.onclick = () => manualRun(b.dataset.resume));
+  grid.querySelectorAll('[data-mshot]').forEach(ms => ms.onchange = () => {
+    const s = Core.shotById(doc, ms.dataset.mshot);
+    if (!s) return;
+    s.video.model = ms.value; Core.save(doc); render();
+    const m = shotMeta(s);
+    UI.toast(s.id + (ms.value ? ' 模型已切换：' + ms.value + '（单镜上限 ' + (m ? m.maxDuration : '?') + 's）' : ' 已恢复跟随默认模型'), 'success');
+  });
+  grid.querySelectorAll('[data-regen]').forEach(b => b.onclick = async () => {
+    const ok = await UI.confirm({ title: '重新生成 ' + b.dataset.regen + '？', body: '将消耗生成额度，成功后版本号 +1，<b>该镜头评审结果重置</b>；旧视频文件将从 R2 物理删除（被其他项目共享的除外）。', ok: '重新生成', danger: true });
+    if (!ok) return;
+    const s = Core.shotById(doc, b.dataset.regen);
+    s.video.status = 'pending'; s.video.taskId = ''; Core.save(doc); render();
+    manualRun(s.id);
+  });
+  grid.querySelectorAll('[data-pilot]').forEach(b => b.onclick = async () => {
+    const ok = await UI.confirm({ title: '确认试产合格？', body: Core.isProcess(doc) ? '请已人工检查：成品外观与产品参考图一致、阶段画面（原材料 / 制作过程）与阶段参考图一致、无真人出镜（手部操作除外）、工艺动作符合提示词。通过后解锁其余镜头批量生成。' : '请已人工检查：角色与定妆图一致、产品外观正确、动作符合提示词。通过后解锁其余镜头批量生成。', ok: '试产合格' });
+    if (!ok) return;
+    doc = Core.passPilot(doc); render(); UI.stepper(doc, 8); UI.toast('批量生成已解锁', 'success');
+  });
+  const all = st.total > 0 && st.ok === st.total;
+  const rb = document.getElementById('ready-banner');
+  rb.classList.toggle('hidden', !all); rb.classList.toggle('flex', all);
+  UI.icons();
+}
+function setMsg(sid, text) { const el = document.getElementById('vg-msg-' + sid); if (el) el.textContent = text; }
+function setProg(sid, text) { const el = document.getElementById('vg-prog-' + sid); if (el) el.textContent = text; }
+async function runShot(s) {
+  const sid = s.id;
+  try {
+    if (!(s.video.taskId && s.video.status === 'generating')) {
+      setMsg(sid, '提交任务…');
+      const taskId = await API.submitVideo({ prompt: promptFor(s), refs: refsFor(s), duration: s.duration, ratio: doc.basics.ratio, model: shotModel(s) });
+      doc = Core.setVideoTask(doc, sid, taskId);
+      render();
+    }
+    setMsg(sid, '任务 ' + s.video.taskId);
+    /* 超时上限按本镜生效模型单镜时长放宽：每秒视频 30 秒轮询预算，最低 10 分钟（45s 长视频约 22.5 分钟） */
+    const t = await API.pollTask(s.video.taskId, {
+      onProgress: t => setProg(sid, t.status === 'pending' ? '排队中…' : '生成中 ' + (t.progress ? t.progress + '%' : '…')),
+      interval: 5000, timeout: Math.max(600000, (shotMeta(s) ? shotMeta(s).maxDuration : 15) * 30000)
+    });
+    if (t.status === 'success' && t.url) {
+      setMsg(sid, '转存 R2 中…');
+      const m = await Core.transferMedia(t.url, { projectId: doc.id, kind: 'video' });
+      doc = Core.setVideoSuccess(doc, sid, m.url, { transferred: m.ok, srcUrl: m.srcUrl || '' });
+      render(); UI.stepper(doc, 8);
+      UI.toast(sid + ' 视频已生成（v' + Core.shotById(doc, sid).video.version + '）' + (m.ok && !m.already ? '，已转存 R2 永久链接' : ''), 'success');
+      if (!m.ok && !m.skipped) UI.toast(sid + ' 转存 R2 失败，已保留原链接：' + m.error + '（可在设置→数据与诊断补转存）', 'error');
+      return true;
+    }
+    if (t.status === 'timeout') {
+      /* 超时不算失败：保留 generating + taskId，卡片显示「恢复查询」续等原任务，不重新提交扣费 */
+      render();
+      setMsg(sid, '轮询超时：任务可能仍在服务端生成，点「恢复查询」续等原任务（不重新提交）');
+      UI.toast(sid + ' 轮询超时：任务未失败，可稍后「恢复查询」原任务，不重复扣费');
+      return 'timeout';
+    }
+    doc = Core.setVideoFailed(doc, sid);
+    render();
+    setMsg(sid, '失败：' + String((t.raw && (t.raw.error || t.raw.message)) || t.status).slice(0, 80));
+    return false;
+  } catch (e) {
+    if (s.video.status === 'generating') { doc = Core.setVideoFailed(doc, sid); render(); }
+    setMsg(sid, '失败：' + e.message.slice(0, 80));
+    UI.toast(sid + '：' + e.message, 'error');
+    return false;
+  }
+}
+async function manualRun(sid) {
+  if (!UI.needVideoProfile()) return;
+  const s = Core.shotById(doc, sid);
+  if (!s || locked(s)) { UI.toast('请先完成试产镜头', 'error'); return; }
+  const issue = modelIssue(s);
+  if (issue) { UI.toast(issue + '，请调整镜头或更换模型', 'error'); return; }
+  if (s.video.status === 'generating' && !s.video.taskId) return;
+  await runShot(s);
+}
+async function runWithRetry(s) {
+  const max = doc.generation.maxRetry || 2;
+  for (let i = 0; i <= max; i++) {
+    if (stopFlag) return;
+    const res = await runShot(s);
+    if (res === true || res === 'timeout' || stopFlag) return; // 超时不自动重提交：保留原任务待「恢复查询」
+    if (i < max) { setMsg(s.id, '自动重试 ' + (i + 1) + '/' + max + '（3 秒后）…'); await new Promise(r => setTimeout(r, 3000)); }
+  }
+}
+document.getElementById('f-conc').onchange = (ev) => { doc.generation.concurrency = Core.clamp(Number(ev.target.value) || 2, 1, 3); Core.save(doc); };
+document.getElementById('f-video-model').onchange = (ev) => {
+  doc.generation.videoModel = ev.target.value; Core.save(doc); render();
+  const meta = curMeta();
+  UI.toast(meta ? '生成模型已切换：' + meta.id + '（单镜上限 ' + meta.maxDuration + 's）' : '已恢复跟随设置配置的模型', 'success');
+};
+document.getElementById('btn-batch').onclick = async () => {
+  if (running) return;
+  if (doc.pilot.status !== 'passed') { UI.toast('请先完成试产并确认合格', 'error'); return; }
+  if (!UI.needVideoProfile()) return;
+  const queue = doc.shots.filter(s => s.video.status !== 'success');
+  if (!queue.length) { UI.toast('全部镜头已生成', 'success'); return; }
+  const missingSb = queue.filter(s => !s.storyboard.url).length;
+  if (missingSb) {
+    const ok = await UI.confirm({ title: missingSb + ' 个镜头缺分镜图', body: '缺少分镜构图参考（v2 提示词中的 @图片N 最后一位），画面构图可能不稳定。建议先回页面 7 补齐；也可继续。', ok: '仍然继续' });
+    if (!ok) return;
+  }
+  const bad = queue.filter(s => modelIssue(s));
+  let runQueue = queue;
+  if (bad.length) {
+    const ok = await UI.confirm({ title: bad.length + ' 个镜头不符合当前模型约束', body: '如：' + modelIssue(bad[0]) + '。这些镜头将被<b>跳过</b>，可更换模型或调整镜头后单独生成。', ok: '跳过并继续' });
+    if (!ok) return;
+    runQueue = queue.filter(s => !modelIssue(s));
+    if (!runQueue.length) { UI.toast('没有可生成的镜头，请更换模型或调整镜头', 'error'); return; }
+  }
+  running = true; stopFlag = false;
+  document.getElementById('btn-stop').classList.remove('hidden');
+  doc = Core.startBatch(doc); render(); UI.stepper(doc, 8);
+  let idx = 0;
+  const worker = async () => {
+    for (;;) {
+      if (stopFlag) return;
+      const s = runQueue[idx++];
+      if (!s) return;
+      if (Core.shotById(doc, s.id).video.status === 'success') continue;
+      await runWithRetry(s);
+    }
+  };
+  await Promise.all(Array.from({ length: doc.generation.concurrency || 2 }, worker));
+  running = false;
+  document.getElementById('btn-stop').classList.add('hidden');
+  const st = Core.videoStats(doc);
+  doc.generation.batchStatus = stopFlag ? 'paused' : st.ok === st.total ? 'done' : 'idle';
+  if (st.ok < st.total && !stopFlag) doc.status = 'video_generating';
+  Core.save(doc); render(); UI.stepper(doc, 8);
+  UI.toast(stopFlag ? '已停止派发（进行中的任务会继续完成）' : '批量结束：成功 ' + st.ok + ' / ' + st.total, st.ok === st.total ? 'success' : 'error');
+};
+document.getElementById('btn-stop').onclick = () => { stopFlag = true; UI.toast('停止派发新任务，进行中的任务继续等待结果', 'success'); };
+if (doc) {
+  const q = '?id=' + encodeURIComponent(doc.id);
+  document.getElementById('link-back').href = 'storyboard.html' + q;
+  document.getElementById('link-review').href = 'review.html' + q;
+  document.getElementById('link-review-top').href = 'review.html' + q;
+  UI.header(); UI.stepper(doc, 8); render();
+  const stuck = doc.shots.filter(s => s.video.status === 'generating' && s.video.taskId);
+  if (stuck.length) UI.toast(stuck.length + ' 个镜头有未完成任务，可点「恢复查询」继续', 'success');
+}
+</script>
+<script data-name="icon-init">lucide.createIcons();</script>
+</body>
+</html>

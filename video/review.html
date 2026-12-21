@@ -1,0 +1,238 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<style data-remove-only-penpot>html { visibility: hidden; }</style>
+<script data-remove-only-penpot src="https://devsecops.midea.com/designResource/tailwind/preview-hack-1.0.js"></script>
+<link rel="stylesheet" href="https://devsecops.midea.com/designResource/tailwind/tailwind.min.css" />
+<script src="https://devsecops.midea.com/designResource/tailwind/runtime.js"></script>
+<script src="https://devsecops.midea.com/designResource/lucide/package/dist/umd/lucide.min.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="best-print-width" content="1920">
+<meta name="best-print-height" content="1080">
+<meta name="device-type" content="pc">
+<title>评审导出 · AI 带货视频工坊</title>
+<style>body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif; }</style>
+</head>
+<body class="min-h-screen bg-gradient-to-b from-sky-50 via-slate-50 to-sky-50 text-slate-700" data-name="review-body">
+<div class="mx-auto max-w-[1440px] px-6 py-6" data-name="review-page">
+<header id="app-header" data-name="page-header"></header>
+<div id="app-stepper" data-name="stepper-wrap"></div>
+<main data-name="review-main">
+  <div class="mb-4 flex flex-wrap items-center gap-3" data-name="title-row">
+    <span class="rounded-lg bg-sky-600 px-2.5 py-1 text-xs font-bold text-white" data-name="page-num">页面 9</span>
+    <h1 class="text-lg font-bold text-slate-800" data-name="page-title">逐镜评审 &amp; 视频导出</h1>
+    <span id="proj-chip" class="text-xs text-slate-500" data-name="project-chip"></span>
+    <span id="review-progress" class="ml-auto text-xs text-slate-500" data-name="review-progress"></span>
+  </div>
+  <div class="mb-4 flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3" data-name="hint-box">
+    <i data-lucide="alert-triangle" class="mt-0.5 h-4 w-4 shrink-0 text-amber-500" data-name="hint-icon"></i>
+    <p class="text-xs leading-5 text-amber-800" data-name="hint-text">启用云端后视频自动转存 R2 永久链接；未启用时仅存返回 URL（有时效）。评审合格后勾选镜头，点「导出勾选的视频文件」直接下载视频本体；若浏览器跨域受限无法下载，会自动打开新标签页，请手动另存。合格镜头可部分导出。</p>
+  </div>
+  <div id="rv-list" class="grid gap-3" data-name="rv-list"></div>
+  <p id="rv-empty" class="hidden rounded-2xl border border-sky-100 bg-white px-4 py-10 text-center text-xs text-slate-400 shadow-sm" data-name="rv-empty">暂无镜头。</p>
+  <section class="mt-4 rounded-2xl border border-sky-100 bg-white p-5 shadow-sm" data-name="ops-card">
+    <div class="mb-3 flex flex-wrap items-center gap-2" data-name="ops-header">
+      <h2 class="flex items-center gap-2 text-sm font-bold text-slate-800" data-name="ops-title"><i data-lucide="megaphone" class="h-4 w-4 text-violet-600" data-name="ops-title-icon"></i>抖音运营 &amp; 质量审核</h2>
+      <button id="btn-operation" type="button" class="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-medium text-white hover:bg-violet-700" data-name="operation-btn"><i data-lucide="sparkles" class="h-4 w-4" data-name="operation-btn-icon"></i>AI 运营包</button>
+      <button id="btn-audit" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-violet-300 bg-white px-3 py-2 text-xs font-medium text-violet-700 hover:bg-violet-50" data-name="audit-btn"><i data-lucide="clipboard-check" class="h-4 w-4" data-name="audit-btn-icon"></i>AI 三视角审核</button>
+    </div>
+    <div id="operation-box" class="hidden grid gap-2 rounded-xl border border-violet-100 bg-violet-50/40 p-4 text-xs leading-5 text-slate-600" data-name="operation-box"></div>
+    <div id="audit-box" class="mt-3 hidden grid gap-2 rounded-xl border border-slate-100 bg-slate-50/60 p-4 text-xs leading-5 text-slate-600" data-name="audit-box"></div>
+    <p class="mt-2 text-[11px] leading-4 text-slate-400" data-name="ops-hint">运营包（标题 / 封面 / 发布文案 / 评论互动 / 系列方向）与三视角审核结论（导演 / AI生成 / 运营）随项目保存，仅在本页查看；审核建议仅供参考，镜头合格仍以人工 5 项检查为准。</p>
+  </section>
+  <section class="mt-4 rounded-2xl border border-sky-100 bg-white p-5 shadow-sm" data-name="export-card">
+    <h2 class="mb-2 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="export-title"><i data-lucide="package" class="h-4 w-4 text-emerald-600" data-name="export-title-icon"></i>视频文件导出（仅合格镜头，可勾选子集）</h2>
+<p class="mb-3 text-xs text-slate-500" data-name="export-desc">只下载勾选镜头的视频文件（命名规则：S01_SHOT-001_v1.mp4），不再生成 CSV / manifest 清单。已转存 R2 的视频为永久链接；未转存的临时 URL 有时效，请尽快导出；跨域受限的镜头会打开新标签页供手动另存。</p>
+    <div id="export-subset" class="mb-3 flex flex-wrap gap-2" data-name="export-subset"></div>
+    <div class="flex flex-wrap items-center gap-3" data-name="export-actions">
+      <button id="btn-export" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700" data-name="export-btn"><i data-lucide="download" class="h-4 w-4" data-name="export-btn-icon"></i><span id="export-label" data-name="export-label">导出勾选的视频文件</span></button>
+      <span id="export-last" class="text-xs text-slate-400" data-name="export-last"></span>
+      <button id="btn-archive" type="button" class="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="archive-btn"><i data-lucide="archive" class="h-4 w-4" data-name="archive-btn-icon"></i>归档项目</button>
+    </div>
+  </section>
+  <footer class="mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-sky-100 bg-white px-5 py-4 shadow-sm" data-name="action-bar">
+    <a id="link-back" href="video.html" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm text-slate-600 hover:border-sky-300" data-name="back-link"><i data-lucide="arrow-left" class="h-4 w-4" data-name="back-icon"></i>上一步：视频生成</a>
+    <a href="list.html" class="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-5 py-2 text-sm font-medium text-white shadow hover:bg-sky-700" data-name="list-link">返回我的项目<i data-lucide="folder-open" class="h-4 w-4" data-name="list-link-icon"></i></a>
+  </footer>
+</main>
+<p class="mt-6 text-center text-xs text-slate-400" data-name="boundary-footnote">本系统只产出分镜视频片段素材包 · 成片合成 / 配音 / 字幕请在剪映完成 · 数据保存在本机浏览器</p>
+</div>
+<div id="ui-modal-root" data-name="modal-root"></div>
+<div id="ui-toast-root" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2" data-name="toast-root"></div>
+<script src="assets/core.js"></script>
+<script src="assets/api.js"></script>
+<script src="assets/ui.js"></script>
+<script data-name="page-logic">
+let doc = UI.doc();
+const RV_META = { pending: { label: '待评审', cls: 'bg-slate-100 text-slate-500' }, pass: { label: '合格', cls: 'bg-emerald-50 text-emerald-700' }, fail: { label: '不合格', cls: 'bg-rose-50 text-rose-700' } };
+function fileName(s) { return s.id + '_SHOT-' + String(s.seq).padStart(3, '0') + '_v' + (s.video.version || 1) + '.mp4'; }
+function cardHtml(s) {
+  const r = s.review; const m = RV_META[r.result] || RV_META.pending;
+  const hasVideo = s.video.status === 'success' && s.video.url;
+  const passed = r.result === 'pass', failed = r.result === 'fail';
+  const media = hasVideo
+    ? `<video src="${Core.esc(s.video.url)}" controls preload="metadata" class="h-full w-full bg-black object-contain" data-name="rv-video-${s.id}"></video>`
+    : '<div class="flex h-full w-full items-center justify-center text-xs text-slate-300" data-name="rv-novideo-' + s.id + '">视频未生成</div>';
+  return `
+  <section class="rounded-2xl border ${r.result === 'pass' ? 'border-emerald-200' : r.result === 'fail' ? 'border-rose-200' : 'border-sky-100'} bg-white p-4 shadow-sm" data-name="rv-card-${s.id}" data-row="${s.id}">
+    <div class="grid gap-4 md:grid-cols-3" data-name="rv-grid-${s.id}">
+      <div data-name="rv-media-col-${s.id}">
+        <div class="mb-2 flex items-center gap-2" data-name="rv-head-${s.id}">
+          <span class="rounded-lg bg-slate-800 px-2 py-0.5 text-xs font-bold text-white" data-name="rv-id-${s.id}">${s.id}</span>
+          <span class="rounded-full px-2 py-0.5 text-[10px] ${m.cls}" data-name="rv-result-${s.id}">${m.label}</span>
+          <span class="ml-auto text-[10px] text-slate-400" data-name="rv-meta-${s.id}">${s.duration}s · v${s.video.version || 0}</span>
+        </div>
+        <div class="aspect-video overflow-hidden rounded-xl bg-slate-100" data-name="rv-mediabox-${s.id}">${media}</div>
+        <div class="mt-1.5 flex items-center gap-2" data-name="rv-links-${s.id}">
+          ${hasVideo ? '<a href="' + Core.esc(s.video.url) + '" target="_blank" rel="noopener" class="text-[11px] text-sky-600 hover:underline" data-name="rv-open-' + s.id + '">打开视频（尽快另存）</a>' : ''}
+          <span class="ml-auto truncate text-[10px] text-slate-400" data-name="rv-fname-${s.id}">${fileName(s)}</span>
+        </div>
+      </div>
+      <div class="md:col-span-2" data-name="rv-check-col-${s.id}">
+        <p class="mb-2 text-[11px] leading-4 text-slate-500" data-name="rv-scene-${s.id}">${Core.isProcess(doc) ? '<b data-name="rv-stage-b-' + s.id + '">阶段：</b>' + (Core.stageLabel(s.stage) || '成品展示') + '　' : ''}<b data-name="rv-scene-b-${s.id}">画面：</b>${Core.esc(s.scene || '—')}　<b data-name="rv-dlg-b-${s.id}">台词：</b>${Core.esc(s.dialogue || '—')}</p>
+        <div class="grid gap-1.5 sm:grid-cols-2" data-name="rv-checks-${s.id}">
+          ${Core.checklistFor(doc).map(c => `<label class="flex items-center gap-1.5 rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-600" data-name="rv-ck-label-${s.id}-${c.key}"><input type="checkbox" data-ck="${c.key}" ${r.checklist[c.key] ? 'checked' : ''} ${passed ? 'disabled' : ''} class="h-3.5 w-3.5 accent-emerald-600" data-name="rv-ck-${s.id}-${c.key}">${c.label}</label>`).join('')}
+          <label class="flex items-center gap-1.5 text-[11px] text-slate-600 sm:col-span-2" data-name="rv-note-label-${s.id}">备注<input type="text" data-f="note" value="${Core.esc(r.note)}" placeholder="可空" ${passed ? 'disabled' : ''} class="min-w-0 flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-[11px] ${passed ? 'bg-slate-50 text-slate-400' : ''}" data-name="rv-note-${s.id}"></label>
+        </div>
+        <div class="mt-2 flex flex-wrap items-center gap-2" data-name="rv-ops-${s.id}">
+          <button type="button" class="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[11px] font-medium ${passed ? 'cursor-not-allowed bg-emerald-100 text-emerald-600' : 'bg-emerald-600 text-white hover:bg-emerald-700'} ${hasVideo ? '' : 'cursor-not-allowed opacity-40'}" data-pass="${s.id}" ${hasVideo && !passed ? '' : 'disabled'} data-name="rv-pass-${s.id}"><i data-lucide="check" class="h-3.5 w-3.5" data-name="rv-pass-icon-${s.id}"></i>${passed ? '已合格' : '合格（需勾满 5 项）'}</button>
+          <input type="text" data-f="failReason" value="${Core.esc(r.failReason)}" placeholder="${failed ? '不合格原因已记录' : '不合格原因（点右侧按钮前填写）'}" ${failed ? 'disabled' : ''} class="min-w-0 flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-[11px] ${failed ? 'bg-slate-50 text-slate-400' : ''}" data-name="rv-failreason-${s.id}">
+          <button type="button" class="inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-[11px] font-medium ${failed ? 'cursor-not-allowed border-rose-200 bg-rose-50 text-rose-400' : 'border-rose-200 bg-white text-rose-600 hover:bg-rose-50'} ${hasVideo ? '' : 'cursor-not-allowed opacity-40'}" data-fail="${s.id}" ${hasVideo && !failed ? '' : 'disabled'} data-name="rv-fail-${s.id}"><i data-lucide="x" class="h-3.5 w-3.5" data-name="rv-fail-icon-${s.id}"></i>${failed ? '已判不合格' : '不合格'}</button>
+        </div>
+      </div>
+    </div>
+  </section>`;
+}
+/* ---------- 第七步：AI 运营包（标题 / 封面 / 发布文案 / 评论互动 / 系列方向） ---------- */
+function renderOperation() {
+  const box = document.getElementById('operation-box');
+  const op = doc && doc.operation;
+  if (!op) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  const row = (label, val) => val ? '<p><b class="text-slate-700">' + label + '：</b>' + Core.esc(String(val)) + '</p>' : '';
+  box.innerHTML =
+    row('视频标题', op.title) + row('封面文案', op.coverText) + row('发布文案', op.postText) + row('评论区互动', op.commentQuestion) +
+    ((op.seriesIdeas || []).length ? '<p><b class="text-slate-700">系列方向：</b>' + op.seriesIdeas.map((s, i) => (i + 1) + '. ' + Core.esc(String(s))).join('　') + '</p>' : '') +
+    (op.generatedAt ? '<p class="text-[11px] text-slate-400">生成时间：' + Core.fmt(op.generatedAt) + '</p>' : '');
+  box.classList.remove('hidden');
+}
+/* ---------- 第八步：AI 三视角审核（导演 / AI生成 / 运营，问题附修改方案） ---------- */
+function renderAudit() {
+  const box = document.getElementById('audit-box');
+  const a = doc && doc.audit;
+  if (!a) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  const col = (label, items, cls) => '<div class="rounded-lg border border-slate-200 bg-white px-3 py-2"><p class="mb-1 font-bold ' + cls + '">' + label + '</p>' + ((items || []).length ? items.map((x, i) => '<p class="mt-1">' + (i + 1) + '. ' + Core.esc(x.issue || '') + '<span class="text-emerald-700"> → ' + Core.esc(x.fix || '') + '</span></p>').join('') : '<p class="text-slate-400">未发现问题</p>') + '</div>';
+  box.innerHTML = '<div class="grid gap-2 md:grid-cols-3">' + col('导演视角', a.director, 'text-sky-700') + col('AI 生成视角', a.ai, 'text-violet-700') + col('运营视角', a.operation, 'text-amber-700') + '</div>' +
+    (a.summary ? '<p class="mt-2"><b class="text-slate-700">总体结论：</b>' + Core.esc(a.summary) + '</p>' : '') +
+    (a.generatedAt ? '<p class="text-[11px] text-slate-400">审核时间：' + Core.fmt(a.generatedAt) + '</p>' : '');
+  box.classList.remove('hidden');
+}
+function render() {
+  document.getElementById('proj-chip').textContent = doc.name + '（' + doc.id + '）';
+  const list = document.getElementById('rv-list');
+  document.getElementById('rv-empty').classList.toggle('hidden', doc.shots.length > 0);
+  list.innerHTML = doc.shots.map(cardHtml).join('');
+  list.querySelectorAll('[data-pass]').forEach(b => b.onclick = () => {
+    const row = b.closest('[data-row]'); const sid = b.dataset.pass;
+    if (Core.shotById(doc, sid).review.result === 'pass') return; // 已合格禁止重复判定
+    const checklist = {};
+    row.querySelectorAll('[data-ck]').forEach(cb => checklist[cb.dataset.ck] = cb.checked);
+    if (!Core.checklistFor(doc).every(c => checklist[c.key])) { UI.toast('请先勾满 5 项检查再判合格', 'error'); return; }
+    doc = Core.setReview(doc, sid, 'pass', checklist, '', row.querySelector('[data-f="note"]').value.trim());
+    render(); UI.toast(sid + ' 已判合格', 'success');
+  });
+  list.querySelectorAll('[data-fail]').forEach(b => b.onclick = () => {
+    const row = b.closest('[data-row]'); const sid = b.dataset.fail;
+    if (Core.shotById(doc, sid).review.result === 'fail') return; // 已判不合格禁止重复判定
+    const reason = row.querySelector('[data-f="failReason"]').value.trim();
+    if (!reason) { UI.toast('请填写不合格原因', 'error'); return; }
+    const checklist = {};
+    row.querySelectorAll('[data-ck]').forEach(cb => checklist[cb.dataset.ck] = cb.checked);
+    doc = Core.setReview(doc, sid, 'fail', checklist, reason, row.querySelector('[data-f="note"]').value.trim());
+    render(); UI.toast(sid + ' 已判不合格，可回页面 8 重新生成', 'error');
+  });
+  const pass = doc.shots.filter(s => s.review.result === 'pass');
+  const fail = doc.shots.filter(s => s.review.result === 'fail');
+  document.getElementById('review-progress').textContent = '合格 ' + pass.length + ' · 不合格 ' + fail.length + ' · 待评审 ' + (doc.shots.length - pass.length - fail.length) + ' / 共 ' + doc.shots.length + ' 镜';
+  document.getElementById('export-subset').innerHTML = pass.length
+    ? pass.map(s => `<label class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] text-emerald-700" data-name="sub-label-${s.id}"><input type="checkbox" checked data-sub="${s.id}" class="h-3.5 w-3.5 accent-emerald-600" data-name="sub-${s.id}">${s.id}（${fileName(s)}）</label>`).join('')
+    : '<span class="text-xs text-slate-400" data-name="sub-empty">暂无合格镜头，先完成评审</span>';
+  document.getElementById('export-last').textContent = doc.export.lastExportAt ? '上次导出：' + Core.fmt(doc.export.lastExportAt) + '（' + doc.export.subsetShotIds.length + ' 镜）' : '';
+  const eb = document.getElementById('btn-export');
+  eb.disabled = !pass.length; eb.classList.toggle('opacity-40', !pass.length); eb.classList.toggle('cursor-not-allowed', !pass.length);
+  renderOperation(); renderAudit();
+  UI.icons();
+}
+document.getElementById('btn-operation').onclick = async (ev) => {
+  const btn = ev.currentTarget;
+  try {
+    UI.busy(btn, true, 'AI 运营策划中…');
+    const raw = await API.aiChat([{ role: 'user', content: API.operationPrompt(doc) }]);
+    const obj = API.extractObject(raw);
+    if (!obj || !String(obj.title || '').trim()) throw new Error('AI 未返回有效运营方案');
+    doc = Core.saveOperation(doc, { title: String(obj.title || '').trim(), coverText: String(obj.coverText || '').trim(), postText: String(obj.postText || '').trim(), commentQuestion: String(obj.commentQuestion || '').trim(), seriesIdeas: Array.isArray(obj.seriesIdeas) ? obj.seriesIdeas.map(String) : [], generatedAt: Date.now() });
+    renderOperation(); UI.toast('运营包已生成，导出时随 manifest 一并交付', 'success');
+  } catch (e) { UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
+};
+document.getElementById('btn-audit').onclick = async (ev) => {
+  const btn = ev.currentTarget;
+  try {
+    UI.busy(btn, true, 'AI 三视角审核中…');
+    const raw = await API.aiChat([{ role: 'user', content: API.auditPrompt(doc) }]);
+    const obj = API.extractObject(raw);
+    if (!obj || typeof obj !== 'object') throw new Error('AI 未返回有效审核结论');
+    const norm = arr => (Array.isArray(arr) ? arr : []).map(x => ({ issue: String((x && x.issue) || ''), fix: String((x && x.fix) || '') })).filter(x => x.issue);
+    doc = Core.saveAudit(doc, { director: norm(obj.director), ai: norm(obj.ai), operation: norm(obj.operation), summary: String(obj.summary || ''), generatedAt: Date.now() });
+    renderAudit();
+    const total = doc.audit.director.length + doc.audit.ai.length + doc.audit.operation.length;
+    UI.toast(total ? '审核完成：发现 ' + total + ' 个问题，均附修改方案' : '审核完成：三视角均未发现问题', total ? 'error' : 'success');
+  } catch (e) { UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
+};
+/* 导出：只下载勾选合格镜头的视频文件本体；跨域/网络受限时退化为新标签页手动另存 */
+document.getElementById('btn-export').onclick = async (ev) => {
+  const btn = ev.currentTarget;
+  const subset = Array.from(document.querySelectorAll('[data-sub]')).filter(cb => cb.checked).map(cb => cb.dataset.sub);
+  if (!subset.length) { UI.toast('请至少勾选 1 个合格镜头', 'error'); return; }
+  const ok = await UI.confirm({
+    title: '导出勾选的视频文件？',
+    body: '将下载 ' + subset.length + ' 个合格镜头的视频文件（按 S01_SHOT-001_v1.mp4 规则命名），不再生成 CSV / manifest 清单。若浏览器跨域受限无法直接下载，会自动打开新标签页，请手动另存。导出后项目标记为「已评审」。',
+    ok: '开始下载'
+  });
+  if (!ok) return;
+  const passShots = doc.shots.filter(s => subset.includes(s.id));
+  UI.busy(btn, true, '视频下载中…');
+  let okN = 0; const failed = [];
+  try {
+    for (const s of passShots) {
+      try {
+        const res = await fetch(s.video.url);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        Core.downloadBlob(fileName(s), await res.blob());
+        okN++;
+      } catch (e) {
+        Core.logError('review-export', s.id + ' 视频下载失败：' + e.message, { url: s.video.url });
+        failed.push(s.id);
+        window.open(s.video.url, '_blank', 'noopener');
+      }
+      await new Promise(r => setTimeout(r, 350)); // 间隔触发，避免浏览器拦截连续下载
+    }
+    doc = Core.markExported(doc, subset);
+    render(); UI.stepper(doc, 9);
+    UI.toast(okN + ' 个视频文件已开始下载' + (failed.length ? '；' + failed.length + ' 个（' + failed.join('、') + '）受跨域限制已打开新标签页，请手动另存' : ''), failed.length ? 'error' : 'success');
+  } finally { UI.busy(btn, false); }
+};
+document.getElementById('btn-archive').onclick = async () => {
+  const ok = await UI.confirm({ title: '归档项目？', body: '归档后项目移入「已归档」分组，可随时取消归档。', ok: '归档' });
+  if (!ok) return;
+  Core.setArchived(doc.id, true);
+  UI.toast('已归档', 'success');
+  setTimeout(() => location.href = 'list.html', 700);
+};
+if (doc) {
+  document.getElementById('link-back').href = 'video.html?id=' + encodeURIComponent(doc.id);
+  UI.header(); UI.stepper(doc, 9); render();
+}
+</script>
+<script data-name="icon-init">lucide.createIcons();</script>
+</body>
+</html>

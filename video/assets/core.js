@@ -1,0 +1,1333 @@
+/* core.js — AI 带货视频工坊
+ * 存储层：localStorage 同步工作缓存 + 可选 Cloudflare D1 云端事实源（写穿透 + 启动全量拉取）
+ * 口径：图片/视频生成成功后自动转存 R2（经 Worker），D1 只存永久 URL；
+ *       未启用云端时退化为只存返回 URL（临时链接），转存失败保留原 URL 可一键补转存
+ */
+'use strict';
+
+const STATES = ['draft', 'script_ready', 'character_ready', 'asset_ready', 'storyboard_ready', 'video_generating', 'video_ready', 'reviewed'];
+const STATE_META = {
+  draft: { label: '草稿', cls: 'bg-slate-100 text-slate-600' },
+  script_ready: { label: '脚本就绪', cls: 'bg-violet-50 text-violet-700' },
+  character_ready: { label: '角色就绪', cls: 'bg-indigo-50 text-indigo-700' },
+  asset_ready: { label: '资产就绪', cls: 'bg-emerald-50 text-emerald-700' },
+  storyboard_ready: { label: '分镜就绪', cls: 'bg-sky-50 text-sky-700' },
+  video_generating: { label: '视频生成中', cls: 'bg-amber-50 text-amber-700' },
+  video_ready: { label: '视频就绪', cls: 'bg-emerald-50 text-emerald-700' },
+  reviewed: { label: '已评审', cls: 'bg-slate-100 text-slate-600' }
+};
+const LANDING = {
+  draft: 'script.html', script_ready: 'character.html',
+  character_ready: 'product.html', asset_ready: 'shots.html',
+  storyboard_ready: 'video.html', video_generating: 'video.html',
+  video_ready: 'review.html', reviewed: 'review.html'
+};
+const STEPS = [
+  { n: 1, short: '项目基础', href: 'setup.html' },
+  { n: 2, short: '脚本合规', href: 'script.html' },
+  { n: 3, short: '角色档案', href: 'character.html' },
+  { n: 4, short: '产品资产', href: 'product.html' },
+  { n: 5, short: '分镜编排', href: 'shots.html' },
+  { n: 6, short: '提示词', href: 'prompt.html' },
+  { n: 7, short: '分镜图', href: 'storyboard.html' },
+  { n: 8, short: '视频生成', href: 'video.html' },
+  { n: 9, short: '评审导出', href: 'review.html' }
+];
+const CHECKLIST = [
+  { key: 'characterMatch', label: '角色与定妆图一致' },
+  { key: 'productMatch', label: '产品外观与主参考一致' },
+  { key: 'actionMatch', label: '动作符合提示词' },
+  { key: 'subtitleSafe', label: '底部字幕安全区无遮挡' },
+  { key: 'noViolation', label: '画面无违规文字水印' }
+];
+const RATIOS = ['9:16', '16:9', '1:1', '4:3', '3:4', '21:9'];
+const PLATFORMS = ['视频号', '抖音', '快手', '小红书', 'B站'];
+/* 视频模式：character 角色出镜（默认，主播/角色对话或口播带货）；
+ * process 商品过程（无人出镜、允许手部操作，原材料→制作过程→成品全流程展示 + 旁白带货，只需产品图） */
+const VIDEO_MODES = [
+  { key: 'character', label: '角色出镜', desc: '主播 / 角色出镜口播或对话带货，需要角色档案与定妆图（第 3 步）' },
+  { key: 'process', label: '商品过程', desc: '无人出镜（允许手部操作），原材料 → 制作过程 → 成品全流程展示 + 旁白带货，只需产品图，第 3 步可跳过' }
+];
+/* 商品过程模式三阶段：产品资产与镜头按阶段打标；原材料 / 制作过程阶段图按镜头下发为阶段参考图 */
+const PRODUCT_STAGES = [
+  { key: 'material', label: '原材料' },
+  { key: 'process', label: '制作过程' },
+  { key: 'product', label: '成品展示' }
+];
+/* 内置风格明细：注入选题/脚本/定妆/三视图/产品图/分镜/视频等提示词，统一整条链路的画面语言 */
+const STYLE_DEFAULTS = [
+  { name: '科幻', desc: '未来科幻电影质感：冷色调金属与玻璃材质，全息界面与霓虹光效，硬朗轮廓光，空间纵深强，画面干净锐利，避免复古与魔法元素' },
+  { name: '简约', desc: '极简现代风格：大面积留白与纯色背景，低饱和配色，柔和均匀光线，构图干净克制，材质细腻，无多余装饰与杂物' },
+  { name: '写实', desc: '真人写实电影风格：真实人体比例与皮肤质感，真实服装材质纹理，自然柔和光影，精细面部结构，高清细节，避免卡通化与过度磨皮' },
+  { name: '赛博朋克', desc: '赛博朋克都市夜景：霓虹紫青撞色，雨夜湿地反光，全息广告与机械义体元素，高对比暗调，体积光与烟雾氛围，电影级颗粒感' },
+  { name: '萌系', desc: '可爱萌系风格：圆润柔和造型，明亮糖果色，大眼睛Q版比例，柔软材质与毛绒质感，光线明快均匀，氛围轻松治愈，避免写实恐怖元素' }
+];
+const STYLES = STYLE_DEFAULTS.map(d => d.name);
+/* 配音 skill 内置库：音色身份归角色/旁白，情绪归镜头，环境音归场景；
+ * 组装提示词时按镜头裁剪拼装（情绪只取 1 个、一镜一说话人），不整段堆砌 */
+const VOICE_DEFAULTS = [
+  { name: '沉稳男声', desc: '中年男性，低沉醇厚烟嗓，轻微磁性，语速中等偏慢，冷静克制，叙事感强，平缓讲述故事，轻微换气，情绪内敛，不夸张' },
+  { name: '少年男声', desc: '18岁少年男声，清澈明亮，干净有朝气，语速稍快，情绪饱满，自然对话感，轻微少年沙哑，真实说话感，无朗读腔' },
+  { name: '温柔女声', desc: '青年女声，柔和温润，音色清甜不尖，语速舒缓，轻声叙述，共情力强，呼吸自然，像耳边低语' },
+  { name: '御姐女声', desc: '28岁御姐女声，冷感磁性，低沉干练，语速平稳，语气冷静疏离，台词有力，咬字清晰，情绪克制，气场强' },
+  { name: '长辈女声', desc: '50岁中年女性，生活化嗓音，略带沙哑，语速自然，口语化，像普通人聊天，情绪真实，有叹气停顿，不刻意美化' },
+  { name: '讲师男声', desc: '青年男性，清爽干练，咬字清晰，语速偏快，自信笃定，有节奏感，重点词句轻微加重，自然口播，无背诵感' },
+  { name: '知性女声', desc: '青年女声，温和知性，音色干净，语速适中，条理清晰，亲切对话感，不亢奋，稳定人声' },
+  { name: '搞怪男声', desc: '青年男声，活泼搞怪，音调起伏大，节奏灵活多变，夸张但不刺耳，生活化唠嗒，喜剧感' }
+];
+/* 通用基础模板：所有配音都套用，保证真实口语感、去 AI 电音 */
+const VOICE_BASE = '人声干净，无杂音，无喷麦，立体声，自然呼吸感，轻微停顿，偶尔轻微换气，真实口语，不是朗读，不生硬，无机械AI音，采样率48000Hz，清晰人声，背景安静';
+/* 音频负面词：防止 AI 电音、机械音、朗读腔 */
+const VOICE_NEG = '机械音，AI电子音，生硬朗读，断句错误，喷麦，杂音，电流噪音，回声过大，音调忽高忽低，唱歌，多余音效，尖锐刺耳，语速忽快忽慢，机器人合成感';
+/* 情绪台词库：每镜只选 1 个核心情绪，多了 AI 声音容易崩坏 */
+const EMOTION_DEFAULTS = [
+  { name: '愤怒', desc: '嗓音紧绷，语速加快，语气激动压抑，短促停顿，真实怒吼，不破音' },
+  { name: '哭泣委屈', desc: '带哭腔，声音轻微颤抖，断断续续，低声哽咽，自然抽泣声，不刺耳尖叫' },
+  { name: '惊恐慌张', desc: '语速急促，声音发颤，紧张慌乱，呼吸加重' },
+  { name: '冷笑不屑', desc: '语速缓慢，语调轻挑，冷淡嘲讽，简短有力' },
+  { name: '疲惫绝望', desc: '沙哑无力，语速缓慢，低沉虚弱，气息不稳' },
+  { name: '激昂热血', desc: '情绪激昂饱满，语速稍快，语气坚定有力，真实爆发感，不破音' }
+];
+/* 环境音库：按画面描述关键词自动匹配，镜头可手动覆盖；音量一律低于人声 */
+const AMBIENT_DEFAULTS = [
+  { key: '悬疑', match: /悬疑|恐怖|惊悚|阴森|地下室|审讯/, desc: '低沉微弱环境底噪，远处轻微风声，安静房间，无额外音乐' },
+  { key: '室内家庭', match: /室内|客厅|房间|厨房|卧室|家里|家中|办公室|店内|店铺|美妆店/, desc: '轻微室内环境底噪，远处微弱环境杂音，安静客厅' },
+  { key: '室外街头', match: /街头|街道|室外|户外|马路|集市|广场|路边/, desc: '远处模糊车流声，轻微风声，人声清晰突出' },
+  { key: '古风山林', match: /山林|林间|古风|竹林|溪|山间|庭院|古代/, desc: '林间风声，鸟叫，溪水微弱流动声，音量低' }
+];
+const AMBIENT_FALLBACK = '安静背景，轻微环境底噪';
+/* fdai 内置视频模型（种子目录）：计费与约束按官方备注；maxImages 0 = 未注明
+ * 实际生效目录存 prefs.videoModels，可在设置页「视频模型目录」增删改 */
+const VIDEO_MODELS_DEFAULT = [
+  { id: 'grok_video_1.0-720p-15s', price: 0.75, billing: 'call', minDuration: 4, maxDuration: 10, maxImages: 0, requiresImage: false, note: 'Grok 1.0 · 720p：单图15s、多图10s，实际只出10秒；本系统带参考图，按 10s 上限' },
+  { id: 'grok_video_1.5-720p-15s', price: 1.3, billing: 'call', minDuration: 4, maxDuration: 15, maxImages: 5, requiresImage: true, note: 'Grok 1.5 · 720p：仅图生视频，最多 5 张参考图（grok-video2 分组只能参考 1 张）' },
+  { id: 'grok_video_1.5-720p-fast-15s', price: 0.9, billing: 'call', minDuration: 4, maxDuration: 15, maxImages: 7, requiresImage: false, note: 'Grok 1.5 fast · 720p：文生视频 / 图生视频，最多 7 张参考图' },
+  { id: 'happywan-720p', price: 0.2741, billing: 'second', minDuration: 4, maxDuration: 45, maxImages: 50, requiresImage: false, note: 'happywan · 720p：普通分组 2-45s / 官分组 4-45s，50图10视频10音频；按秒计费' },
+  { id: 'kling4.0', price: 1.3, billing: 'call', minDuration: 4, maxDuration: 10, maxImages: 10, requiresImage: false, note: '可灵 4.0 · 720p：4-10s，10 图' },
+  { id: 'minimax_h3_flash-fg-903-768p', price: 0.049, billing: 'second', minDuration: 4, maxDuration: 15, maxImages: 9, requiresImage: false, note: 'MiniMax H3 原生快速版 · 768p：峰谷价，9图3音频；时长未注明，暂按 4-15s，以 API 为准' },
+  { id: 'minimax_h3-903-768p', price: 0.12, billing: 'second', minDuration: 4, maxDuration: 15, maxImages: 9, requiresImage: false, note: 'MiniMax H3 漫剧电商优化版 · 768p：9图3视频3音频；按秒计费；时长未注明，暂按 4-15s，以 API 为准' }
+];
+const HIGH_RISK_WORDS = ['治愈', '根治', '包治', '抗癌', '防癌', '降血压', '降血糖', '治疗', '疗效', '消炎', '杀菌', '减肥', '丰胸', '壮阳', '国家级', '最高级', '最佳', '最好', '第一', '顶级', '绝对', '永久', '神效', '立竿见影', '无副作用', '官方指定', '特供', '专供', '100%有效', '稳赚', '暴富'];
+
+const DEFAULT_PREFS = {
+  imgProfiles: [], activeImgProfile: '',
+  videoProfiles: [], activeVideoProfile: '',
+  aiProfiles: [], activeAiProfile: '',
+  styles: [], videoModels: []
+};
+/* 每次返回全新默认对象：避免浅拷贝共享数组被 save* 方法原地 push 污染（否则清空数据后会残留幽灵配置） */
+function freshPrefs() {
+  const o = {};
+  Object.keys(DEFAULT_PREFS).forEach(k => { o[k] = Array.isArray(DEFAULT_PREFS[k]) ? DEFAULT_PREFS[k].slice() : DEFAULT_PREFS[k]; });
+  return o;
+}
+
+/* ========== 云端存储（Cloudflare D1） ==========
+ * 口径：localStorage 保留为同步工作缓存（11 个页面读路径零改动）；启用云端后：
+ * 1) 页面加载时同步补推待传队列 → 全量拉取云端覆盖本地缓存（云端为事实源）；
+ * 2) 所有业务写入走 Store：先写本地，再异步写穿透 D1；失败转入待补传队列（dirty），
+ *    下次打开页面 / 继续编辑 / 关闭页面时自动重试；
+ * 3) alien:cloud（连接配置 + 待补传队列）只存本机，永不上传（服务端也拒绝该 key）。
+ * 图片/视频仍只存 URL；多设备同 key 冲突按最后写入胜出（v1 口径）。
+ */
+const CLOUD_KEY = 'alien:cloud';
+function cloudCfg() {
+  try {
+    const c = JSON.parse(localStorage.getItem(CLOUD_KEY) || '{}') || {};
+    return { enabled: !!c.enabled, workerUrl: String(c.workerUrl || ''), token: String(c.token || ''), lastSyncAt: Number(c.lastSyncAt) || 0, mediaBase: String(c.mediaBase || ''), mediaTrash: Array.isArray(c.mediaTrash) ? c.mediaTrash : [], mediaUsage: (c.mediaUsage && typeof c.mediaUsage === 'object') ? c.mediaUsage : null, dirty: (c.dirty && typeof c.dirty === 'object') ? c.dirty : {} };
+  } catch (e) { return { enabled: false, workerUrl: '', token: '', lastSyncAt: 0, mediaBase: '', mediaTrash: [], mediaUsage: null, dirty: {} }; }
+}
+function saveCloudCfg(c) { localStorage.setItem(CLOUD_KEY, JSON.stringify(c)); }
+function cloudBase(cfg) { return String((cfg || cloudCfg()).workerUrl || '').replace(/\/+$/, ''); }
+function cloudHeaders(cfg, hasBody) { const h = { 'X-Access-Token': (cfg || cloudCfg()).token || '' }; if (hasBody) h['Content-Type'] = 'application/json'; return h; }
+function cloudErrText(status, text) { try { const j = JSON.parse(text); if (j && j.error) return j.error; } catch (e) { /* 非 JSON 错误体 */ } return 'HTTP ' + status; }
+/* 收集本机全部业务数据（不含连接配置），供一键迁移 / 全量备份 */
+function collectLocalItems() {
+  const items = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith('alien:') && k !== CLOUD_KEY) items.push({ key: k, value: localStorage.getItem(k) });
+  }
+  return items;
+}
+/* 用云端数据覆盖本地缓存（裸写，不触发写穿透回推） */
+function applyCloudItems(items) {
+  const keys = [];
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('alien:') && k !== CLOUD_KEY) keys.push(k); }
+  keys.forEach(k => localStorage.removeItem(k));
+  (items || []).forEach(it => { if (it && it.key && it.key.startsWith('alien:') && it.key !== CLOUD_KEY && typeof it.value === 'string') localStorage.setItem(it.key, it.value); });
+}
+/* 云端故障留痕：直接写 errlog 并标记待补传，不再调度新推送（避免 失败→记日志→再推送 的死循环） */
+function cloudNoteError(scope, message, extra) {
+  try {
+    const list = JSON.parse(localStorage.getItem('alien:errlog') || '[]');
+    const page = (typeof location !== 'undefined' && location.pathname || '').split('/').pop() || '';
+    list.push({ at: Date.now(), page, scope: String(scope || ''), message: String(message || '').slice(0, 500), extra: extra ? String(extra).slice(0, 300) : '' });
+    const val = JSON.stringify(list.slice(-50));
+    localStorage.setItem('alien:errlog', val);
+    const c = cloudCfg(); c.dirty['alien:errlog'] = val; saveCloudCfg(c);
+  } catch (e) { /* 日志失败不影响主流程 */ }
+}
+const Cloud = {
+  async req(method, path, body, cfg) {
+    cfg = cfg || cloudCfg();
+    const base = cloudBase(cfg);
+    if (!base) throw new Error('请先填写 Worker 地址');
+    const res = await fetch(base + path, { method, headers: cloudHeaders(cfg, body != null), body: body != null ? JSON.stringify(body) : undefined });
+    const text = await res.text();
+    if (!res.ok) throw new Error(cloudErrText(res.status, text));
+    try { return JSON.parse(text); } catch (e) { throw new Error('云端返回格式异常'); }
+  },
+  health(cfg) { return this.req('GET', '/api/health', null, cfg); },
+  mediaUsage(cfg) { return this.req('GET', '/api/media/stats', null, cfg); },
+  pullAll(cfg) { return this.req('GET', '/api/kv?prefix=' + encodeURIComponent('alien:'), null, cfg); },
+  async bulk(items, cfg) {
+    for (let i = 0; i < items.length; i += 100) await this.req('POST', '/api/kv/bulk', { items: items.slice(i, i + 100) }, cfg);
+    return { ok: true, count: items.length };
+  }
+};
+/* 写穿透存储层：core / 页面所有业务写入统一走这里（alien:cloud 除外） */
+const Store = {
+  _pending: new Map(), _timer: null, _flushing: false,
+  set(key, value) { localStorage.setItem(key, value); this._touch(key, value); },
+  del(key) { localStorage.removeItem(key); this._touch(key, null); },
+  _touch(key, value) {
+    if (key === CLOUD_KEY) return;
+    if (!cloudCfg().enabled) return;
+    this._pending.set(key, value);
+    if (!this._timer) this._timer = setTimeout(() => { this._timer = null; this.flush(); }, 400);
+  },
+  pendingCount() { return this._pending.size + Object.keys(cloudCfg().dirty || {}).length; },
+  async flush() {
+    if (this._flushing) return;
+    const cfg = cloudCfg();
+    if (!cfg.enabled) { this._pending.clear(); return; }
+    const items = [];
+    Object.keys(cfg.dirty || {}).forEach(k => { if (!this._pending.has(k)) items.push({ key: k, value: cfg.dirty[k] }); });
+    this._pending.forEach((v, k) => items.push({ key: k, value: v }));
+    this._pending.clear();
+    if (!items.length) return;
+    this._flushing = true;
+    try {
+      await Cloud.bulk(items);
+      const c = cloudCfg(); c.dirty = {}; c.lastSyncAt = Date.now(); saveCloudCfg(c);
+      if (typeof window !== 'undefined') window.__cloudOffline = false;
+      if (typeof UI !== 'undefined' && UI.refreshStorageChip) UI.refreshStorageChip();
+    } catch (e) {
+      const c = cloudCfg(); const dirty = c.dirty || {};
+      items.forEach(it => { dirty[it.key] = it.value; });
+      c.dirty = dirty; saveCloudCfg(c);
+      if (typeof window !== 'undefined') window.__cloudOffline = true;
+      cloudNoteError('云端同步', '写入云端失败，已转入待补传队列（下次打开或继续编辑时自动重试）', e.message);
+      if (typeof UI !== 'undefined') { if (UI.refreshStorageChip) UI.refreshStorageChip(); if (UI.cloudOfflineToast) UI.cloudOfflineToast(); }
+    } finally {
+      this._flushing = false;
+      // 飞行期间新到的写入：完成后再触发一轮，避免滞留到下一次交互才同步
+      if (this._pending.size && cloudCfg().enabled && !this._timer) {
+        this._timer = setTimeout(() => { this._timer = null; this.flush(); }, 400);
+      }
+    }
+  },
+  /* 关闭页面前尽力兜底：同步 XHR 补传（页面卸载阶段仍可送达），失败留在 dirty 下次启动补推 */
+  flushSync() {
+    const cfg = cloudCfg();
+    if (!cfg.enabled) return;
+    const items = [];
+    Object.keys(cfg.dirty || {}).forEach(k => items.push({ key: k, value: cfg.dirty[k] }));
+    this._pending.forEach((v, k) => { const hit = items.find(x => x.key === k); if (hit) hit.value = v; else items.push({ key: k, value: v }); });
+    if (!items.length) return;
+    this._pending.clear();
+    try {
+      for (let i = 0; i < items.length; i += 100) cloudSyncRequest('POST', '/api/kv/bulk', { items: items.slice(i, i + 100) });
+      const c = cloudCfg(); c.dirty = {}; c.lastSyncAt = Date.now(); saveCloudCfg(c);
+    } catch (e) {
+      const c = cloudCfg(); const dirty = c.dirty || {};
+      items.forEach(it => { dirty[it.key] = it.value; });
+      c.dirty = dirty; saveCloudCfg(c);
+    }
+  }
+};
+/* 同步请求：仅用于启动引导与关页兜底（业务写入一律异步，不阻塞交互） */
+function cloudSyncRequest(method, path, body) {
+  const cfg = cloudCfg();
+  const base = cloudBase(cfg);
+  if (!base) throw new Error('请先填写 Worker 地址');
+  const xhr = new XMLHttpRequest();
+  xhr.open(method, base + path, false);
+  const h = cloudHeaders(cfg, body != null);
+  Object.keys(h).forEach(k => xhr.setRequestHeader(k, h[k]));
+  xhr.send(body != null ? JSON.stringify(body) : null);
+  if (xhr.status < 200 || xhr.status >= 300) throw new Error(cloudErrText(xhr.status, xhr.responseText));
+  return JSON.parse(xhr.responseText);
+}
+/* 启动引导（core.js 加载即执行，先于页面逻辑读缓存）：补推 dirty → 拉云端覆盖本地；失败降级本机缓存 */
+function cloudBoot() {
+  const cfg = cloudCfg();
+  if (!cfg.enabled) return;
+  if (typeof window !== 'undefined') window.__cloudOffline = false;
+  try {
+    const dirtyKeys = Object.keys(cfg.dirty || {});
+    if (dirtyKeys.length) {
+      const items = dirtyKeys.map(k => ({ key: k, value: cfg.dirty[k] }));
+      for (let i = 0; i < items.length; i += 100) cloudSyncRequest('POST', '/api/kv/bulk', { items: items.slice(i, i + 100) });
+      const c = cloudCfg(); c.dirty = {}; saveCloudCfg(c);
+    }
+    const res = cloudSyncRequest('GET', '/api/kv?prefix=' + encodeURIComponent('alien:'));
+    const items = res.items || [];
+    const local = collectLocalItems();
+    const cloudHasIndex = items.some(it => it.key === 'alien:index');
+    const cloudHasProjects = items.some(it => it.key.startsWith('alien:project:'));
+    const localHasProjects = local.some(it => it.key.startsWith('alien:project:'));
+    if (!cloudHasIndex && !cloudHasProjects && localHasProjects) {
+      // 云端既无索引也无项目、但本机有项目：视为云端被重置 / 误清，保留本机缓存并回推自愈，避免启动即丢数据。
+      // 正常「删光全部项目」会留下空索引（alien:index=[]），不会命中此分支。
+      for (let i = 0; i < local.length; i += 100) cloudSyncRequest('POST', '/api/kv/bulk', { items: local.slice(i, i + 100) });
+    } else {
+      applyCloudItems(items);
+    }
+    const c = cloudCfg(); c.lastSyncAt = Date.now(); saveCloudCfg(c);
+    // 启动时补清上次未删成的 R2 旧文件（异步不阻塞页面；失败留队列下次再试）
+    if ((cloudCfg().mediaTrash || []).length) { try { Core.flushMediaTrash(); } catch (e) { /* 留队列下次重试 */ } }
+  } catch (e) {
+    if (typeof window !== 'undefined') window.__cloudOffline = true;
+    cloudNoteError('云端同步', '启动同步失败，本次使用本机缓存（修改仍会尝试写云端）', e.message);
+  }
+}
+
+const Core = {
+  /* ---------- 偏好 ---------- */
+  prefs() {
+    try {
+      const raw = JSON.parse(localStorage.getItem('alien:prefs') || '{}');
+      // 兼容旧版：迁移旧 AI 字段到 profiles
+      if (!raw.aiProfiles && (raw.aiKey || raw.aiBase)) {
+        let migratedUrl = raw.aiBase || 'https://api.790053500.com/v1';
+        if (!/\/chat\/completions|\/api\/ai\/chat/.test(migratedUrl)) migratedUrl = migratedUrl.replace(/\/$/, '') + '/chat/completions';
+        raw.aiProfiles = [{ id: 'migrated', name: '默认配置', baseUrl: migratedUrl, apiKey: raw.aiKey || '', model: raw.aiModel || '' }];
+        raw.activeAiProfile = 'migrated';
+        delete raw.aiProvider; delete raw.aiBase; delete raw.aiKey; delete raw.aiModel; delete raw.proxyBase; delete raw.accessToken;
+        Store.set('alien:prefs', JSON.stringify(raw));
+      }
+      // 兼容旧版：迁移旧 fdai 字段到图片/视频 profiles
+      if (!raw.imgProfiles && (raw.fdaiKey || raw.fdaiBase)) {
+        const base = (raw.fdaiBase || 'https://apinocf.fdai.xyz').replace(/\/$/, '');
+        raw.imgProfiles = [{ id: 'img-migrated', name: 'fdai 图片', baseUrl: base + '/v1/images/generations', apiKey: raw.fdaiKey || '', model: raw.imgModel || 'nano_banana_pro' }];
+        raw.activeImgProfile = 'img-migrated';
+        raw.videoProfiles = [{ id: 'vid-migrated', name: 'fdai 视频', baseUrl: base + '/v1/videos', apiKey: raw.fdaiKey || '', videoMode: raw.videoMode || 'v2', videoModel: raw.videoModel || 'video1-pro-720p', v1Model: raw.v1Model || 'veo_3_1-fast' }];
+        raw.activeVideoProfile = 'vid-migrated';
+        delete raw.fdaiKey; delete raw.fdaiBase; delete raw.imgModel; delete raw.videoMode; delete raw.videoModel; delete raw.v1Model;
+        Store.set('alien:prefs', JSON.stringify(raw));
+      }
+      // 视频模型目录：首次使用种入内置 7 模型；空数组视为用户主动清空，不再重种
+      if (!Array.isArray(raw.videoModels)) {
+        raw.videoModels = VIDEO_MODELS_DEFAULT.map(m => Object.assign({}, m));
+        Store.set('alien:prefs', JSON.stringify(raw));
+      }
+      return Object.assign(freshPrefs(), raw);
+    } catch (e) { return freshPrefs(); }
+  },
+  savePrefs(p) { Store.set('alien:prefs', JSON.stringify(p)); },
+
+  /* ---------- 视觉风格配置（名称 + 明细提示词） ---------- */
+  /* 兼容旧字符串数组：内置风格自动补默认明细，自定义风格明细为空；空列表回退内置 */
+  styleList() {
+    const raw = this.prefs().styles;
+    const list = (Array.isArray(raw) ? raw : []).map(s => {
+      if (typeof s === 'string') {
+        const n = s.trim();
+        const d = STYLE_DEFAULTS.find(x => x.name === n);
+        return { name: n, desc: d ? d.desc : '' };
+      }
+      return { name: String((s && s.name) || '').trim(), desc: String((s && s.desc) || '').trim() };
+    }).filter(s => s.name);
+    return list.length ? list : STYLE_DEFAULTS.map(d => Object.assign({}, d));
+  },
+  styles() { return this.styleList().map(s => s.name); },
+  styleDesc(name) { const s = this.styleList().find(x => x.name === String(name || '').trim()); return s ? s.desc : ''; },
+  /* 提示词注入格式：名称（风格明细：…）；无明细时退化为纯名称，保持旧行为 */
+  stylePrompt(name) {
+    const n = String(name || '').trim() || '写实';
+    const d = this.styleDesc(n);
+    return d ? n + '（风格明细：' + d + '）' : n;
+  },
+  addStyle(name, desc) {
+    const v = String(name || '').trim();
+    if (!v) throw new Error('请输入风格名称');
+    if (v.length > 12) throw new Error('风格名称不超过 12 个字');
+    const list = this.styleList();
+    if (list.some(s => s.name === v)) throw new Error('风格「' + v + '」已存在');
+    const p = this.prefs(); p.styles = list.concat({ name: v, desc: String(desc || '').trim().slice(0, 300) }); this.savePrefs(p);
+    return p.styles;
+  },
+  updateStyleDesc(name, desc) {
+    const list = this.styleList();
+    const s = list.find(x => x.name === name);
+    if (!s) throw new Error('风格「' + name + '」不存在');
+    s.desc = String(desc || '').trim().slice(0, 300);
+    const p = this.prefs(); p.styles = list; this.savePrefs(p);
+    return s;
+  },
+  removeStyle(name) {
+    const list = this.styleList().filter(x => x.name !== name);
+    if (!list.length) throw new Error('至少保留 1 个视觉风格');
+    const p = this.prefs(); p.styles = list; this.savePrefs(p);
+    return list;
+  },
+  resetStyles() { const p = this.prefs(); p.styles = STYLE_DEFAULTS.map(d => Object.assign({}, d)); this.savePrefs(p); return this.styles(); },
+
+  /* ---------- AI 配置管理 ---------- */
+  aiProfiles() { return this.prefs().aiProfiles || []; },
+  activeProfile() {
+    const p = this.prefs();
+    return (p.aiProfiles || []).find(x => x.id === p.activeAiProfile) || null;
+  },
+  saveProfile(profile) {
+    const p = this.prefs();
+    if (!p.aiProfiles) p.aiProfiles = [];
+    const idx = p.aiProfiles.findIndex(x => x.id === profile.id);
+    if (idx >= 0) p.aiProfiles[idx] = profile; else p.aiProfiles.push(profile);
+    if (!p.activeAiProfile) p.activeAiProfile = profile.id;
+    this.savePrefs(p);
+  },
+  deleteProfile(id) {
+    const p = this.prefs();
+    p.aiProfiles = (p.aiProfiles || []).filter(x => x.id !== id);
+    if (p.activeAiProfile === id) p.activeAiProfile = p.aiProfiles.length ? p.aiProfiles[0].id : '';
+    this.savePrefs(p);
+  },
+  activateProfile(id) {
+    const p = this.prefs();
+    p.activeAiProfile = id;
+    this.savePrefs(p);
+  },
+
+  /* ---------- 图片配置管理 ---------- */
+  imgProfiles() { return this.prefs().imgProfiles || []; },
+  activeImgProfile() {
+    const p = this.prefs();
+    return (p.imgProfiles || []).find(x => x.id === p.activeImgProfile) || null;
+  },
+  saveImgProfile(profile) {
+    const p = this.prefs();
+    if (!p.imgProfiles) p.imgProfiles = [];
+    const idx = p.imgProfiles.findIndex(x => x.id === profile.id);
+    if (idx >= 0) p.imgProfiles[idx] = profile; else p.imgProfiles.push(profile);
+    if (!p.activeImgProfile) p.activeImgProfile = profile.id;
+    this.savePrefs(p);
+  },
+  deleteImgProfile(id) {
+    const p = this.prefs();
+    p.imgProfiles = (p.imgProfiles || []).filter(x => x.id !== id);
+    if (p.activeImgProfile === id) p.activeImgProfile = p.imgProfiles.length ? p.imgProfiles[0].id : '';
+    this.savePrefs(p);
+  },
+  activateImgProfile(id) { const p = this.prefs(); p.activeImgProfile = id; this.savePrefs(p); },
+
+  /* ---------- 视频配置管理 ---------- */
+  videoProfiles() { return this.prefs().videoProfiles || []; },
+  activeVideoProfile() {
+    const p = this.prefs();
+    return (p.videoProfiles || []).find(x => x.id === p.activeVideoProfile) || null;
+  },
+  saveVideoProfile(profile) {
+    const p = this.prefs();
+    if (!p.videoProfiles) p.videoProfiles = [];
+    const idx = p.videoProfiles.findIndex(x => x.id === profile.id);
+    if (idx >= 0) p.videoProfiles[idx] = profile; else p.videoProfiles.push(profile);
+    if (!p.activeVideoProfile) p.activeVideoProfile = profile.id;
+    this.savePrefs(p);
+  },
+  deleteVideoProfile(id) {
+    const p = this.prefs();
+    p.videoProfiles = (p.videoProfiles || []).filter(x => x.id !== id);
+    if (p.activeVideoProfile === id) p.activeVideoProfile = p.videoProfiles.length ? p.videoProfiles[0].id : '';
+    this.savePrefs(p);
+  },
+  activateVideoProfile(id) { const p = this.prefs(); p.activeVideoProfile = id; this.savePrefs(p); },
+
+  /* ---------- 视频模型目录（设置页可管理） ---------- */
+  videoModels() { const l = this.prefs().videoModels; return Array.isArray(l) ? l : []; },
+  saveVideoModel(m) {
+    const p = this.prefs();
+    if (!Array.isArray(p.videoModels)) p.videoModels = [];
+    const idx = p.videoModels.findIndex(x => x.id === m.id);
+    if (idx >= 0) p.videoModels[idx] = m; else p.videoModels.push(m);
+    this.savePrefs(p);
+  },
+  deleteVideoModel(id) {
+    const p = this.prefs();
+    p.videoModels = (p.videoModels || []).filter(x => x.id !== id);
+    this.savePrefs(p);
+  },
+  /* 恢复内置：覆盖同名内置模型的编辑，保留自定义模型 */
+  resetVideoModels() {
+    const p = this.prefs();
+    const custom = (Array.isArray(p.videoModels) ? p.videoModels : []).filter(m => !VIDEO_MODELS_DEFAULT.some(d => d.id === m.id));
+    p.videoModels = VIDEO_MODELS_DEFAULT.map(m => Object.assign({}, m)).concat(custom);
+    this.savePrefs(p);
+    return p.videoModels;
+  },
+  videoModelMeta(id) { return this.videoModels().find(m => m.id === id) || null; },
+  /* 项目当前视频模型的单镜时长上限：目录模型按其约束，未选目录模型默认 15 秒 */
+  videoMaxDur(doc) {
+    const meta = this.videoModelMeta(doc && doc.generation && doc.generation.videoModel);
+    return meta ? meta.maxDuration : 15;
+  },
+
+  /* ---------- 工具 ---------- */
+  esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); },
+  fmt(ts) { if (!ts) return '—'; const d = new Date(ts); const p = n => String(n).padStart(2, '0'); return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; },
+  uid(prefix) { return prefix + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); },
+  clamp(n, a, b) { return Math.min(b, Math.max(a, n)); },
+  newId() { const d = new Date(); const p = n => String(n).padStart(2, '0'); const day = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`; let id; do { id = `PRJ-${day}-${String(Math.floor(Math.random() * 900) + 100)}`; } while (localStorage.getItem('alien:project:' + id)); return id; },
+  download(filename, text, mime) { const blob = new Blob([text], { type: mime || 'application/octet-stream' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
+  downloadBlob(filename, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
+  speechChars(s) { return String(s || '').replace(/[\s，。！？、；：""''（）,.!?;:'"()\-—…·]/g, '').length; },
+  /* 错误日志：alien:errlog（上限 50 条），便于排查 AI / 生成接口报错；启用云端后随写穿透同步到 D1 */
+  logError(scope, message, extra) {
+    try {
+      const list = JSON.parse(localStorage.getItem('alien:errlog') || '[]');
+      const page = (typeof location !== 'undefined' && location.pathname || '').split('/').pop() || '';
+      list.push({ at: Date.now(), page, scope: String(scope || ''), message: String(message || '').slice(0, 500), extra: extra ? String(extra).slice(0, 300) : '' });
+      Store.set('alien:errlog', JSON.stringify(list.slice(-50)));
+    } catch (e) { /* 日志失败不影响主流程 */ }
+  },
+  getErrLogs() { try { return JSON.parse(localStorage.getItem('alien:errlog') || '[]'); } catch (e) { return []; } },
+  clearErrLogs() { Store.del('alien:errlog'); },
+
+  /* ---------- 云端存储（D1）管理 ---------- */
+  cloudState() {
+    const cfg = cloudCfg();
+    return { enabled: cfg.enabled, workerUrl: cfg.workerUrl, token: cfg.token, lastSyncAt: cfg.lastSyncAt, pending: Store.pendingCount(), trash: (cfg.mediaTrash || []).length, offline: !!(typeof window !== 'undefined' && window.__cloudOffline) };
+  },
+  saveCloudConn(cfg) { const c = cloudCfg(); c.workerUrl = cloudBase(cfg); c.token = String(cfg.token || ''); saveCloudCfg(c); },
+  async testCloud(cfg) {
+    const r = await Cloud.health(cfg);
+    if (!r || r.ok !== true) throw new Error('云端健康检查未通过');
+    if (r.mediaBase) { const c = cloudCfg(); c.mediaBase = String(r.mediaBase); saveCloudCfg(c); } // 缓存 R2 公共地址，供「已转存」判定
+    return r;
+  },
+  /* 启用并上传：本机全量迁移初始化到 D1（同 key 覆盖），随后开启写穿透 */
+  async migrateToCloud(cfg) {
+    await this.testCloud(cfg);
+    const items = collectLocalItems();
+    if (items.length) await Cloud.bulk(items, cfg);
+    saveCloudCfg({ enabled: true, workerUrl: cloudBase(cfg), token: String(cfg.token || ''), lastSyncAt: Date.now(), mediaBase: cloudCfg().mediaBase, mediaTrash: cloudCfg().mediaTrash, mediaUsage: cloudCfg().mediaUsage, dirty: {} });
+    if (typeof window !== 'undefined') window.__cloudOffline = false;
+    return items.length;
+  },
+  /* 连接已有云端：拉取云端覆盖本机后启用（换设备 / 换浏览器 / 清缓存后恢复） */
+  async connectCloud(cfg) {
+    await this.testCloud(cfg);
+    const res = await Cloud.pullAll(cfg);
+    applyCloudItems(res.items || []);
+    saveCloudCfg({ enabled: true, workerUrl: cloudBase(cfg), token: String(cfg.token || ''), lastSyncAt: Date.now(), mediaBase: cloudCfg().mediaBase, mediaTrash: cloudCfg().mediaTrash, mediaUsage: cloudCfg().mediaUsage, dirty: {} });
+    if (typeof window !== 'undefined') window.__cloudOffline = false;
+    return (res.items || []).length;
+  },
+  /* 手动重新拉取（已启用时）：以云端为准覆盖本机缓存 */
+  async pullCloud() {
+    const res = await Cloud.pullAll();
+    applyCloudItems(res.items || []);
+    Store._pending.clear();
+    const c = cloudCfg(); c.lastSyncAt = Date.now(); c.dirty = {}; saveCloudCfg(c);
+    if (typeof window !== 'undefined') window.__cloudOffline = false;
+    return (res.items || []).length;
+  },
+  disableCloud() {
+    const c = cloudCfg(); c.enabled = false; c.dirty = {}; saveCloudCfg(c);
+    Store._pending.clear();
+    if (typeof window !== 'undefined') window.__cloudOffline = false;
+  },
+  /* 全量 KV 备份（含设置，注意保密）：可经 tools/d1-import.mjs 直接灌库 */
+  cloudDump() { return { manifest: { format: 'video-kv-dump', version: 1, app: 'video-studio', exportedAt: Date.now() }, items: collectLocalItems() }; },
+
+  /* ---------- 媒体转存（R2） ----------
+   * 生成接口返回的临时 URL → Worker /api/media/transfer 拉取写入 R2 → 永久 URL。
+   * 未启用云端 / 非媒体链接 / m3u8 原样返回（skipped）；已是 R2 地址直接视为成功；
+   * 失败保留原 URL 并记错误日志，可在设置页「一键补转存」重试。dataUrl（本机上传图）同样支持。 */
+  async transferMedia(url, meta) {
+    const u = String(url || '');
+    const cfg = cloudCfg();
+    const mt = meta || {};
+    if (!cfg.enabled || !cfg.workerUrl) return { url: u, ok: false, skipped: true };
+    if (cfg.mediaBase && u.startsWith(cfg.mediaBase + '/')) return { url: u, ok: true, already: true };
+    const isData = u.startsWith('data:');
+    if (!isData && !/^https?:\/\//i.test(u)) return { url: u, ok: false, skipped: true };
+    if (!isData && /\.m3u8(\?|$)/i.test(u)) return { url: u, ok: false, skipped: true };
+    if (isData && u.length > 6 * 1024 * 1024) return { url: u, ok: false, error: '本机图片过大（>6MB），无法转存，请压缩后重试' };
+    try {
+      const payload = isData ? { dataUrl: u } : { url: u };
+      payload.projectId = mt.projectId || '';
+      payload.kind = mt.kind || 'image';
+      const r = await Cloud.req('POST', '/api/media/transfer', payload);
+      if (!r || !r.ok || !r.url) throw new Error('转存接口返回异常');
+      if (r.base) { const c = cloudCfg(); c.mediaBase = String(r.base); saveCloudCfg(c); }
+      return { url: String(r.url), ok: true, srcUrl: isData ? '' : u };
+    } catch (e) {
+      this.logError('媒体转存', '转存 R2 失败，保留原 URL（可在设置→数据与诊断一键补转存）：' + e.message, u.slice(0, 200));
+      return { url: u, ok: false, error: e.message, srcUrl: isData ? '' : u };
+    }
+  },
+  /* 项目内全部媒体记录：定妆图 / 产品图 / 分镜图 / 视频（prevUrl 历史版本不参与） */
+  mediaRecords(doc) {
+    const recs = [];
+    (doc.characters || []).forEach(c => (c.refImages || []).forEach(img => { if (img && img.url) recs.push({ rec: img, kind: 'character', label: '角色「' + (c.name || '角色') + '」定妆图' }); }));
+    ((doc.product && doc.product.assets) || []).forEach(a => { if (a && a.url) recs.push({ rec: a, kind: 'product', label: '产品图' }); });
+    (doc.shots || []).forEach(s => {
+      if (s.storyboard && s.storyboard.url) recs.push({ rec: s.storyboard, kind: 'storyboard', label: s.id + ' 分镜图' });
+      if (s.video && s.video.url) recs.push({ rec: s.video, kind: 'video', label: s.id + ' 视频' });
+    });
+    return recs;
+  },
+  /* 待转存判定：有 URL 且未标记转存成功、不在 R2 上；m3u8 不支持转存不算待转存 */
+  mediaPending(rec) {
+    const u = String((rec && rec.url) || '');
+    if (!u || rec.transferred === true) return false;
+    const base = cloudCfg().mediaBase;
+    if (base && u.startsWith(base + '/')) return false;
+    if (u.startsWith('data:')) return true;
+    return /^https?:\/\//i.test(u) && !/\.m3u8(\?|$)/i.test(u);
+  },
+  mediaStats() {
+    let done = 0, pending = 0;
+    const base = cloudCfg().mediaBase;
+    this.list().forEach(x => {
+      const d = this.load(x.id); if (!d) return;
+      this.mediaRecords(d).forEach(({ rec }) => {
+        if (this.mediaPending(rec)) pending++;
+        else if (rec.transferred === true || (base && String(rec.url).startsWith(base + '/'))) done++;
+        // m3u8 等不支持转存的记录两边都不计
+      });
+    });
+    return { done, pending };
+  },
+  /* R2 存储用量：Worker /api/media/stats 服务端实时汇总（绑定 list()，无需 API 密钥）；
+   * 结果缓存本机 alien:cloud（永不上云），设置页展示已用 / 剩余 / 文件数与查询时间 */
+  mediaUsage() { return cloudCfg().mediaUsage || null; },
+  async queryMediaUsage() {
+    const r = await Cloud.mediaUsage();
+    const c = cloudCfg();
+    c.mediaUsage = { bytes: Number(r.bytes) || 0, objects: Number(r.objects) || 0, quota: Number(r.quotaBytes) || 10737418240, truncated: !!r.truncated, at: Date.now() };
+    saveCloudCfg(c);
+    return c.mediaUsage;
+  },
+  fmtBytes(n) {
+    const b = Number(n) || 0;
+    if (b >= 1073741824) return (b / 1073741824).toFixed(2) + ' GB';
+    if (b >= 1048576) return (b / 1048576).toFixed(1) + ' MB';
+    if (b >= 1024) return (b / 1024).toFixed(1) + ' KB';
+    return b + ' B';
+  },
+  /* 一键补转存：扫描全部项目未转存媒体逐个转存（含历史旧链接，已过期会失败留痕）；
+   * 成功的记录原位替换为永久 URL 并标记 transferred，按项目落盘一次 */
+  async retryMediaTransfer(onProgress) {
+    if (!cloudCfg().enabled) throw new Error('请先启用云端存储（媒体转存依赖你的 Worker）');
+    const jobs = [];
+    this.list().forEach(x => {
+      const d = this.load(x.id); if (!d) return;
+      this.mediaRecords(d).forEach(({ rec, kind, label }) => { if (this.mediaPending(rec)) jobs.push({ doc: d, rec, kind, label }); });
+    });
+    let ok = 0, fail = 0;
+    const touched = new Set();
+    for (let i = 0; i < jobs.length; i++) {
+      const j = jobs[i];
+      if (onProgress) onProgress({ done: i, total: jobs.length, label: j.doc.id + ' ' + j.label });
+      const m = await this.transferMedia(j.rec.url, { projectId: j.doc.id, kind: j.kind });
+      if (m.ok) {
+        j.rec.url = m.url; j.rec.transferred = true;
+        if (m.srcUrl) j.rec.srcUrl = m.srcUrl;
+        ok++; touched.add(j.doc);
+      } else {
+        fail++;
+        this.logError('媒体转存', j.doc.id + ' ' + j.label + ' 补转存失败：' + (m.error || '已跳过'), String(j.rec.url).slice(0, 160));
+      }
+    }
+    touched.forEach(d => this.save(d));
+    return { ok, fail, total: jobs.length };
+  },
+
+  /* ---------- R2 旧文件物理清理 ----------
+   * 重新生成替换旧版本 / 删除图片记录 / 删除项目时，把旧 R2 文件物理删除，节省 10GB 免费额度。
+   * 安全口径：① 只删本桶 media/ 前缀文件；② 删前跨项目引用检查——复制 / 导入的项目共享同一
+   * 文件时不删（仍被引用的移出队列，将来对方删除时会重新入队）；③ 待清理队列存本机 alien:cloud，
+   * 关页 / 断网不丢，下次启动自动重试；④ 清理失败不阻塞业务，仅记错误日志。 */
+  mediaUrlsInUse() {
+    const urls = new Set();
+    this.list().forEach(x => {
+      const d = this.load(x.id); if (!d) return;
+      this.mediaRecords(d).forEach(({ rec }) => { if (rec.url) urls.add(rec.url); });
+      (d.shots || []).forEach(s => {
+        if (s.storyboard && s.storyboard.prevUrl) urls.add(s.storyboard.prevUrl);
+        if (s.video && s.video.prevUrl) urls.add(s.video.prevUrl);
+      });
+    });
+    return urls;
+  },
+  /* 入队并尽力立即清理（fire-and-forget 调用，内部吞错留痕） */
+  async cleanupMedia(urls) {
+    try {
+      const cfg = cloudCfg();
+      const cand = [...new Set((urls || []).filter(u => typeof u === 'string' && cfg.mediaBase && u.startsWith(cfg.mediaBase + '/media/')))];
+      if (!cand.length) return { deleted: 0 };
+      const c = cloudCfg();
+      const trash = Array.isArray(c.mediaTrash) ? c.mediaTrash : [];
+      cand.forEach(u => { if (!trash.includes(u)) trash.push(u); });
+      c.mediaTrash = trash.slice(-500);
+      saveCloudCfg(c);
+      if (!c.enabled) return { deleted: 0, queued: cand.length }; // 停用云端：只入队，重新启用后启动时清理
+      return await this.flushMediaTrash();
+    } catch (e) {
+      this.logError('媒体清理', 'R2 旧文件清理异常（不影响数据）：' + e.message);
+      return { deleted: 0 };
+    }
+  },
+  /* 清空待清理队列：引用检查后批量物理删除；被其他项目引用的移出队列不删 */
+  async flushMediaTrash() {
+    const cfg = cloudCfg();
+    if (!cfg.enabled) return { deleted: 0 };
+    let trash = (cfg.mediaTrash || []).slice();
+    if (!trash.length) return { deleted: 0 };
+    if (!cfg.mediaBase) {
+      try { const h = await Cloud.health(); if (h && h.mediaBase) { const c = cloudCfg(); c.mediaBase = String(h.mediaBase); saveCloudCfg(c); } } catch (e) { /* 健康检查失败走下方留痕 */ }
+    }
+    const base = cloudCfg().mediaBase;
+    trash = base ? trash.filter(u => typeof u === 'string' && u.startsWith(base + '/media/')) : [];
+    if (!trash.length) { const c = cloudCfg(); c.mediaTrash = []; saveCloudCfg(c); return { deleted: 0 }; }
+    const inUse = this.mediaUrlsInUse();
+    const toDelete = trash.filter(u => !inUse.has(u));
+    // 仍被其他项目引用的移出队列不删：对方删除该引用时会重新入队，届时再物理删除
+    if (!toDelete.length) { const c = cloudCfg(); c.mediaTrash = (c.mediaTrash || []).filter(u => !trash.includes(u)); saveCloudCfg(c); return { deleted: 0 }; }
+    try {
+      for (let i = 0; i < toDelete.length; i += 200) await Cloud.req('POST', '/api/media/delete', { urls: toDelete.slice(i, i + 200) });
+      const c = cloudCfg(); c.mediaTrash = (c.mediaTrash || []).filter(u => !trash.includes(u)); saveCloudCfg(c);
+      return { deleted: toDelete.length };
+    } catch (e) {
+      const c = cloudCfg(); c.mediaTrash = [...new Set((c.mediaTrash || []).filter(u => !trash.includes(u)).concat(toDelete))]; saveCloudCfg(c); // 失败项留队列重试，被引用项移出
+      this.logError('媒体清理', 'R2 旧文件删除失败，已留待清理队列（下次打开自动重试）：' + e.message, toDelete.join(',').slice(0, 200));
+      return { deleted: 0, error: e.message };
+    }
+  },
+
+  /* ---------- 项目文档 ---------- */
+  /* 目标镜头数量范围：默认按单镜时长上限打满（最少镜头数），上限 4 秒/镜且不超过 20 镜 */
+  shotCountRange(t, maxDur) {
+    const dur = Math.max(4, Number(t) || 30);
+    const cap = Math.max(4, Number(maxDur) || 15);
+    const min = Math.max(1, Math.ceil(dur / cap));
+    const max = Math.max(min, Math.min(20, Math.floor(dur / 4)));
+    return { min, max, def: min };
+  },
+  newDoc(basics) {
+    const now = Date.now();
+    const scr = this.shotCountRange(basics.durationTarget);
+    const scn = Math.round(Number(basics.shotCount));
+    return {
+      schemaVersion: 1, id: this.newId(), name: basics.name || '未命名项目',
+      status: 'draft', archived: false, createdAt: now, updatedAt: now,
+      basics: { ratio: basics.ratio || '9:16', platform: basics.platform || '视频号', style: basics.style || '写实', videoMode: basics.videoMode === 'process' ? 'process' : 'character', sellingPoints: basics.sellingPoints || '', durationTarget: Number(basics.durationTarget) || 30, productName: basics.productName || '', topic: basics.topic || '', audience: basics.audience || '', positioning: basics.positioning || '', ideaCount: Math.min(20, Math.max(1, Math.round(Number(basics.ideaCount) || 5))), shotCount: scn >= scr.min && scn <= scr.max ? scn : scr.def },
+      idea: null, ideas: [],
+      charRecos: [],
+      operation: null, audit: null,
+      script: { text: '', source: 'manual', format: 'solo', brief: null, directorNote: null, compliance: { result: 'pending', risks: [], releasedBy: '', releasedAt: 0, note: '' }, speechRate: { limit: 4.5, maxActual: 0, passed: true }, snapshots: [], confirmedAt: 0, narratorVoice: { type: '', desc: '' } },
+      character: { name: '', profile: { appearance: '', personality: '', details: '' }, voice: { type: '', desc: '' }, refImages: [], locked: false, lockedAt: 0 },
+      characters: [{ id: 'c1', name: '', profile: { appearance: '', personality: '', details: '' }, voice: { type: '', desc: '' }, refImages: [], locked: false, lockedAt: 0 }],
+      product: { name: basics.productName || '', assets: [], selectedRefIds: [] },
+      shots: [],
+      pilot: { shotId: '', status: 'pending', confirmedAt: 0 },
+      generation: { concurrency: 2, maxRetry: 2, batchStatus: 'idle', videoModel: '' },
+      export: { lastExportAt: 0, subsetShotIds: [] }
+    };
+  },
+  newShot(seq, fields) {
+    return Object.assign({
+      id: 'S' + String(seq).padStart(2, '0'), seq, duration: 5, dialogue: '', scene: '', note: '',
+      shotSize: '', camera: '', lighting: '', transition: '',
+      characterIds: [], speaker: '', emotion: '', ambient: '', stage: '',
+      prompt: { text: '', status: 'draft', snapshots: [] },
+      storyboard: { status: 'pending', url: '', attempts: 0, confirmed: false },
+      video: { status: 'pending', url: '', version: 0, taskId: '', attempts: 0, model: '' },
+      review: { result: 'pending', checklist: { characterMatch: false, productMatch: false, actionMatch: false, subtitleSafe: false, noViolation: false }, failReason: '', note: '' }
+    }, fields || {});
+  },
+  load(id) {
+    try {
+      const d = JSON.parse(localStorage.getItem('alien:project:' + id) || 'null');
+      if (d && this.migrateDoc) this.migrateDoc(d);
+      return d;
+    } catch (e) { return null; }
+  },
+  /* 兼容旧单角色数据结构 -> 多角色 */
+  migrateDoc(d) {
+    if (!d) return d;
+    if (!Array.isArray(d.characters) || !d.characters.length) {
+      const old = d.character;
+      d.characters = [{
+        id: 'c1',
+        name: (old && old.name) || '', 
+        profile: (old && old.profile) || { appearance: '', personality: '', details: '' },
+        voice: (old && old.voice) || { type: '', desc: '' },
+        refImages: (old && old.refImages) || [],
+        locked: !!(old && old.locked),
+        lockedAt: (old && old.lockedAt) || 0
+      }];
+      if (old) {
+        d.character.name = old.name || '';
+        d.character.profile = old.profile || { appearance: '', personality: '', details: '' };
+        d.character.voice = old.voice || { type: '', desc: '' };
+        d.character.refImages = old.refImages || [];
+        d.character.locked = !!old.locked;
+        d.character.lockedAt = old.lockedAt || 0;
+      }
+    }
+    // 声音设定兼容旧项目：角色音色 / 旁白音色 / 镜头情绪与环境音
+    (d.characters || []).forEach(c => {
+      if (!c.voice) c.voice = { type: '', desc: '' };
+      c.voice.type = c.voice.type || ''; c.voice.desc = c.voice.desc || '';
+    });
+    if (d.script && !d.script.format) d.script.format = 'solo';
+    if (d.script && !d.script.narratorVoice) d.script.narratorVoice = { type: '', desc: '' };
+    // 内容策划 / 选题 / 剧本附录字段兼容旧项目
+    if (!d.generation) d.generation = { concurrency: 2, maxRetry: 2, batchStatus: 'idle', videoModel: '' };
+    else d.generation.videoModel = d.generation.videoModel || '';
+    if (d.basics) {
+      d.basics.topic = d.basics.topic || ''; d.basics.audience = d.basics.audience || ''; d.basics.positioning = d.basics.positioning || '';
+      d.basics.videoMode = d.basics.videoMode === 'process' ? 'process' : 'character';
+      d.basics.ideaCount = Math.min(20, Math.max(1, Math.round(Number(d.basics.ideaCount) || 5)));
+      // 目标镜头数量：默认按所选视频模型的单镜上限打满；旧版三档粒度（shotPace）折算为镜头数后移除
+      const r = this.shotCountRange(d.basics.durationTarget, this.videoMaxDur(d));
+      let n = Math.round(Number(d.basics.shotCount));
+      if (!(n >= r.min && n <= r.max)) {
+        const t = Number(d.basics.durationTarget) || 30;
+        const legacy = { long: r.min, standard: Math.ceil(t / 8), fast: Math.ceil(t / 5) }[d.basics.shotPace];
+        n = legacy >= r.min && legacy <= r.max ? legacy : r.def;
+      }
+      d.basics.shotCount = n;
+      delete d.basics.shotPace;
+    }
+    if (!('idea' in d)) d.idea = null;
+    if (!Array.isArray(d.ideas)) d.ideas = [];
+    if (!Array.isArray(d.charRecos)) d.charRecos = [];
+    if (d.script && !('brief' in d.script)) d.script.brief = null;
+    if (d.script && !('directorNote' in d.script)) d.script.directorNote = null;
+    if (!('operation' in d)) d.operation = null;
+    if (!('audit' in d)) d.audit = null;
+    // 旧镜头没有出场角色字段：默认全部角色出场（与旧行为一致）
+    const allIds = (d.characters || []).map(c => c.id);
+    // 产品资产阶段兼容旧项目：未打标视为成品展示
+    if (d.product && Array.isArray(d.product.assets)) d.product.assets.forEach(a => { a.stage = PRODUCT_STAGES.some(s => s.key === a.stage) ? a.stage : 'product'; });
+    (d.shots || []).forEach(s => {
+      if (!Array.isArray(s.characterIds)) s.characterIds = allIds.slice();
+      if (s.speaker == null) s.speaker = '';
+      s.shotSize = s.shotSize || ''; s.camera = s.camera || ''; s.lighting = s.lighting || ''; s.transition = s.transition || '';
+      s.emotion = s.emotion || ''; s.ambient = s.ambient || '';
+      s.stage = PRODUCT_STAGES.some(x => x.key === s.stage) ? s.stage : '';
+      // 镜头级生成模型覆盖：空 = 跟随项目默认模型
+      if (!s.video) s.video = { status: 'pending', url: '', version: 0, taskId: '', attempts: 0, model: '' };
+      s.video.model = s.video.model || '';
+    });
+    return d;
+  },
+  save(doc) {
+    doc.updatedAt = Date.now();
+    this.syncLegacyCharacter(doc);
+    const text = JSON.stringify(doc);
+    if (text.length > 1500000) throw new Error('项目数据过大（>1.5MB），请精简快照或拆分项目');
+    Store.set('alien:project:' + doc.id, text);
+    this.reindex();
+    return doc;
+  },
+  /* 同步第一个角色到旧字段 character，保证老代码兼容 */
+  syncLegacyCharacter(doc) {
+    if (!doc || !Array.isArray(doc.characters) || !doc.characters.length) return doc;
+    const c = doc.characters[0];
+    if (!doc.character) doc.character = { name: '', profile: { appearance: '', personality: '', details: '' }, voice: { type: '', desc: '' }, refImages: [], locked: false, lockedAt: 0 };
+    doc.character.name = c.name;
+    doc.character.profile = c.profile;
+    doc.character.voice = c.voice || { type: '', desc: '' };
+    doc.character.refImages = c.refImages;
+    doc.character.locked = c.locked;
+    doc.character.lockedAt = c.lockedAt;
+    return doc;
+  },
+  reindex() {
+    const list = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('alien:project:')) { const d = this.load(k.slice(14)); if (d && d.id) list.push({ id: d.id, name: d.name, status: d.status, archived: d.archived, updatedAt: d.updatedAt, progress: this.progress(d) }); }
+    }
+    list.sort((a, b) => b.updatedAt - a.updatedAt);
+    Store.set('alien:index', JSON.stringify(list));
+    return list;
+  },
+  /* 索引可信校验：空索引但本机仍有项目键时视为失真（如清缓存后云端部分同步），强制重建 */
+  list() {
+    try {
+      const l = JSON.parse(localStorage.getItem('alien:index') || 'null');
+      if (Array.isArray(l) && l.every(x => this.load(x.id))) {
+        if (l.length) return l;
+        let has = false;
+        for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('alien:project:')) { has = true; break; } }
+        if (!has) return l;
+      }
+    } catch (e) { }
+    return this.reindex();
+  },
+  progress(doc) {
+    const base = { draft: 5, script_ready: 20, character_ready: 30, asset_ready: 40, storyboard_ready: 55, video_generating: 65, video_ready: 85, reviewed: 100 }[doc.status] || 0;
+    if (doc.status === 'video_generating' && doc.shots.length) { const ok = doc.shots.filter(s => s.video.status === 'success').length; return 65 + Math.round(ok / doc.shots.length * 20); }
+    return base;
+  },
+  remove(id) {
+    const d = this.load(id); if (!d) return;
+    const urls = this.mediaRecords(d).map(({ rec }) => rec.url);
+    (d.shots || []).forEach(s => {
+      if (s.storyboard && s.storyboard.prevUrl) urls.push(s.storyboard.prevUrl);
+      if (s.video && s.video.prevUrl) urls.push(s.video.prevUrl);
+    });
+    Store.del('alien:project:' + id); this.reindex();
+    this.cleanupMedia(urls); // 物理删除本项目 R2 文件（仍被复制/导入项目引用的自动跳过）
+  }, // 删除为管理操作，不限状态；二次确认由 UI 层负责
+  duplicate(id) { const d = this.load(id); if (!d) throw new Error('项目不存在'); const c = JSON.parse(JSON.stringify(d)); c.id = this.newId(); c.name = d.name + '（副本）'; c.archived = false; c.createdAt = Date.now(); return this.save(c); },
+  setArchived(id, flag) { const d = this.load(id); if (!d) return; d.archived = !!flag; return this.save(d); },
+  landing(doc) {
+    let page = LANDING[doc.status] || 'list.html';
+    if (this.isProcess(doc) && page === 'character.html') page = 'product.html'; // 商品过程模式跳过角色档案
+    return page + '?id=' + encodeURIComponent(doc.id);
+  },
+  shotById(doc, sid) { return doc.shots.find(s => s.id === sid); },
+
+  /* ---------- 视频模式 / 商品过程阶段 ---------- */
+  isProcess(doc) { return !!(doc && doc.basics && doc.basics.videoMode === 'process'); },
+  modeLabel(doc) { return this.isProcess(doc) ? '商品过程' : '角色出镜'; },
+  stageLabel(key) { const s = PRODUCT_STAGES.find(x => x.key === key); return s ? s.label : ''; },
+  /* 切换模式：切到商品过程清空出场角色 / 说话人（台词转旁白）；提示词结构变化，已有下游产出全部失效 */
+  setVideoMode(doc, mode) {
+    const m = mode === 'process' ? 'process' : 'character';
+    if (doc.basics.videoMode === m) return doc;
+    doc.basics.videoMode = m;
+    if (m === 'process') {
+      (doc.shots || []).forEach(s => { s.characterIds = []; s.speaker = ''; });
+      if (doc.script) doc.script.format = 'solo';
+    }
+    if ((doc.shots || []).some(s => s.storyboard.url || s.video.url)) this.invalidateAll(doc);
+    this.demotePrompts(doc);
+    return this.save(doc);
+  },
+  /* 本镜阶段参考图：仅原材料 / 制作过程阶段需要额外参考；该阶段已勾选主参考优先，否则该阶段第一张公网图 */
+  stageRef(doc, s) {
+    if (!this.isProcess(doc) || !s || !s.stage || s.stage === 'product') return '';
+    const assets = ((doc.product && doc.product.assets) || []).filter(a => a.stage === s.stage && /^https?:\/\//.test(a.url || ''));
+    const sel = assets.find(a => (doc.product.selectedRefIds || []).includes(a.id));
+    return (sel || assets[0] || {}).url || '';
+  },
+  /* 本镜参考图下发清单（唯一口径）：角色定妆图（按出场顺序）+ 过程阶段参考图 + 产品主参考 + 分镜构图。
+   * 提示词 @图片N 前缀 / 分镜图生成 / 视频生成 / 参考图口径展示共用，保证编号严格一致；
+   * includeStoryboard=false 用于分镜图生成自身（不能引用自己） */
+  shotRefPlan(doc, s, includeStoryboard = true) {
+    const items = [];
+    this.shotCast(doc, s).forEach(c => { const u = this.charPick(c); if (u) items.push({ url: u, label: '角色「' + (c.name || '角色') + '」的定妆参考图' }); });
+    const st = this.stageRef(doc, s);
+    if (st) items.push({ url: st, label: '本镜「' + this.stageLabel(s.stage) + '」阶段参考图' });
+    items.push({ url: this.httpRefs(doc)[0] || '', label: '产品参考图' });
+    if (includeStoryboard) items.push({ url: (s && s.storyboard && s.storyboard.url) || '', label: '分镜构图参考' });
+    return items;
+  },
+  /* 评审检查项：商品过程模式无角色，characterMatch 项改为「无真人出镜」检查（key 不变，数据兼容） */
+  checklistFor(doc) {
+    if (!this.isProcess(doc)) return CHECKLIST;
+    return CHECKLIST.map(c => c.key === 'characterMatch' ? { key: c.key, label: '无真人出镜（手部操作除外）' } : c);
+  },
+
+  /* ---------- 导出 / 导入项目包 ---------- */
+  exportPkg(id) { const d = this.load(id); if (!d) throw new Error('项目不存在'); return { manifest: { format: 'video-project-package', version: 1, app: 'video-studio', exportedAt: Date.now() }, project: d }; },
+  importPkg(obj) {
+    if (!obj || !obj.manifest || !['video-project-package', 'alien-project-package'].includes(obj.manifest.format) || !obj.project || !obj.project.id || !STATES.includes(obj.project.status)) throw new Error('项目包格式不正确');
+    const d = obj.project;
+    if (this.load(d.id)) d.id = this.newId();
+    d.archived = false;
+    return this.save(d);
+  },
+
+  /* ---------- 合规 / 语速 ---------- */
+  complianceScan(text) {
+    const risks = [];
+    const t = String(text || '');
+    HIGH_RISK_WORDS.forEach(w => { let i = t.indexOf(w); while (i >= 0) { risks.push({ word: w, context: t.slice(Math.max(0, i - 12), i + w.length + 12) }); i = t.indexOf(w, i + w.length); } });
+    return { result: risks.length ? 'blocked' : 'pass', risks };
+  },
+  speechCheck(doc) {
+    let max = 0;
+    doc.shots.forEach(s => { if (s.duration > 0) max = Math.max(max, this.speechChars(s.dialogue) / s.duration); });
+    const total = doc.shots.reduce((a, s) => a + this.speechChars(s.dialogue), 0);
+    const dur = doc.shots.reduce((a, s) => a + Number(s.duration || 0), 0);
+    if (!doc.shots.length && dur === 0 && total > 0) max = total / Math.max(1, doc.basics.durationTarget);
+    doc.script.speechRate = { limit: 4.5, maxActual: Math.round(max * 100) / 100, passed: max <= 4.5 };
+    return doc.script.speechRate;
+  },
+
+  /* ---------- 状态机 ---------- */
+  invalidateShot(s) {
+    if (s.storyboard.url) s.storyboard.prevUrl = s.storyboard.url;
+    if (s.video.url) s.video.prevUrl = s.video.url;
+    s.storyboard.status = 'pending'; s.storyboard.confirmed = false;
+    s.video.status = 'pending'; s.video.taskId = '';
+    s.review.result = 'pending';
+    Object.keys(s.review.checklist).forEach(k => s.review.checklist[k] = false);
+  },
+  invalidateAll(doc) { doc.shots.forEach(s => this.invalidateShot(s)); doc.pilot = { shotId: '', status: 'pending', confirmedAt: 0 }; doc.generation.batchStatus = 'idle'; },
+  saveScriptText(doc, text) {
+    const changed = doc.script.text !== text;
+    if (changed && doc.script.confirmedAt) { this.invalidateAll(doc); doc.status = 'script_ready'; doc.script.confirmedAt = 0; doc.script.compliance = { result: 'pending', risks: [], releasedBy: '', releasedAt: 0, note: '' }; }
+    doc.script.text = text;
+    return this.save(doc);
+  },
+  snapshotScript(doc) { doc.script.snapshots.push({ id: 'SCRIPT-SNAP-' + (doc.script.snapshots.length + 1), text: doc.script.text, savedAt: Date.now() }); return this.save(doc); },
+  /* ---------- 选题与剧本附录 ---------- */
+  setIdeas(doc, ideas) { doc.ideas = Array.isArray(ideas) ? ideas.slice(0, 20) : []; return this.save(doc); },
+  setIdea(doc, idea) { doc.idea = idea || null; return this.save(doc); },
+  saveScriptBrief(doc, brief) { doc.script.brief = brief || null; return this.save(doc); },
+  /* AI 选角推荐结果（第三步角色建档），持久化便于重开页面继续采纳 */
+  saveCharRecos(doc, list) { doc.charRecos = Array.isArray(list) ? list.slice(0, 30) : []; return this.save(doc); },
+  /* 追加一批推荐：多次生成累积候选池；同名推荐以最新为准（原位更新），上限 30 条保留最新
+   * batch 为批次号（递增），供「按位添加」在每个角色位（slot A/B/C）只取最新一批候选 */
+  addCharRecos(doc, list) {
+    const cur = Array.isArray(doc.charRecos) ? doc.charRecos : [];
+    const nextBatch = cur.reduce((m, r) => Math.max(m, Number(r.batch) || 0), 0) + 1;
+    const byName = new Map(cur.map(r => [(r.name || '').trim(), r]));
+    (Array.isArray(list) ? list : []).forEach(r => { const k = (r.name || '').trim(); if (k) byName.set(k, Object.assign({}, r, { batch: nextBatch })); });
+    doc.charRecos = [...byName.values()].slice(-30);
+    return this.save(doc);
+  },
+  removeCharReco(doc, i) { if (Array.isArray(doc.charRecos) && i >= 0 && i < doc.charRecos.length) doc.charRecos.splice(i, 1); return this.save(doc); },
+  clearCharRecos(doc) { doc.charRecos = []; return this.save(doc); },
+  /* ---------- 导演优化（模块三）/ 运营包（第七步）/ 三视角审核（第八步） ---------- */
+  saveDirectorNote(doc, note) { doc.script.directorNote = note || null; return this.save(doc); },
+  adoptDirectorScript(doc) {
+    const n = doc.script.directorNote;
+    if (!n || !String(n.optimizedScript || '').trim()) throw new Error('没有可采用的优化剧本');
+    this.snapshotScript(doc); // 采用前自动快照原版，可追溯
+    const d = this.saveScriptText(doc, n.optimizedScript.trim());
+    d.script.source = 'ai';
+    d.script.directorNote.adoptedAt = Date.now();
+    return this.save(d);
+  },
+  saveOperation(doc, op) { doc.operation = op || null; return this.save(doc); },
+  saveAudit(doc, audit) { doc.audit = audit || null; return this.save(doc); },
+  restoreScriptSnapshot(doc, snapId) { const s = doc.script.snapshots.find(x => x.id === snapId); if (s) { doc.script.text = s.text; this.save(doc); } return doc; },
+  confirmScript(doc) {
+    const c = doc.script.compliance;
+    if (c.result !== 'pass' && c.result !== 'released') throw new Error('脚本未通过合规校验，不能确认');
+    doc.script.confirmedAt = Date.now(); doc.status = 'script_ready';
+    return this.save(doc);
+  },
+  releaseScript(doc, note, by) { doc.script.compliance.result = 'released'; doc.script.compliance.releasedBy = by || '用户'; doc.script.compliance.releasedAt = Date.now(); doc.script.compliance.note = note || ''; return this.save(doc); },
+  saveCharacter(doc, name, profile) {
+    // 兼容旧接口：作用于首个角色
+    if (!doc.characters || !doc.characters.length) return doc;
+    const c = doc.characters[0];
+    return this.saveCharacterById(doc, c.id, name, profile);
+  },
+  addCharacterImage(doc, url, view) {
+    if (!doc.characters || !doc.characters.length) return doc;
+    return this.addCharacterImageById(doc, doc.characters[0].id, url, view);
+  },
+  lockCharacter(doc) {
+    if (!doc.characters || !doc.characters.length) return doc;
+    return this.lockCharacterById(doc, doc.characters[0].id);
+  },
+
+  /* ---------- 多角色管理 ---------- */
+  addCharacter(doc, name, profile, voice) {
+    if (!doc.characters) doc.characters = [];
+    let n = doc.characters.length + 1;
+    const used = new Set(doc.characters.map(c => c.id));
+    while (used.has('c' + n)) n++;
+    const id = 'c' + n;
+    const pf = profile || {};
+    const vc = voice || {};
+    doc.characters.push({ id, name: name || '角色' + (doc.characters.length + 1), profile: { appearance: pf.appearance || '', personality: pf.personality || '', details: pf.details || '' }, voice: { type: vc.type || '', desc: vc.desc || '' }, refImages: [], locked: false, lockedAt: 0 });
+    // 角色数量变化会改变 @图片N 编号，已有分镜图 / 视频全部失效，提示词降为草稿
+    if (doc.shots.some(s => s.storyboard.url || s.video.url)) this.invalidateAll(doc);
+    this.demotePrompts(doc);
+    if (doc.status !== 'draft' && doc.status !== 'script_ready') doc.status = 'character_ready';
+    return this.save(doc);
+  },
+  saveCharacterById(doc, charId, name, profile, voice) {
+    const c = (doc.characters || []).find(x => x.id === charId);
+    if (!c) return doc;
+    const hadDownstream = doc.shots.some(s => s.storyboard.url || s.video.url);
+    const nameChanged = c.name !== name;
+    // 声音设定可选传入：不传保留原值；音色变化同样影响下游视频提示词
+    const newVoice = voice ? { type: String(voice.type || ''), desc: String(voice.desc || '') } : (c.voice || { type: '', desc: '' });
+    const changed = nameChanged || JSON.stringify(c.profile) !== JSON.stringify(profile) || JSON.stringify(c.voice || { type: '', desc: '' }) !== JSON.stringify(newVoice);
+    c.name = name; c.profile = profile; c.voice = newVoice;
+    // 已锁定角色被改动：下游分镜图 / 视频全部失效（与单角色逻辑一致）
+    if (changed && c.locked && hadDownstream) { this.invalidateAll(doc); doc.status = 'character_ready'; }
+    if (nameChanged) this.demotePrompts(doc); // 提示词里的角色名过时，降为草稿待复核
+    return this.save(doc);
+  },
+  /* 单个角色实际被下发的定妆图 URL（正面单图优先，其次三视图，否则第一张），与 charFronts 规则一致 */
+  charPick(c) {
+    const imgs = ((c && c.refImages) || []).filter(i => /^https?:\/\//.test(i.url || ''));
+    const front = imgs.find(i => i.view === 'front') || imgs.find(i => i.view === 'sheet') || imgs[0];
+    return front ? front.url : '';
+  },
+  addCharacterImageById(doc, charId, url, view, extra) {
+    const c = (doc.characters || []).find(x => x.id === charId);
+    if (!c) return doc;
+    const before = this.charPick(c);
+    c.refImages.push(Object.assign({ id: this.uid('img'), url, view: view || 'front', createdAt: Date.now() }, extra || {}));
+    // 该角色实际下发的 @图片N 变了，下游分镜图 / 视频必须失效
+    if (this.charPick(c) !== before && doc.shots.some(s => s.storyboard.url || s.video.url)) {
+      this.invalidateAll(doc);
+      if (doc.status !== 'draft' && doc.status !== 'script_ready') doc.status = 'character_ready';
+    }
+    return this.save(doc);
+  },
+  removeCharacterImageById(doc, charId, imgId) {
+    const c = (doc.characters || []).find(x => x.id === charId);
+    if (!c || !(c.refImages || []).some(i => i.id === imgId)) return doc;
+    if (c.locked && c.refImages.filter(i => /^https?:\/\//.test(i.url || '')).length <= 1) throw new Error('该角色已锁定，至少保留 1 张公网定妆图');
+    const gone = (c.refImages || []).find(i => i.id === imgId);
+    const before = this.charPick(c);
+    c.refImages = c.refImages.filter(i => i.id !== imgId);
+    if (this.charPick(c) !== before && doc.shots.some(s => s.storyboard.url || s.video.url)) {
+      this.invalidateAll(doc);
+      if (doc.status !== 'draft' && doc.status !== 'script_ready') doc.status = 'character_ready';
+    }
+    const d = this.save(doc);
+    if (gone) this.cleanupMedia([gone.url]); // 物理删除 R2 文件
+    return d;
+  },
+  deleteCharacter(doc, charId) {
+    if (!doc.characters || doc.characters.length <= 1) return doc;
+    const gone = doc.characters.find(x => x.id === charId);
+    const goneUrls = gone ? (gone.refImages || []).map(i => i.url) : [];
+    doc.characters = doc.characters.filter(x => x.id !== charId);
+    // 清理镜头里的出场角色 / 说话人引用
+    (doc.shots || []).forEach(s => {
+      if (Array.isArray(s.characterIds)) s.characterIds = s.characterIds.filter(id => id !== charId);
+      if (s.speaker === charId) s.speaker = '';
+    });
+    // 角色数量变化会改变 @图片N 编号，已有分镜图 / 视频全部失效，提示词降为草稿
+    if (doc.shots.some(s => s.storyboard.url || s.video.url)) this.invalidateAll(doc);
+    this.demotePrompts(doc);
+    if (!doc.characters.every(x => x.locked && x.name && (x.refImages || []).some(i => /^https?:\/\//.test(i.url || ''))) && doc.status !== 'draft' && doc.status !== 'script_ready') doc.status = 'character_ready';
+    const d = this.save(doc);
+    this.cleanupMedia(goneUrls); // 物理删除该角色全部定妆图 R2 文件
+    return d;
+  },
+  lockCharacterById(doc, charId) {
+    const c = (doc.characters || []).find(x => x.id === charId);
+    if (!c) throw new Error('角色不存在');
+    if (!c.name) throw new Error('请先填写角色名称');
+    if (!(c.refImages || []).some(i => /^https?:\/\//.test(i.url || ''))) throw new Error('请先生成或上传至少 1 张公网定妆参考图');
+    c.locked = true; c.lockedAt = Date.now();
+    const allLocked = doc.characters.every(x => x.locked && x.name && (x.refImages || []).some(i => /^https?:\/\//.test(i.url || '')));
+    if (allLocked) doc.status = 'character_ready';
+    return this.save(doc);
+  },
+  addAsset(doc, asset) {
+    const a = Object.assign({ id: this.uid('ast'), createdAt: Date.now() }, asset);
+    a.stage = PRODUCT_STAGES.some(s => s.key === a.stage) ? a.stage : 'product';
+    doc.product.assets.push(a);
+    // 阶段图变化会改变绑定该阶段镜头的参考图，已有下游产出失效
+    if (this.isProcess(doc) && a.stage !== 'product' && (doc.shots || []).some(s => s.stage === a.stage && (s.storyboard.url || s.video.url))) this.invalidateAll(doc);
+    return this.save(doc);
+  },
+  /* 修改资产阶段：过程模式下非成品图不能作主参考，自动取消勾选；绑定旧/新阶段的镜头下游失效 */
+  setAssetStage(doc, aid, stage) {
+    const a = (doc.product.assets || []).find(x => x.id === aid);
+    if (!a) return doc;
+    const next = PRODUCT_STAGES.some(s => s.key === stage) ? stage : 'product';
+    if (a.stage === next) return doc;
+    const prev = a.stage;
+    a.stage = next;
+    if (this.isProcess(doc) && next !== 'product') doc.product.selectedRefIds = doc.product.selectedRefIds.filter(x => x !== aid);
+    if ((doc.shots || []).some(s => (s.stage === prev || s.stage === next) && (s.storyboard.url || s.video.url))) this.invalidateAll(doc);
+    return this.save(doc);
+  },
+  removeAsset(doc, aid) {
+    const a = (doc.product.assets || []).find(x => x.id === aid);
+    doc.product.assets = doc.product.assets.filter(x => x.id !== aid);
+    doc.product.selectedRefIds = doc.product.selectedRefIds.filter(x => x !== aid);
+    const d = this.save(doc);
+    if (a) this.cleanupMedia([a.url]); // 物理删除 R2 文件
+    return d;
+  },
+  confirmAssets(doc) {
+    if (!doc.product.selectedRefIds.length) throw new Error('请至少选定 1 张产品参考图');
+    if (this.isProcess(doc) && !this.selectedRefs(doc).some(a => (a.stage || 'product') === 'product' && /^https?:\/\//.test(a.url || ''))) throw new Error('商品过程模式需至少 1 张「成品展示」阶段的公网图作主参考（原材料 / 过程图不能作主参考）');
+    const hadDownstream = doc.shots.some(s => s.storyboard.url || s.video.url);
+    if (hadDownstream && doc.status !== 'asset_ready') { this.invalidateAll(doc); }
+    doc.status = 'asset_ready';
+    return this.save(doc);
+  },
+  selectedRefs(doc) { return doc.product.assets.filter(a => doc.product.selectedRefIds.includes(a.id)); },
+  httpRefs(doc) { return this.selectedRefs(doc).map(a => a.url).filter(u => /^https?:\/\//.test(u)); },
+  /* 多角色：每个角色取一张定妆图（正面单图优先，其次三视图，否则第一张），与 @图片N 编号严格对应 */
+  charFronts(doc) {
+    const urls = [];
+    (doc.characters || []).forEach(c => {
+      const imgs = (c.refImages || []).filter(i => /^https?:\/\//.test(i.url || ''));
+      const front = imgs.find(i => i.view === 'front') || imgs.find(i => i.view === 'sheet') || imgs[0];
+      if (front) urls.push(front.url);
+    });
+    if (!urls.length && doc.character) {
+      const imgs = (doc.character.refImages || []).filter(i => /^https?:\/\//.test(i.url || ''));
+      const front = imgs.find(i => i.view === 'front') || imgs.find(i => i.view === 'sheet') || imgs[0];
+      if (front) urls.push(front.url);
+    }
+    return urls;
+  },
+  /* 角色名（与 charFronts 一一对应，用于提示词描述） */
+  charNames(doc) {
+    return (doc.characters || []).filter(c => (c.refImages || []).some(i => /^https?:\/\//.test(i.url || ''))).map(c => c.name || '角色');
+  },
+  /* 本镜出场角色：按角色列表顺序返回；旧数据未迁移时默认全部角色 */
+  shotCast(doc, s) {
+    const chars = doc.characters || [];
+    const ids = s && Array.isArray(s.characterIds) ? s.characterIds : null;
+    if (ids === null) return chars.slice();
+    return chars.filter(c => ids.includes(c.id));
+  },
+  /* 本镜出场角色的定妆图（与 castNames 一一对应，@图片N 按此顺序编号） */
+  castFronts(doc, s) { return this.shotCast(doc, s).map(c => this.charPick(c)).filter(Boolean); },
+  castNames(doc, s) {
+    return this.shotCast(doc, s).filter(c => (c.refImages || []).some(i => /^https?:\/\//.test(i.url || ''))).map(c => c.name || '角色');
+  },
+  speakerName(doc, s) {
+    if (this.isProcess(doc)) return '旁白'; // 商品过程模式无人出镜，台词一律旁白
+    const chars = doc.characters || [];
+    const sp = s && s.speaker ? chars.find(c => c.id === s.speaker) : null;
+    if (sp) return sp.name || '角色';
+    const cast = this.shotCast(doc, s);
+    return (cast[0] && cast[0].name) || (doc.character && doc.character.name) || '主播';
+  },
+  /* ---------- 配音 skill：音色 / 情绪 / 环境音组装 ---------- */
+  voiceDesc(name) { const v = VOICE_DEFAULTS.find(x => x.name === name); return v ? v.desc : ''; },
+  emotionDesc(name) { const e = EMOTION_DEFAULTS.find(x => x.name === name); return e ? e.desc : ''; },
+  /* 环境音：镜头手动填写优先，否则按画面描述关键词匹配，兜底安静背景 */
+  ambientFor(shot) {
+    const manual = String((shot && shot.ambient) || '').trim();
+    if (manual) return manual;
+    const scene = String((shot && (shot.scene || shot.dialogue)) || '');
+    const hit = AMBIENT_DEFAULTS.find(a => a.match.test(scene));
+    return hit ? hit.desc : AMBIENT_FALLBACK;
+  },
+  /* 本镜音色锚点：有说话人用角色音色（未显式指定时与 speakerName 一致取首位出场角色），
+   * 旁白用项目旁白音色；都未设置时退化为通用自然人声，不阻塞生成 */
+  shotVoiceAnchor(doc, shot) {
+    const chars = doc.characters || [];
+    let sp = shot && shot.speaker ? chars.find(c => c.id === shot.speaker) : null;
+    if (!sp && shot && shot.dialogue) sp = this.shotCast(doc, shot)[0] || null;
+    if (sp) {
+      const v = sp.voice || {};
+      const desc = String(v.desc || '').trim() || this.voiceDesc(v.type);
+      return { who: sp.name || '角色', kind: 'dialogue', desc: desc || '自然真实人声，符合角色年龄与性别，真实说话感' };
+    }
+    const nv = (doc.script && doc.script.narratorVoice) || {};
+    const desc = String(nv.desc || '').trim() || this.voiceDesc(nv.type);
+    return { who: '旁白', kind: 'narration', desc: desc || '自然真实旁白人声，叙事感强，平缓讲述' };
+  },
+  /* 本镜完整配音提示词：音色锚点 + 本镜情绪(1个) + 对话/旁白措辞 + 通用基础模板 + 环境音(低于人声) + 音频负面词
+   * 供视频提示词【声音设计】段与导出配音清单共用；无台词镜头返回空串 */
+  shotVoicePrompt(doc, shot) {
+    if (!shot || !String(shot.dialogue || '').trim()) return '';
+    const a = this.shotVoiceAnchor(doc, shot);
+    const parts = [a.desc];
+    const emo = this.emotionDesc(shot.emotion);
+    if (emo) parts.push('本镜情绪：' + emo);
+    parts.push(a.kind === 'dialogue' ? '像真人面对面说话，不是念稿子' : '叙事感强，平缓讲述故事');
+    parts.push(VOICE_BASE);
+    parts.push('环境音：' + this.ambientFor(shot) + '，环境音音量低于人声');
+    return parts.join('，') + '。负面词：' + VOICE_NEG;
+  },
+  /* 角色数量 / 名称变化后，已确认提示词里的 @图片N 与角色名会过时，统一降为草稿待复核 */
+  demotePrompts(doc) { (doc.shots || []).forEach(s => { if (s.prompt && s.prompt.text) s.prompt.status = 'draft'; }); },
+  setShots(doc, shots) {
+    const hadDownstream = doc.shots.some(s => s.storyboard.url || s.video.url);
+    if (hadDownstream) this.invalidateAll(doc);
+    doc.shots = shots; this.speechCheck(doc);
+    if (STATES.indexOf(doc.status) > STATES.indexOf('asset_ready')) doc.status = 'asset_ready';
+    return this.save(doc);
+  },
+  saveShot(doc, shot) {
+    const i = doc.shots.findIndex(s => s.id === shot.id);
+    if (i < 0) return doc;
+    const old = doc.shots[i];
+    const ids = Array.isArray(shot.characterIds) ? shot.characterIds.slice() : (old.characterIds || []).slice();
+    const speaker = shot.speaker != null ? shot.speaker : (old.speaker || '');
+    if (speaker && !ids.includes(speaker)) ids.push(speaker); // 说话人必须出镜
+    const dirChanged = ['shotSize', 'camera', 'lighting', 'transition'].some(k => (old[k] || '') !== (shot[k] || ''));
+    const soundChanged = (old.emotion || '') !== (shot.emotion || '') || (old.ambient || '') !== (shot.ambient || '');
+    const stage = shot.stage != null ? (PRODUCT_STAGES.some(x => x.key === shot.stage) ? shot.stage : '') : (old.stage || '');
+    const stageChanged = (old.stage || '') !== stage;
+    const changed = old.duration !== shot.duration || old.dialogue !== shot.dialogue || old.scene !== shot.scene
+      || JSON.stringify(old.characterIds || []) !== JSON.stringify(ids) || (old.speaker || '') !== speaker || dirChanged || soundChanged || stageChanged;
+    if (changed && (old.storyboard.url || old.video.url)) this.invalidateShot(old);
+    Object.assign(old, { duration: shot.duration, dialogue: shot.dialogue, scene: shot.scene, note: shot.note, characterIds: ids, speaker, shotSize: shot.shotSize || '', camera: shot.camera || '', lighting: shot.lighting || '', transition: shot.transition || '', emotion: shot.emotion || '', ambient: shot.ambient || '', stage });
+    this.speechCheck(doc);
+    return this.save(doc);
+  },
+  savePromptText(doc, sid, text) { const s = this.shotById(doc, sid); if (!s) return doc; if (s.prompt.text !== text && (s.storyboard.url || s.video.url)) this.invalidateShot(s); s.prompt.text = text; s.prompt.status = 'draft'; return this.save(doc); },
+  confirmPrompt(doc, sid) { const s = this.shotById(doc, sid); if (!s) return doc; if (!s.prompt.text.trim()) throw new Error('提示词不能为空'); s.prompt.status = 'confirmed'; return this.save(doc); },
+  snapshotPrompt(doc, sid) { const s = this.shotById(doc, sid); if (s) { s.prompt.snapshots.push({ id: 'PROMPT-SNAP-' + (s.prompt.snapshots.length + 1), text: s.prompt.text, savedAt: Date.now() }); this.save(doc); } return doc; },
+  deletePromptSnapshot(doc, sid, snapId) { const s = this.shotById(doc, sid); if (s) { s.prompt.snapshots = s.prompt.snapshots.filter(x => x.id !== snapId); this.save(doc); } return doc; },
+  restorePromptSnapshot(doc, sid, snapId) { const s = this.shotById(doc, sid); const sn = s && s.prompt.snapshots.find(x => x.id === snapId); if (sn) { s.prompt.text = sn.text; this.save(doc); } return doc; },
+  /* 是否本桶 R2 文件（可物理删除 / 清理历史指针） */
+  isR2Url(u) { const b = cloudCfg().mediaBase; return !!(b && typeof u === 'string' && u.startsWith(b + '/media/')); },
+  setStoryboard(doc, sid, url, extra) {
+    const s = this.shotById(doc, sid); if (!s) return doc;
+    const old = s.storyboard.url;
+    s.storyboard.status = 'success'; s.storyboard.url = url; s.storyboard.confirmed = false; s.storyboard.attempts++;
+    Object.assign(s.storyboard, { transferred: false, srcUrl: '' }, extra || {});
+    if (old && old !== url && this.isR2Url(old) && s.storyboard.prevUrl === old) s.storyboard.prevUrl = ''; // 旧文件将被物理删除，清历史指针避免死链
+    const d = this.save(doc);
+    if (old && old !== url) this.cleanupMedia([old]); // 重新生成：物理删除旧版本 R2 文件
+    return d;
+  },
+  confirmStoryboard(doc, sid) {
+    const s = this.shotById(doc, sid); if (!s) return doc;
+    if (s.storyboard.status !== 'success') throw new Error('请先生成分镜图');
+    s.storyboard.confirmed = true;
+    if (doc.shots.length && doc.shots.every(x => x.storyboard.confirmed)) doc.status = 'storyboard_ready';
+    return this.save(doc);
+  },
+  passPilot(doc) { doc.pilot.status = 'passed'; doc.pilot.confirmedAt = Date.now(); doc.pilot.shotId = doc.shots.length ? doc.shots[0].id : ''; return this.save(doc); },
+  startBatch(doc) { doc.status = 'video_generating'; doc.generation.batchStatus = 'running'; return this.save(doc); },
+  setVideoTask(doc, sid, taskId) { const s = this.shotById(doc, sid); if (s) { s.video.taskId = taskId; s.video.status = 'generating'; this.save(doc); } return doc; },
+  setVideoSuccess(doc, sid, url, extra) {
+    const s = this.shotById(doc, sid); if (!s) return doc;
+    const old = s.video.url;
+    s.video.status = 'success'; s.video.url = url; s.video.version++; s.video.attempts++;
+    Object.assign(s.video, { transferred: false, srcUrl: '' }, extra || {});
+    if (old && old !== url && this.isR2Url(old) && s.video.prevUrl === old) s.video.prevUrl = ''; // 旧文件将被物理删除，清历史指针避免死链
+    s.review.result = 'pending'; Object.keys(s.review.checklist).forEach(k => s.review.checklist[k] = false);
+    if (doc.shots.length && doc.shots.every(x => x.video.status === 'success')) { doc.status = 'video_ready'; doc.generation.batchStatus = 'done'; }
+    const d = this.save(doc);
+    if (old && old !== url) this.cleanupMedia([old]); // 重新生成：物理删除旧版本 R2 文件
+    return d;
+  },
+  setVideoFailed(doc, sid) { const s = this.shotById(doc, sid); if (s) { s.video.status = 'failed'; s.video.attempts++; this.save(doc); } return doc; },
+  setReview(doc, sid, result, checklist, failReason, note) {
+    const s = this.shotById(doc, sid); if (!s) return doc;
+    s.review.result = result; s.review.checklist = Object.assign({}, s.review.checklist, checklist || {});
+    s.review.failReason = failReason || ''; s.review.note = note || '';
+    return this.save(doc);
+  },
+  markExported(doc, subsetIds) { doc.export.lastExportAt = Date.now(); doc.export.subsetShotIds = subsetIds || []; doc.status = 'reviewed'; return this.save(doc); },
+  videoStats(doc) { const t = doc.shots.length; const ok = doc.shots.filter(s => s.video.status === 'success').length; const fail = doc.shots.filter(s => s.video.status === 'failed').length; const gen = doc.shots.filter(s => s.video.status === 'generating').length; return { total: t, ok, fail, gen, pending: t - ok - fail - gen }; }
+};
+
+/* 启动引导：先于一切页面逻辑执行（core.js 是首个加载的脚本）。
+ * 云端启用时同步补推 + 全量拉取，保证页面读到的缓存与 D1 一致；未启用时零开销。 */
+cloudBoot();
+if (typeof window !== 'undefined' && window.addEventListener) {
+  window.addEventListener('pagehide', () => { try { Store.flushSync(); } catch (e) { /* 兜底失败留 dirty，下次启动补推 */ } });
+}
+if (typeof document !== 'undefined' && document.addEventListener) {
+  // 切后台 / 锁屏时尽力异步补传（部分浏览器禁止卸载阶段同步 XHR，这里用异步 fetch 兜底）
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { try { Store.flush(); } catch (e) { /* 忽略 */ } } });
+}

@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<style data-remove-only-penpot>html { visibility: hidden; }</style>
+<script data-remove-only-penpot src="https://devsecops.midea.com/designResource/tailwind/preview-hack-1.0.js"></script>
+<link rel="stylesheet" href="https://devsecops.midea.com/designResource/tailwind/tailwind.min.css" />
+<script src="https://devsecops.midea.com/designResource/tailwind/runtime.js"></script>
+<script src="https://devsecops.midea.com/designResource/lucide/package/dist/umd/lucide.min.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="best-print-width" content="1920">
+<meta name="best-print-height" content="1080">
+<meta name="device-type" content="pc">
+<title>设置 · AI 带货视频工坊</title>
+<style>body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif; }</style>
+</head>
+<body class="min-h-screen bg-gradient-to-b from-sky-50 via-slate-50 to-sky-50 text-slate-700" data-name="settings-body">
+<div class="mx-auto max-w-[1440px] px-6 py-6" data-name="settings-page">
+<header id="app-header" data-name="page-header"></header>
+<main data-name="settings-main">
+  <div class="mb-4 flex flex-wrap items-center gap-3" data-name="title-row">
+    <span class="rounded-lg bg-slate-700 px-2.5 py-1 text-xs font-bold text-white" data-name="page-num">全局设置</span>
+    <h1 class="text-lg font-bold text-slate-800" data-name="page-title">API、风格与存储设置</h1>
+    <p class="text-xs text-slate-500" data-name="page-goal">Key 默认仅存本机浏览器；启用云端存储后随设置同步到你自己的 D1 数据库（仅你的访问口令可读取）</p>
+  </div>
+  <div class="mb-4 flex flex-wrap items-center gap-2" data-name="settings-tabs">
+    <button id="tab-services" type="button" class="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-medium text-white shadow" data-name="tab-services-btn"><i data-lucide="settings" class="h-4 w-4" data-name="tab-services-icon"></i>生成服务<span id="tab-services-badge" class="hidden rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700" data-name="tab-services-badge">0 项未配置</span></button>
+    <button id="tab-prefs" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:border-sky-300" data-name="tab-prefs-btn"><i data-lucide="palette" class="h-4 w-4" data-name="tab-prefs-icon"></i>创作偏好</button>
+    <button id="tab-data" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:border-sky-300" data-name="tab-data-btn"><i data-lucide="hard-drive" class="h-4 w-4" data-name="tab-data-icon"></i>数据与诊断<span id="tab-data-badge" class="hidden rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-600" data-name="tab-data-badge">0 条错误</span></button>
+  </div>
+  <div id="panel-services" class="space-y-4" data-name="panel-services">
+    <p class="text-xs text-slate-400" data-name="services-intro">按创作流程配置：AI 脚本 → 图片生成 → 视频生成；「视频模型目录」为视频生成提供可选模型与计价约束。每类支持多个配置，同一时间仅一个生效。</p>
+    <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="ai-card">
+      <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="ai-card-title"><i data-lucide="sparkles" class="h-4 w-4 text-violet-600" data-name="ai-title-icon"></i>AI 脚本生成（多配置直连）</h2>
+      <p class="mb-4 text-xs text-slate-400" data-name="ai-card-sub">供「脚本」页 AI 生成使用。可保存多个配置，随时切换，只有一个生效；请求地址填完整 URL，填什么就请求什么</p>
+      <div id="ai-profile-list" class="mb-4 grid gap-2" data-name="ai-profile-list"></div>
+      <button id="btn-add-profile" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-violet-400 hover:text-violet-600" data-name="add-profile-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-profile-icon"></i>添加配置</button>
+      <div id="ai-profile-form" class="mt-4 hidden rounded-xl border border-violet-200 bg-violet-50 p-4" data-name="ai-profile-form">
+        <h3 class="mb-3 text-xs font-bold text-violet-700" data-name="form-title">新建 / 编辑配置</h3>
+        <div class="grid gap-3 sm:grid-cols-2" data-name="form-fields">
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">配置名称 *</span><input id="pf-name" type="text" placeholder="如：鑫旺 Neko / 本地代理" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-400 focus:outline-none"></label>
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">模型 ID *</span><input id="pf-model" type="text" placeholder="claude-opus-4-6" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-400 focus:outline-none"></label>
+          <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">请求地址 *</span><input id="pf-baseUrl" type="text" placeholder="完整 URL，如 https://api.790053500.com/v1/chat/completions" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-400 focus:outline-none"></label>
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">API Key *</span><input id="pf-apiKey" type="password" placeholder="sk-..." class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-400 focus:outline-none"></label>
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">Access Token（本地代理用，可选）</span><input id="pf-accessToken" type="text" placeholder="local-dev" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-400 focus:outline-none"></label>
+        </div>
+        <div class="mt-3 flex gap-2">
+          <button id="pf-save" type="button" class="rounded-lg bg-violet-600 px-4 py-2 text-xs font-medium text-white hover:bg-violet-700">保存配置</button>
+          <button id="pf-cancel" type="button" class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600 hover:border-slate-300">取消</button>
+        </div>
+      </div>
+    </section>
+    <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="img-card">
+      <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="img-card-title"><i data-lucide="image" class="h-4 w-4 text-sky-600" data-name="img-title-icon"></i>图片生成（多配置）</h2>
+      <p class="mb-4 text-xs text-slate-400" data-name="img-card-sub">供定妆图 / 产品图 / 分镜图生成使用。请求地址填完整 URL，填什么就请求什么，不自动拼接</p>
+      <div id="img-profile-list" class="mb-4 grid gap-2" data-name="img-profile-list"></div>
+      <button id="btn-add-img" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-sky-400 hover:text-sky-600" data-name="add-img-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-img-icon"></i>添加图片配置</button>
+      <div id="img-profile-form" class="mt-4 hidden rounded-xl border border-sky-200 bg-sky-50 p-4" data-name="img-profile-form">
+        <h3 class="mb-3 text-xs font-bold text-sky-700">新建 / 编辑图片配置</h3>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">配置名称 *</span><input id="imgf-name" type="text" placeholder="如：fdai 图片" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none"></label>
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">图片模型 *</span><input id="imgf-model" type="text" placeholder="nano_banana_pro" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none"></label>
+          <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">请求地址 *</span><input id="imgf-baseUrl" type="text" placeholder="https://apinocf.fdai.xyz/v1/images/generations" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none"></label>
+          <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">API Key *</span><input id="imgf-apiKey" type="password" placeholder="sk-..." class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none"></label>
+        </div>
+        <div class="mt-3 flex gap-2">
+          <button id="imgf-save" type="button" class="rounded-lg bg-sky-600 px-4 py-2 text-xs font-medium text-white hover:bg-sky-700">保存</button>
+          <button id="imgf-cancel" type="button" class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600">取消</button>
+        </div>
+      </div>
+    </section>
+    <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="video-card">
+      <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="video-card-title"><i data-lucide="video" class="h-4 w-4 text-indigo-600" data-name="video-title-icon"></i>视频生成（多配置）</h2>
+      <p class="mb-4 text-xs text-slate-400" data-name="video-card-sub">供「视频生成」页使用。请求地址填完整 URL，填什么就请求什么。任务查询自动在末尾追加 /{task_id}</p>
+      <div id="video-profile-list" class="mb-4 grid gap-2" data-name="video-profile-list"></div>
+      <button id="btn-add-video" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-indigo-400 hover:text-indigo-600" data-name="add-video-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-video-icon"></i>添加视频配置</button>
+      <div id="video-profile-form" class="mt-4 hidden rounded-xl border border-indigo-200 bg-indigo-50 p-4" data-name="video-profile-form">
+        <h3 class="mb-3 text-xs font-bold text-indigo-700">新建 / 编辑视频配置</h3>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">配置名称 *</span><input id="vidf-name" type="text" placeholder="如：fdai 视频" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"></label>
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">接口版本</span><select id="vidf-videoMode" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"><option value="v2">v2（默认）</option><option value="v1">v1（veo/omni）</option></select></label>
+          <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">请求地址 *（视频提交）</span><input id="vidf-baseUrl" type="text" placeholder="https://apinocf.fdai.xyz/v1/videos" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"></label>
+          <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">API Key *</span><input id="vidf-apiKey" type="password" placeholder="sk-..." class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"></label>
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">v2 视频模型</span><input id="vidf-videoModel" type="text" list="video-model-options" placeholder="video1-pro-720p" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"></label>
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">v1 视频模型</span><input id="vidf-v1Model" type="text" placeholder="veo_3_1-fast" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"></label>
+          <p class="text-[11px] leading-4 text-slate-400 sm:col-span-2">v2 模型输入会联想下方「视频模型目录」中的模型；v1 仅用于 veo / omni 系列。</p>
+        </div>
+        <div class="mt-3 flex gap-2">
+          <button id="vidf-save" type="button" class="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-700">保存</button>
+          <button id="vidf-cancel" type="button" class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600">取消</button>
+        </div>
+      </div>
+      <datalist id="video-model-options" data-name="video-model-options">
+        <option value="grok_video_1.0-720p-15s"></option>
+        <option value="grok_video_1.5-720p-15s"></option>
+        <option value="grok_video_1.5-720p-fast-15s"></option>
+        <option value="happywan-720p"></option>
+        <option value="kling4.0"></option>
+        <option value="minimax_h3_flash-fg-903-768p"></option>
+        <option value="minimax_h3-903-768p"></option>
+      </datalist>
+    </section>
+    <section id="model-card" class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="model-card">
+      <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="model-card-title"><i data-lucide="clapperboard" class="h-4 w-4 text-indigo-600" data-name="model-title-icon"></i>视频模型目录（生成时可选）</h2>
+      <p class="mb-4 text-xs text-slate-400" data-name="model-card-sub">视频生成页「生成模型」下拉与上方 v2 模型候选都来自此目录。单价用于费用预估；时长 / 参考图约束用于生成前校验与镜头时长钳制。请按账号实际开通的模型增删改，模型 ID 必须与 API 完全一致。</p>
+      <div id="model-list" class="mb-4 grid gap-2" data-name="model-list"></div>
+      <div class="flex flex-wrap gap-2" data-name="model-btn-row">
+        <button id="btn-add-model" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-indigo-400 hover:text-indigo-600" data-name="add-model-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-model-icon"></i>添加模型</button>
+        <button id="btn-reset-models" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-indigo-300" data-name="reset-models-btn"><i data-lucide="rotate-ccw" class="h-4 w-4" data-name="reset-models-icon"></i>恢复内置模型</button>
+      </div>
+      <div id="model-form" class="mt-4 hidden rounded-xl border border-indigo-200 bg-indigo-50 p-4" data-name="model-form">
+        <h3 class="mb-3 text-xs font-bold text-indigo-700" data-name="model-form-title">新建 / 编辑模型</h3>
+        <div class="grid gap-3 sm:grid-cols-2" data-name="model-form-fields">
+          <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">模型 ID *（与 API 模型名完全一致）</span><input id="mf-id" type="text" placeholder="如：grok_video_1.5-720p-fast-15s" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-id-input"></label>
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">计费方式</span><select id="mf-billing" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-billing-select"><option value="call">按次计费（元/次）</option><option value="second">按秒计费（元/秒）</option></select></label>
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">单价（元）*</span><input id="mf-price" type="number" min="0" step="0.0001" placeholder="如：0.9" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-price-input"></label>
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">单镜最短时长（秒）</span><input id="mf-minDur" type="number" min="1" step="1" value="4" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-mindur-input"></label>
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">单镜最长时长（秒）*</span><input id="mf-maxDur" type="number" min="1" step="1" value="15" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-maxdur-input"></label>
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">参考图数量上限（0 = 未注明不限制）</span><input id="mf-maxImages" type="number" min="0" step="1" value="0" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-maximages-input"></label>
+          <label class="flex items-center gap-2 pt-5 text-xs text-slate-600" data-name="mf-reqimg-label"><input id="mf-reqImg" type="checkbox" class="h-4 w-4 rounded border-slate-300" data-name="mf-reqimg-checkbox">仅支持图生视频（必须带参考图）</label>
+          <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">备注（可选，显示在生成页模型提示）</span><input id="mf-note" type="text" placeholder="如：720p，最多 7 张参考图，支持文生视频" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-note-input"></label>
+        </div>
+        <div class="mt-3 flex gap-2">
+          <button id="mf-save" type="button" class="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-700" data-name="mf-save-btn">保存模型</button>
+          <button id="mf-cancel" type="button" class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600" data-name="mf-cancel-btn">取消</button>
+        </div>
+        <p class="mt-2 text-[11px] leading-4 text-slate-400" data-name="model-form-note">修改模型 ID 相当于删旧建新：已选旧 ID 的项目会恢复「跟随设置配置」。</p>
+      </div>
+      <p class="mt-3 text-[11px] leading-4 text-slate-400" data-name="model-note">时长上限影响「目标镜头数量」默认值与镜头时长钳制；删除模型后，已选该模型的项目恢复「跟随设置配置」，已生成的视频不受影响。恢复内置只覆盖 7 个内置模型，自定义模型保留。</p>
+    </section>
+  </div>
+  <div id="panel-prefs" class="hidden space-y-4" data-name="panel-prefs">
+    <p class="text-xs text-slate-400" data-name="prefs-intro">创作偏好影响新项目的风格措辞与下拉候选；已创建的项目不受影响。</p>
+    <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="style-card">
+      <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="style-card-title"><i data-lucide="palette" class="h-4 w-4 text-amber-500" data-name="style-title-icon"></i>视觉风格（名称 + 明细提示词）</h2>
+      <p class="mb-4 text-xs text-slate-400" data-name="style-card-sub">名称用于项目基础页下拉；明细提示词会注入选题、脚本、定妆图、三视图、产品图、分镜与视频等全部 AI 提示词，统一整条链路的画面语言。只填名称时 AI 仅按名称自由理解，效果不稳定。</p>
+      <div id="style-list" class="mb-4 grid gap-2" data-name="style-list"></div>
+      <div class="flex flex-wrap gap-2" data-name="style-add-row">
+        <button id="btn-add-style" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-amber-400 hover:text-amber-600" data-name="add-style-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-style-icon"></i>添加风格</button>
+        <button id="btn-reset-styles" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="reset-styles-btn"><i data-lucide="rotate-ccw" class="h-4 w-4" data-name="reset-styles-icon"></i>恢复默认</button>
+      </div>
+      <div id="style-form" class="mt-4 hidden rounded-xl border border-amber-200 bg-amber-50 p-4" data-name="style-form">
+        <h3 id="style-form-title" class="mb-3 text-xs font-bold text-amber-700" data-name="style-form-title">新建风格</h3>
+        <div class="grid gap-3">
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">风格名称 *（≤12 字，保存后不可改名，项目按名称引用）</span><input id="style-name" type="text" maxlength="12" placeholder="如：国风 / 复古胶片 / 像素风" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-amber-400 focus:outline-none" data-name="style-name-input"></label>
+          <label class="block"><span class="mb-1 flex items-center justify-between text-xs font-medium text-slate-600"><span>明细提示词（可选，≤300 字）</span><span id="style-desc-count" class="font-normal text-slate-400" data-name="style-desc-count">0/300</span></span><textarea id="style-desc" rows="4" maxlength="300" placeholder="描述画面质感、色彩、光影、材质、氛围与禁止元素。如：真人写实电影风格，真实皮肤质感，自然柔和光影，精细面部结构，避免卡通化与过度磨皮" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm leading-6 focus:border-amber-400 focus:outline-none" data-name="style-desc-input"></textarea></label>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-ai-style" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-white px-3 py-2 text-xs text-violet-600 hover:bg-violet-50" data-name="ai-style-btn"><i data-lucide="wand-2" class="h-4 w-4" data-name="ai-style-icon"></i>AI 生成明细</button>
+            <span class="text-[11px] text-slate-400" data-name="ai-style-hint">按风格名称自动扩写画面规范，使用「生成服务」中生效的 AI 配置；生成后可手动修改再保存</span>
+          </div>
+        </div>
+        <div class="mt-3 flex gap-2">
+          <button id="stylef-save" type="button" class="rounded-lg bg-amber-500 px-4 py-2 text-xs font-medium text-white hover:bg-amber-600" data-name="stylef-save-btn">保存风格</button>
+          <button id="stylef-cancel" type="button" class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600" data-name="stylef-cancel-btn">取消</button>
+        </div>
+      </div>
+      <p class="mt-3 text-[11px] leading-4 text-slate-400" data-name="style-note">删除风格不影响已创建的项目（项目保留当时所选风格文字，明细按名称实时匹配）；至少保留 1 个风格。修改明细对后续生成即时生效，已生成的图片/视频不受影响。</p>
+    </section>
+  </div>
+  <div id="panel-data" class="hidden space-y-4" data-name="panel-data">
+    <p class="text-xs text-slate-400" data-name="data-intro">数据默认保存在本机浏览器，可启用云端 D1 实现多设备同步与持久保存；接口报错会自动记入错误日志，便于排查与反馈。</p>
+    <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="cloud-card">
+      <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="cloud-card-title"><i data-lucide="cloud" class="h-4 w-4 text-sky-600" data-name="cloud-title-icon"></i>云端存储（Cloudflare D1）<span id="cloud-state" class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-normal text-slate-400" data-name="cloud-state-chip">未启用</span></h2>
+      <p class="mb-4 text-xs text-slate-400" data-name="cloud-card-sub">与电商数据驾驶舱共用同一个 Worker 和 D1 数据库（独立 kv 表，互不影响）。启用后所有项目与设置实时写入云端，换设备 / 换浏览器打开同一网址即可继续创作；本机浏览器作为工作缓存，断网时修改暂存本机、恢复后自动补传。部署步骤见 video/DEPLOY.md。</p>
+      <div class="grid gap-3 sm:grid-cols-2" data-name="cloud-form-fields">
+        <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">Worker 地址 *（与电商数据驾驶舱同一个 Worker 网址，不是上游 API 地址）</span><input id="cloud-url" type="text" placeholder="https://xupppersonale.你的子域.workers.dev" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="cloud-url-input"></label>
+        <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">访问口令 *（与驾驶舱共用同一个 ACCESS_TOKEN Secret）</span><input id="cloud-token" type="password" placeholder="与 Worker Secret 值一致" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="cloud-token-input"></label>
+      </div>
+      <div class="mt-3 flex flex-wrap items-center gap-2" data-name="cloud-conn-row">
+        <button id="btn-cloud-save" type="button" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="cloud-save-btn">保存地址</button>
+        <button id="btn-cloud-test" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs text-emerald-600 hover:bg-emerald-50" data-name="cloud-test-btn"><i data-lucide="plug-zap" class="h-3.5 w-3.5" data-name="cloud-test-icon"></i>测试连接</button>
+        <span id="cloud-test-badge" data-name="cloud-test-badge"><span class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] text-slate-400">未测试</span></span>
+      </div>
+      <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4" data-name="cloud-action-row">
+        <button id="btn-cloud-enable" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-4 py-2 text-xs font-medium text-white hover:bg-sky-700" data-name="cloud-enable-btn"><i data-lucide="cloud-upload" class="h-4 w-4" data-name="cloud-enable-icon"></i>启用并上传本机数据</button>
+        <button id="btn-cloud-connect" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-white px-4 py-2 text-xs text-sky-600 hover:bg-sky-50" data-name="cloud-connect-btn"><i data-lucide="cloud-download" class="h-4 w-4" data-name="cloud-connect-icon"></i>连接已有云端数据</button>
+        <button id="btn-cloud-pull" type="button" class="hidden inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-white px-4 py-2 text-xs text-sky-600 hover:bg-sky-50" data-name="cloud-pull-btn"><i data-lucide="refresh-cw" class="h-4 w-4" data-name="cloud-pull-icon"></i>从云端重新拉取</button>
+        <button id="btn-cloud-disable" type="button" class="hidden inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600 hover:border-rose-300 hover:text-rose-600" data-name="cloud-disable-btn"><i data-lucide="cloud-off" class="h-4 w-4" data-name="cloud-disable-icon"></i>停用云端</button>
+        <button id="btn-cloud-dump" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="cloud-dump-btn"><i data-lucide="download" class="h-3.5 w-3.5" data-name="cloud-dump-icon"></i>导出全量备份 (KV)</button>
+        <span id="cloud-sync-info" class="text-xs text-slate-400" data-name="cloud-sync-info">启用后每次修改实时写入云端</span>
+      </div>
+      <p class="mt-3 text-[11px] leading-4 text-slate-400" data-name="cloud-note">首次上线：代码推 GitHub 后现有 Worker 自动部署（无需新建），填入驾驶舱同款网址与口令后点「启用并上传本机数据」，现有项目 / 设置 / 错误日志一次性初始化进 D1；换设备 / 换浏览器用「连接已有云端数据」。多设备同时修改同一条数据按最后写入为准。图片/视频生成后自动转存 R2（见下方媒体转存卡片）。「清空本机数据」不会删除云端数据。已有 JSON 备份也可用 video/tools/d1-import.mjs 直接灌库。</p>
+    </section>
+    <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="media-card">
+      <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="media-card-title"><i data-lucide="images" class="h-4 w-4 text-violet-600" data-name="media-title-icon"></i>媒体转存（Cloudflare R2）<span id="media-state" class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-normal text-slate-400" data-name="media-state-chip">未启用</span></h2>
+      <p class="mb-4 text-xs text-slate-400" data-name="media-card-sub">图片 / 视频生成成功后自动转存到你自己的 R2 桶（video-studio），D1 只存永久 URL，不再受生成接口临时链接过期影响。需先启用上方云端存储；转存失败会保留原链接并记入错误日志，可在此一键补转存。</p>
+      <div class="flex flex-wrap items-center gap-3" data-name="media-row">
+        <span id="media-stats" class="inline-flex items-center gap-1.5 rounded-full border border-violet-200 bg-violet-50 px-3 py-1 text-xs text-violet-700" data-name="media-stats-chip">已转存 — · 待转存 —</span>
+        <button id="btn-media-retry" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-4 py-2 text-xs font-medium text-white hover:bg-violet-700" data-name="media-retry-btn"><i data-lucide="cloud-upload" class="h-4 w-4" data-name="media-retry-icon"></i>一键补转存</button>
+        <span id="media-retry-info" class="text-xs text-slate-400" data-name="media-retry-info">扫描全部项目的定妆图 / 产品图 / 分镜图 / 视频</span>
+      </div>
+      <div class="mt-4 rounded-xl border border-slate-100 bg-slate-50 p-4" data-name="media-usage-block">
+        <div class="flex flex-wrap items-center gap-3" data-name="media-usage-row">
+          <button id="btn-media-usage" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-white px-4 py-2 text-xs font-medium text-violet-700 hover:bg-violet-50" data-name="media-usage-btn"><i data-lucide="gauge" class="h-4 w-4" data-name="media-usage-icon"></i>查询总存储</button>
+          <span id="media-usage-text" class="text-xs text-slate-500" data-name="media-usage-text">未查询 · 点击实时统计 R2 桶已用 / 剩余空间</span>
+        </div>
+        <div class="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-200" data-name="media-usage-bar-wrap">
+          <div id="media-usage-bar" class="h-2 rounded-full bg-violet-500 transition-all" style="width:0%" data-name="media-usage-bar"></div>
+        </div>
+        <p id="media-usage-detail" class="mt-2 text-[11px] leading-4 text-slate-400" data-name="media-usage-detail">免费额度 10GB / 月 · 用量为桶内全部文件（图片 + 视频）实时汇总，走 Worker 绑定统计，无需创建 Cloudflare API 密钥。</p>
+      </div>
+      <p class="mt-3 text-[11px] leading-4 text-slate-400" data-name="media-note">历史项目的旧链接若未过期也可补转存救回；已过期的链接无法恢复，需重新生成。本机上传的产品图在启用云端后也会自动上传 R2，变为可参与生成的公网图。重新生成 / 删除图片 / 删除项目时旧 R2 文件自动物理删除（被复制项目共享的文件除外），删除失败会留待清理队列下次启动重试。R2 免费额度：10GB 存储 / 月，出口流量永久免费。</p>
+    </section>
+    <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="storage-card">
+      <h2 class="mb-3 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="storage-card-title"><i data-lucide="hard-drive" class="h-4 w-4 text-emerald-600" data-name="storage-title-icon"></i>本机缓存 & 备份</h2>
+      <div class="flex flex-wrap items-center gap-3" data-name="storage-row">
+        <span id="storage-usage" class="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs text-emerald-700" data-name="storage-usage-chip">占用 — KB</span>
+        <button id="btn-export-all" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="export-all-btn"><i data-lucide="download" class="h-4 w-4" data-name="export-all-icon"></i>导出全部项目包</button>
+        <button id="btn-clear" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs text-rose-600 hover:bg-rose-50" data-name="clear-btn"><i data-lucide="trash-2" class="h-4 w-4" data-name="clear-icon"></i>清空本机数据</button>
+        <p class="text-xs text-slate-400" data-name="storage-note">本机浏览器作为工作缓存；启用云端后数据以 D1 为准，清空本机不会删除云端。图片/视频自动转存 R2 后为永久链接；未启用云端时仅存临时 URL，链接过期请重新生成。产品图必须使用公网 URL 才能被生成接口引用。</p>
+      </div>
+    </section>
+    <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="errlog-card">
+      <div class="mb-3 flex flex-wrap items-center gap-2" data-name="errlog-toolbar">
+        <h2 class="flex items-center gap-2 text-sm font-bold text-slate-800" data-name="errlog-title"><i data-lucide="bug" class="h-4 w-4 text-rose-500" data-name="errlog-title-icon"></i>错误日志</h2>
+        <span id="errlog-count" class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500" data-name="errlog-count">0 条</span>
+        <button id="btn-errlog-copy" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-600 hover:border-sky-300" data-name="errlog-copy-btn"><i data-lucide="copy" class="h-3.5 w-3.5" data-name="errlog-copy-icon"></i>复制日志</button>
+        <button id="btn-errlog-clear" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs text-rose-600 hover:bg-rose-50" data-name="errlog-clear-btn"><i data-lucide="trash-2" class="h-3.5 w-3.5" data-name="errlog-clear-icon"></i>清空</button>
+        <p class="w-full text-xs text-slate-400" data-name="errlog-note">AI / 图片 / 视频接口报错会自动记录在这里（仅存本机浏览器，最多 50 条），便于排查与反馈；页面只显示最新 20 条。</p>
+      </div>
+      <div id="errlog-list" class="grid gap-2" data-name="errlog-list"></div>
+      <p id="errlog-empty" class="rounded-xl bg-slate-50 px-4 py-6 text-center text-xs text-slate-400" data-name="errlog-empty">暂无错误记录</p>
+    </section>
+  </div>
+  <footer class="mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-sky-100 bg-white px-5 py-4 shadow-sm" data-name="action-bar">
+    <a href="list.html" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm text-slate-600 hover:border-sky-300" data-name="back-link"><i data-lucide="arrow-left" class="h-4 w-4" data-name="back-icon"></i>返回我的项目</a>
+    <p class="ml-auto inline-flex items-center gap-1.5 text-xs text-slate-400" data-name="autosave-note"><i data-lucide="check-circle-2" class="h-4 w-4 text-emerald-500" data-name="autosave-icon"></i>所有修改即时自动保存（启用云端后实时写入 D1），无需手动保存</p>
+  </footer>
+</main>
+<p class="mt-6 text-center text-xs text-slate-400" data-name="boundary-footnote">本系统只产出分镜视频片段素材包 · 成片合成 / 配音 / 字幕请在剪映完成 · 数据存本机缓存，可启用云端 D1 同步</p>
+</div>
+<div id="ui-modal-root" data-name="modal-root"></div>
+<div id="ui-toast-root" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2" data-name="toast-root"></div>
+<script src="assets/core.js"></script>
+<script src="assets/api.js"></script>
+<script src="assets/ui.js"></script>
+<script data-name="page-logic">
+function fill() {
+  document.getElementById('storage-usage').textContent = '占用 ' + UI.usageKB() + ' KB · ' + Core.list().length + ' 个项目';
+  renderImgProfiles(); renderVideoProfiles(); renderProfiles(); renderStyles(); renderModels(); renderErrLogs(); renderCloud();
+  updateBadges();
+}
+
+/* ========== 顶部标签页：生成服务 / 创作偏好 / 数据与诊断 ========== */
+const TABS = {
+  services: { btn: 'tab-services', panel: 'panel-services' },
+  prefs: { btn: 'tab-prefs', panel: 'panel-prefs' },
+  data: { btn: 'tab-data', panel: 'panel-data' }
+};
+function switchTab(name, updateHash) {
+  if (!TABS[name]) name = 'services';
+  Object.keys(TABS).forEach(k => {
+    const on = k === name;
+    const btn = document.getElementById(TABS[k].btn);
+    btn.classList.toggle('bg-sky-600', on);
+    btn.classList.toggle('text-white', on);
+    btn.classList.toggle('shadow', on);
+    btn.classList.toggle('bg-white', !on);
+    btn.classList.toggle('text-slate-600', !on);
+    btn.classList.toggle('border', !on);
+    btn.classList.toggle('border-slate-200', !on);
+    document.getElementById(TABS[k].panel).classList.toggle('hidden', !on);
+  });
+  if (updateHash !== false) history.replaceState(null, '', '#' + name);
+}
+document.getElementById('tab-services').onclick = () => switchTab('services');
+document.getElementById('tab-prefs').onclick = () => switchTab('prefs');
+document.getElementById('tab-data').onclick = () => switchTab('data');
+function updateBadges() {
+  const missing = [Core.activeProfile(), Core.activeImgProfile(), Core.activeVideoProfile()].filter(x => !x).length;
+  const sb = document.getElementById('tab-services-badge');
+  sb.textContent = missing + ' 项未配置';
+  sb.classList.toggle('hidden', missing === 0);
+  const errs = Core.getErrLogs().length;
+  const db = document.getElementById('tab-data-badge');
+  db.textContent = errs + ' 条错误';
+  db.classList.toggle('hidden', errs === 0);
+}
+
+/* ========== 测试状态持久化 ========== */
+function getTestStatus() { try { return JSON.parse(localStorage.getItem('alien:test-status') || '{}'); } catch(e) { return {}; } }
+function setTestStatus(id, status, error) {
+  const map = getTestStatus();
+  map[id] = { status, time: Date.now(), error: error || '' };
+  Store.set('alien:test-status', JSON.stringify(map));
+}
+function clearTestStatus(id) {
+  const map = getTestStatus();
+  if (map[id]) { delete map[id]; Store.set('alien:test-status', JSON.stringify(map)); }
+}
+function statusBadge(id) {
+  const s = getTestStatus()[id];
+  if (!s) return '<span class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] text-slate-400">未测试</span>';
+  if (s.status === 'ok') return '<span class="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-600" title="' + Core.fmt(s.time) + '">连接成功</span>';
+  return '<span class="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] text-rose-500" title="' + Core.esc(s.error) + '">连接失败</span>';
+}
+
+/* ========== 通用配置列表渲染 ========== */
+function renderList(containerId, profiles, activeId, opts) {
+  const list = document.getElementById(containerId);
+  if (!profiles.length) { list.innerHTML = '<p class="text-xs text-slate-400 py-2">暂无配置，点击下方添加</p>'; return; }
+  list.innerHTML = profiles.map(p => {
+    const active = p.id === activeId;
+    const sub = opts.subFn(p);
+    return '<div class="flex items-center gap-3 rounded-xl border px-4 py-3 ' + (active ? opts.activeClass : 'border-slate-200 bg-white') + '">' +
+      '<div class="flex-1 min-w-0"><div class="flex items-center gap-2"><span class="text-sm font-medium text-slate-800 truncate">' + Core.esc(p.name) + '</span>' +
+      (active ? '<span class="rounded-full px-2 py-0.5 text-[10px] font-bold text-white ' + opts.badgeClass + '">生效中</span>' : '') +
+      statusBadge(p.id) + '</div>' +
+      '<div class="mt-0.5 text-xs text-slate-400 truncate">' + Core.esc(sub) + '</div></div>' +
+      '<div class="flex shrink-0 gap-1.5">' +
+      (!active ? '<button data-activate="' + p.id + '" class="rounded-lg border px-2.5 py-1.5 text-xs ' + opts.activateClass + '">启用</button>' : '') +
+      '<button data-test="' + p.id + '" class="rounded-lg border border-emerald-200 px-2.5 py-1.5 text-xs text-emerald-600 hover:bg-emerald-50">测试</button>' +
+      '<button data-edit="' + p.id + '" class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-500 hover:border-sky-300">编辑</button>' +
+      '<button data-delete="' + p.id + '" class="rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs text-rose-500 hover:bg-rose-50">删除</button>' +
+      '</div></div>';
+  }).join('');
+  list.querySelectorAll('[data-activate]').forEach(btn => btn.onclick = () => { opts.activateFn(btn.dataset.activate); fill(); UI.toast('已切换配置', 'success'); });
+  list.querySelectorAll('[data-test]').forEach(btn => btn.onclick = async () => {
+    const profile = profiles.find(x => x.id === btn.dataset.test);
+    if (!profile) return;
+    btn.textContent = '测试中…'; btn.disabled = true;
+    try {
+      await opts.testFn(profile);
+      setTestStatus(profile.id, 'ok');
+      UI.toast('连接成功：' + profile.name, 'success');
+    } catch (e) {
+      setTestStatus(profile.id, 'fail', e.message);
+      UI.toast('连接失败：' + e.message, 'error');
+    }
+    btn.disabled = false; btn.textContent = '测试';
+    fill();
+  });
+  list.querySelectorAll('[data-edit]').forEach(btn => btn.onclick = () => opts.editFn(btn.dataset.edit));
+  list.querySelectorAll('[data-delete]').forEach(btn => btn.onclick = async () => {
+    const ok = await UI.confirm({ title: '删除配置？', body: '删除后不可恢复', ok: '删除', danger: true });
+    if (ok) { opts.deleteFn(btn.dataset.delete); fill(); UI.toast('已删除', 'success'); }
+  });
+}
+
+/* ========== 图片配置 ========== */
+function renderImgProfiles() {
+  renderList('img-profile-list', Core.imgProfiles(), Core.prefs().activeImgProfile, {
+    subFn: p => p.baseUrl + ' · ' + p.model,
+    activeClass: 'border-sky-300 bg-sky-50', badgeClass: 'bg-sky-600', activateClass: 'border-sky-200 text-sky-600 hover:bg-sky-100',
+    activateFn: id => Core.activateImgProfile(id), deleteFn: id => Core.deleteImgProfile(id),
+    editFn: id => openImgForm(id),
+    testFn: p => API.testImageProfile(p)
+  });
+}
+let imgEditId = null;
+function openImgForm(id) {
+  imgEditId = id || null;
+  document.getElementById('img-profile-form').classList.remove('hidden');
+  if (id) { const p = Core.imgProfiles().find(x => x.id === id); if (p) { document.getElementById('imgf-name').value = p.name; document.getElementById('imgf-baseUrl').value = p.baseUrl; document.getElementById('imgf-apiKey').value = p.apiKey; document.getElementById('imgf-model').value = p.model; } }
+  else { ['imgf-name','imgf-baseUrl','imgf-apiKey','imgf-model'].forEach(i => document.getElementById(i).value = ''); }
+}
+document.getElementById('btn-add-img').onclick = () => openImgForm(null);
+document.getElementById('imgf-cancel').onclick = () => { document.getElementById('img-profile-form').classList.add('hidden'); imgEditId = null; };
+document.getElementById('imgf-save').onclick = () => {
+  const name = document.getElementById('imgf-name').value.trim(), baseUrl = document.getElementById('imgf-baseUrl').value.trim(), apiKey = document.getElementById('imgf-apiKey').value.trim(), model = document.getElementById('imgf-model').value.trim();
+  if (!name || !baseUrl || !apiKey || !model) { UI.toast('名称、URL、Key、模型必填', 'error'); return; }
+  if (imgEditId) clearTestStatus(imgEditId); // 配置已修改，旧测试结果作废
+  Core.saveImgProfile({ id: imgEditId || Core.uid('img'), name, baseUrl, apiKey, model });
+  document.getElementById('img-profile-form').classList.add('hidden'); imgEditId = null; fill(); UI.toast('图片配置已保存', 'success');
+};
+
+/* ========== 视频配置 ========== */
+function renderVideoProfiles() {
+  renderList('video-profile-list', Core.videoProfiles(), Core.prefs().activeVideoProfile, {
+    subFn: p => p.baseUrl + ' · ' + (p.videoMode === 'v1' ? p.v1Model : p.videoModel),
+    activeClass: 'border-indigo-300 bg-indigo-50', badgeClass: 'bg-indigo-600', activateClass: 'border-indigo-200 text-indigo-600 hover:bg-indigo-100',
+    activateFn: id => Core.activateVideoProfile(id), deleteFn: id => Core.deleteVideoProfile(id),
+    editFn: id => openVideoForm(id),
+    testFn: p => API.testVideoProfile(p)
+  });
+}
+let vidEditId = null;
+function openVideoForm(id) {
+  vidEditId = id || null;
+  document.getElementById('video-profile-form').classList.remove('hidden');
+  if (id) { const p = Core.videoProfiles().find(x => x.id === id); if (p) { document.getElementById('vidf-name').value = p.name; document.getElementById('vidf-baseUrl').value = p.baseUrl; document.getElementById('vidf-apiKey').value = p.apiKey; document.getElementById('vidf-videoMode').value = p.videoMode || 'v2'; document.getElementById('vidf-videoModel').value = p.videoModel || ''; document.getElementById('vidf-v1Model').value = p.v1Model || ''; } }
+  else { ['vidf-name','vidf-baseUrl','vidf-apiKey','vidf-videoModel','vidf-v1Model'].forEach(i => document.getElementById(i).value = ''); document.getElementById('vidf-videoMode').value = 'v2'; }
+}
+document.getElementById('btn-add-video').onclick = () => openVideoForm(null);
+document.getElementById('vidf-cancel').onclick = () => { document.getElementById('video-profile-form').classList.add('hidden'); vidEditId = null; };
+document.getElementById('vidf-save').onclick = () => {
+  const name = document.getElementById('vidf-name').value.trim(), baseUrl = document.getElementById('vidf-baseUrl').value.trim(), apiKey = document.getElementById('vidf-apiKey').value.trim();
+  if (!name || !baseUrl || !apiKey) { UI.toast('名称、URL、Key 必填', 'error'); return; }
+  if (vidEditId) clearTestStatus(vidEditId); // 配置已修改，旧测试结果作废
+  Core.saveVideoProfile({ id: vidEditId || Core.uid('vid'), name, baseUrl, apiKey, videoMode: document.getElementById('vidf-videoMode').value, videoModel: document.getElementById('vidf-videoModel').value.trim(), v1Model: document.getElementById('vidf-v1Model').value.trim() });
+  document.getElementById('video-profile-form').classList.add('hidden'); vidEditId = null; fill(); UI.toast('视频配置已保存', 'success');
+};
+
+/* ========== 视频模型目录 ========== */
+function renderModels() {
+  const models = Core.videoModels();
+  const el = document.getElementById('model-list');
+  if (!models.length) {
+    el.innerHTML = '<p class="text-xs text-slate-400 py-2">目录为空：视频生成页只能「跟随设置配置」。可添加模型或恢复内置模型。</p>';
+  } else {
+    el.innerHTML = models.map(m => {
+      const facts = [
+        m.billing === 'second' ? '¥' + m.price + '/秒' : '¥' + m.price + '/次',
+        m.minDuration + '-' + m.maxDuration + 's',
+        m.maxImages ? '参考图 ≤' + m.maxImages + ' 张' : '图数未注明',
+        m.requiresImage ? '仅图生视频' : '文/图生视频'
+      ].join(' · ');
+      const builtin = VIDEO_MODELS_DEFAULT.some(d => d.id === m.id);
+      return '<div class="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3" data-name="model-row">' +
+        '<div class="flex-1 min-w-0">' +
+        '<div class="flex flex-wrap items-center gap-2"><span class="text-sm font-medium text-slate-800 break-all">' + Core.esc(m.id) + '</span>' +
+        '<span class="rounded-full px-2 py-0.5 text-[10px] ' + (builtin ? 'bg-slate-100 text-slate-500' : 'bg-indigo-50 text-indigo-600') + '">' + (builtin ? '内置' : '自定义') + '</span></div>' +
+        '<div class="mt-0.5 text-xs text-slate-500">' + Core.esc(facts) + '</div>' +
+        (m.note ? '<div class="mt-0.5 truncate text-[11px] text-slate-400" title="' + Core.esc(m.note) + '">' + Core.esc(m.note) + '</div>' : '') +
+        '</div>' +
+        '<div class="flex shrink-0 gap-1.5">' +
+        '<button data-medit="' + Core.esc(m.id) + '" class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-500 hover:border-indigo-300" data-name="model-edit-btn">编辑</button>' +
+        '<button data-mdel="' + Core.esc(m.id) + '" class="rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs text-rose-500 hover:bg-rose-50" data-name="model-del-btn">删除</button>' +
+        '</div></div>';
+    }).join('');
+  }
+  el.querySelectorAll('[data-medit]').forEach(b => b.onclick = () => openModelForm(b.dataset.medit));
+  el.querySelectorAll('[data-mdel]').forEach(b => b.onclick = async () => {
+    const ok = await UI.confirm({ title: '删除模型「' + b.dataset.mdel + '」？', body: '已选该模型的项目将恢复「跟随设置配置」；已生成的视频不受影响。', ok: '删除', danger: true });
+    if (!ok) return;
+    Core.deleteVideoModel(b.dataset.mdel); fill(); UI.toast('模型已删除', 'success');
+  });
+  // 同步刷新视频配置表单的 v2 模型候选
+  document.getElementById('video-model-options').innerHTML = models.map(m => '<option value="' + Core.esc(m.id) + '"></option>').join('');
+}
+let modelEditId = null;
+function openModelForm(id) {
+  modelEditId = id || null;
+  document.getElementById('model-form').classList.remove('hidden');
+  const m = id ? Core.videoModels().find(x => x.id === id) : null;
+  document.getElementById('mf-id').value = m ? m.id : '';
+  document.getElementById('mf-billing').value = m ? (m.billing || 'call') : 'call';
+  document.getElementById('mf-price').value = m ? String(m.price) : '';
+  document.getElementById('mf-minDur').value = m ? String(m.minDuration) : '4';
+  document.getElementById('mf-maxDur').value = m ? String(m.maxDuration) : '15';
+  document.getElementById('mf-maxImages').value = m ? String(m.maxImages || 0) : '0';
+  document.getElementById('mf-reqImg').checked = !!(m && m.requiresImage);
+  document.getElementById('mf-note').value = m ? (m.note || '') : '';
+}
+document.getElementById('btn-add-model').onclick = () => openModelForm(null);
+document.getElementById('btn-reset-models').onclick = async () => {
+  const ok = await UI.confirm({ title: '恢复内置模型？', body: '7 个内置模型将恢复为默认价格与约束（你对内置模型的修改会被覆盖）；自定义模型保留。', ok: '恢复内置' });
+  if (!ok) return;
+  Core.resetVideoModels(); fill(); UI.toast('已恢复内置模型', 'success');
+};
+document.getElementById('mf-cancel').onclick = () => { document.getElementById('model-form').classList.add('hidden'); modelEditId = null; };
+document.getElementById('mf-save').onclick = () => {
+  const id = document.getElementById('mf-id').value.trim();
+  const billing = document.getElementById('mf-billing').value;
+  const price = Number(document.getElementById('mf-price').value);
+  const minDur = Math.round(Number(document.getElementById('mf-minDur').value) || 4);
+  const maxDur = Math.round(Number(document.getElementById('mf-maxDur').value) || 0);
+  const maxImages = Math.round(Number(document.getElementById('mf-maxImages').value) || 0);
+  const note = document.getElementById('mf-note').value.trim();
+  if (!id) { UI.toast('模型 ID 必填，且需与 API 模型名完全一致', 'error'); return; }
+  if (!isFinite(price) || price < 0) { UI.toast('单价需为 ≥ 0 的数字', 'error'); return; }
+  if (minDur < 1) { UI.toast('最短时长需 ≥ 1 秒', 'error'); return; }
+  if (maxDur < minDur) { UI.toast('最长时长需 ≥ 最短时长', 'error'); return; }
+  if (maxImages < 0) { UI.toast('参考图上限需为 ≥ 0 的整数（0 = 未注明）', 'error'); return; }
+  if (Core.videoModels().some(m => m.id === id && id !== modelEditId)) { UI.toast('模型「' + id + '」已存在，请直接编辑', 'error'); return; }
+  if (modelEditId && modelEditId !== id) Core.deleteVideoModel(modelEditId); // 改名 = 删旧存新
+  Core.saveVideoModel({ id, price, billing, minDuration: minDur, maxDuration: maxDur, maxImages, requiresImage: document.getElementById('mf-reqImg').checked, note });
+  document.getElementById('model-form').classList.add('hidden'); modelEditId = null; fill(); UI.toast('模型已保存', 'success');
+};
+
+/* ========== AI 配置 ========== */
+function renderProfiles() {
+  renderList('ai-profile-list', Core.aiProfiles(), Core.prefs().activeAiProfile, {
+    subFn: p => p.baseUrl + ' · ' + p.model,
+    activeClass: 'border-violet-300 bg-violet-50', badgeClass: 'bg-violet-600', activateClass: 'border-violet-200 text-violet-600 hover:bg-violet-100',
+    activateFn: id => Core.activateProfile(id), deleteFn: id => Core.deleteProfile(id),
+    editFn: id => openForm(id),
+    testFn: p => API.testProfile(p)
+  });
+}
+let editingId = null;
+function openForm(id) {
+  editingId = id || null;
+  document.getElementById('ai-profile-form').classList.remove('hidden');
+  if (id) { const p = Core.aiProfiles().find(x => x.id === id); if (p) { document.getElementById('pf-name').value = p.name; document.getElementById('pf-baseUrl').value = p.baseUrl; document.getElementById('pf-apiKey').value = p.apiKey; document.getElementById('pf-model').value = p.model; document.getElementById('pf-accessToken').value = p.accessToken || ''; } }
+  else { ['pf-name','pf-baseUrl','pf-apiKey','pf-model','pf-accessToken'].forEach(i => document.getElementById(i).value = ''); }
+}
+document.getElementById('btn-add-profile').onclick = () => openForm(null);
+document.getElementById('pf-cancel').onclick = () => { document.getElementById('ai-profile-form').classList.add('hidden'); editingId = null; };
+document.getElementById('pf-save').onclick = () => {
+  const name = document.getElementById('pf-name').value.trim(), baseUrl = document.getElementById('pf-baseUrl').value.trim(), apiKey = document.getElementById('pf-apiKey').value.trim(), model = document.getElementById('pf-model').value.trim(), accessToken = document.getElementById('pf-accessToken').value.trim();
+  if (!name || !baseUrl || !apiKey || !model) { UI.toast('名称、URL、Key、模型必填', 'error'); return; }
+  if (editingId) clearTestStatus(editingId); // 配置已修改，旧测试结果作废
+  Core.saveProfile({ id: editingId || Core.uid('ai'), name, baseUrl, apiKey, model, accessToken });
+  document.getElementById('ai-profile-form').classList.add('hidden'); editingId = null; fill(); UI.toast('AI 配置已保存', 'success');
+};
+
+/* ========== 视觉风格（名称 + 明细提示词） ========== */
+function renderStyles() {
+  const list = Core.styleList();
+  const el = document.getElementById('style-list');
+  el.innerHTML = list.map(s => {
+    const builtin = STYLE_DEFAULTS.some(d => d.name === s.name);
+    return '<div class="flex items-start gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3" data-name="style-row">' +
+      '<div class="flex-1 min-w-0">' +
+      '<div class="flex flex-wrap items-center gap-2"><span class="text-sm font-medium text-slate-800">' + Core.esc(s.name) + '</span>' +
+      '<span class="rounded-full px-2 py-0.5 text-[10px] ' + (builtin ? 'bg-slate-100 text-slate-500' : 'bg-amber-50 text-amber-600') + '">' + (builtin ? '内置' : '自定义') + '</span>' +
+      (s.desc ? '' : '<span class="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] text-rose-500">未填明细</span>') + '</div>' +
+      '<p class="mt-0.5 text-xs leading-5 text-slate-500" data-name="style-desc-preview">' + (s.desc ? Core.esc(s.desc) : '生成时仅按名称自由理解，建议补充明细提示词') + '</p>' +
+      '</div>' +
+      '<div class="flex shrink-0 gap-1.5">' +
+      '<button data-editstyle="' + Core.esc(s.name) + '" class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-500 hover:border-amber-300" data-name="style-edit-btn">编辑明细</button>' +
+      '<button data-delstyle="' + Core.esc(s.name) + '" class="rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs text-rose-500 hover:bg-rose-50" data-name="style-del-btn">删除</button>' +
+      '</div></div>';
+  }).join('');
+  el.querySelectorAll('[data-editstyle]').forEach(b => b.onclick = () => openStyleForm(b.dataset.editstyle));
+  el.querySelectorAll('[data-delstyle]').forEach(b => b.onclick = async () => {
+    const ok = await UI.confirm({ title: '删除风格「' + b.dataset.delstyle + '」？', body: '已创建的项目不受影响，仍保留当时所选风格。', ok: '删除', danger: true });
+    if (!ok) return;
+    try { Core.removeStyle(b.dataset.delstyle); fill(); UI.toast('风格已删除', 'success'); } catch (e) { UI.toast(e.message, 'error'); }
+  });
+}
+let styleEditName = null;
+function updateStyleCount() {
+  document.getElementById('style-desc-count').textContent = document.getElementById('style-desc').value.length + '/300';
+}
+function openStyleForm(name) {
+  styleEditName = name || null;
+  document.getElementById('style-form').classList.remove('hidden');
+  const s = name ? Core.styleList().find(x => x.name === name) : null;
+  document.getElementById('style-form-title').textContent = name ? '编辑风格明细「' + name + '」' : '新建风格';
+  const nameInput = document.getElementById('style-name');
+  nameInput.value = s ? s.name : '';
+  nameInput.disabled = !!name; // 名称是项目引用的键，不支持改名（改名 = 删除后新建）
+  document.getElementById('style-desc').value = s ? s.desc : '';
+  updateStyleCount();
+}
+function closeStyleForm() {
+  document.getElementById('style-form').classList.add('hidden');
+  document.getElementById('style-name').disabled = false;
+  styleEditName = null;
+}
+document.getElementById('btn-add-style').onclick = () => openStyleForm(null);
+document.getElementById('stylef-cancel').onclick = closeStyleForm;
+document.getElementById('style-desc').addEventListener('input', updateStyleCount);
+document.getElementById('style-name').addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); document.getElementById('stylef-save').onclick(); } });
+document.getElementById('stylef-save').onclick = () => {
+  const name = document.getElementById('style-name').value.trim();
+  const desc = document.getElementById('style-desc').value.trim();
+  try {
+    if (styleEditName) { Core.updateStyleDesc(styleEditName, desc); UI.toast('风格明细已更新，后续生成即时生效', 'success'); }
+    else { Core.addStyle(name, desc); UI.toast('风格已添加', 'success'); }
+    closeStyleForm(); fill();
+  } catch (e) { UI.toast(e.message, 'error'); }
+};
+document.getElementById('btn-ai-style').onclick = async () => {
+  const name = document.getElementById('style-name').value.trim();
+  if (!name) { UI.toast('请先填写风格名称', 'error'); return; }
+  if (!Core.activeProfile()) { UI.toast('请先在「生成服务」添加并启用 AI 脚本配置', 'error'); return; }
+  const btn = document.getElementById('btn-ai-style');
+  UI.busy(btn, true, '生成中…');
+  try {
+    const text = await API.aiChat([{ role: 'user', content: API.styleExpandPrompt(name) }]);
+    document.getElementById('style-desc').value = String(text).replace(/^["「『]+|["」』]+$/g, '').slice(0, 300);
+    updateStyleCount();
+    UI.toast('明细已生成，可手动修改后保存', 'success');
+  } catch (e) { UI.toast('AI 生成失败：' + e.message, 'error'); }
+  UI.busy(btn, false);
+};
+document.getElementById('btn-reset-styles').onclick = async () => {
+  const ok = await UI.confirm({ title: '恢复默认风格？', body: '将恢复为：' + STYLES.join(' / ') + '（含内置明细提示词），自定义风格与你对内置明细的修改会被覆盖。已创建的项目不受影响。', ok: '恢复默认' });
+  if (!ok) return;
+  Core.resetStyles(); fill(); UI.toast('已恢复默认风格', 'success');
+};
+
+/* ========== 云端存储（D1） ========== */
+function cloudInputs() {
+  return { workerUrl: document.getElementById('cloud-url').value.trim().replace(/\/+$/, ''), token: document.getElementById('cloud-token').value.trim() };
+}
+function fillCloudInputs() {
+  const st = Core.cloudState();
+  document.getElementById('cloud-url').value = st.workerUrl;
+  document.getElementById('cloud-token').value = st.token;
+}
+/* 只渲染状态区，不回写输入框（避免测试/保存后把用户正在编辑的地址冲掉） */
+function renderCloud() {
+  const st = Core.cloudState();
+  const chip = document.getElementById('cloud-state');
+  if (!st.enabled) { chip.textContent = '未启用'; chip.className = 'rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-normal text-slate-400'; }
+  else if (st.offline) { chip.textContent = '已启用 · 离线缓存' + (st.pending ? '（' + st.pending + ' 条待补传）' : ''); chip.className = 'rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-normal text-amber-700'; }
+  else if (st.pending) { chip.textContent = '已启用 · 同步中…'; chip.className = 'rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-normal text-sky-600'; }
+  else { chip.textContent = '已启用 · 已同步'; chip.className = 'rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-normal text-emerald-600'; }
+  document.getElementById('cloud-test-badge').innerHTML = statusBadge('cloud');
+  document.getElementById('btn-cloud-enable').classList.toggle('hidden', st.enabled);
+  document.getElementById('btn-cloud-connect').classList.toggle('hidden', st.enabled);
+  document.getElementById('btn-cloud-pull').classList.toggle('hidden', !st.enabled);
+  document.getElementById('btn-cloud-disable').classList.toggle('hidden', !st.enabled);
+  document.getElementById('cloud-sync-info').textContent = st.enabled ? (st.lastSyncAt ? '最近同步 ' + Core.fmt(st.lastSyncAt) : '尚未同步') : '启用后每次修改实时写入云端';
+  renderMedia();
+}
+document.getElementById('btn-cloud-save').onclick = () => {
+  const c = cloudInputs();
+  if (!c.workerUrl) { UI.toast('请填写 Worker 地址', 'error'); return; }
+  Core.saveCloudConn(c); clearTestStatus('cloud'); renderCloud(); UI.toast('云端连接地址已保存', 'success');
+};
+document.getElementById('btn-cloud-test').onclick = async () => {
+  const c = cloudInputs();
+  if (!c.workerUrl || !c.token) { UI.toast('请先填写 Worker 地址与访问口令', 'error'); return; }
+  const btn = document.getElementById('btn-cloud-test');
+  UI.busy(btn, true, '测试中…');
+  try { await Core.testCloud(c); setTestStatus('cloud', 'ok'); UI.toast('连接成功：云端 D1 可用', 'success'); }
+  catch (e) { setTestStatus('cloud', 'fail', e.message); UI.toast('连接失败：' + e.message, 'error'); }
+  UI.busy(btn, false); renderCloud();
+};
+document.getElementById('btn-cloud-enable').onclick = async () => {
+  const c = cloudInputs();
+  if (!c.workerUrl || !c.token) { UI.toast('请先填写 Worker 地址与访问口令', 'error'); return; }
+  const n = Core.list().length;
+  const ok = await UI.confirm({ title: '启用云端存储？', body: '将把本机全部数据（' + n + ' 个项目 + 设置）上传初始化到 D1；若云端已有同键数据会被本机覆盖。启用后每次修改实时写入云端。', ok: '启用并上传' });
+  if (!ok) return;
+  const btn = document.getElementById('btn-cloud-enable');
+  UI.busy(btn, true, '迁移中…');
+  try {
+    const count = await Core.migrateToCloud(c);
+    setTestStatus('cloud', 'ok');
+    UI.toast('已启用云端存储：' + count + ' 条数据已初始化到 D1', 'success');
+    fill(); UI.header();
+  } catch (e) { setTestStatus('cloud', 'fail', e.message); UI.toast('启用失败：' + e.message, 'error'); renderCloud(); }
+  UI.busy(btn, false);
+};
+document.getElementById('btn-cloud-connect').onclick = async () => {
+  const c = cloudInputs();
+  if (!c.workerUrl || !c.token) { UI.toast('请先填写 Worker 地址与访问口令', 'error'); return; }
+  const ok = await UI.confirm({ title: '连接已有云端数据？', body: '将拉取云端全部数据并<b>覆盖本机浏览器数据</b>（本机独有内容会丢失），适合换设备 / 换浏览器 / 清空缓存后恢复。', ok: '拉取并覆盖', danger: true });
+  if (!ok) return;
+  const btn = document.getElementById('btn-cloud-connect');
+  UI.busy(btn, true, '拉取中…');
+  try {
+    const count = await Core.connectCloud(c);
+    setTestStatus('cloud', 'ok');
+    UI.toast('已连接云端：拉取 ' + count + ' 条数据', 'success');
+    setTimeout(() => location.reload(), 600);
+  } catch (e) { setTestStatus('cloud', 'fail', e.message); UI.toast('连接失败：' + e.message, 'error'); UI.busy(btn, false); renderCloud(); }
+};
+document.getElementById('btn-cloud-pull').onclick = async () => {
+  const ok = await UI.confirm({ title: '从云端重新拉取？', body: '以云端数据为准覆盖本机缓存，本机未同步的修改会被丢弃。', ok: '重新拉取', danger: true });
+  if (!ok) return;
+  const btn = document.getElementById('btn-cloud-pull');
+  UI.busy(btn, true, '拉取中…');
+  try {
+    const count = await Core.pullCloud();
+    UI.toast('已拉取 ' + count + ' 条云端数据', 'success');
+    setTimeout(() => location.reload(), 600);
+  } catch (e) { UI.toast('拉取失败：' + e.message, 'error'); UI.busy(btn, false); renderCloud(); }
+};
+document.getElementById('btn-cloud-disable').onclick = async () => {
+  const ok = await UI.confirm({ title: '停用云端存储？', body: '停用后修改只保存本机、不再写入云端；云端已有数据保留，可随时重新启用。', ok: '停用' });
+  if (!ok) return;
+  Core.disableCloud(); fill(); UI.header(); UI.toast('已停用云端存储，数据仅保存本机', 'success');
+};
+document.getElementById('btn-cloud-dump').onclick = () => {
+  const dump = Core.cloudDump();
+  if (!dump.items.length) { UI.toast('暂无数据可导出', 'error'); return; }
+  Core.download('video-kv-dump-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify(dump, null, 2), 'application/json');
+  UI.toast('已导出 ' + dump.items.length + ' 条数据（含设置 Key，注意保密）', 'success');
+};
+
+/* ========== 媒体转存（R2） ========== */
+function renderMedia() {
+  const st = Core.cloudState();
+  const chip = document.getElementById('media-state');
+  if (!st.enabled) { chip.textContent = '未启用（需先启用云端存储）'; chip.className = 'rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-normal text-slate-400'; }
+  else { chip.textContent = '已启用 · 生成后自动转存'; chip.className = 'rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-normal text-emerald-600'; }
+  const stats = Core.mediaStats();
+  document.getElementById('media-stats').textContent = '已转存 ' + stats.done + ' · 待转存 ' + stats.pending + (st.trash ? ' · 待清理 ' + st.trash : '');
+  const btn = document.getElementById('btn-media-retry');
+  btn.disabled = !st.enabled || !stats.pending;
+  btn.classList.toggle('opacity-40', btn.disabled);
+  btn.classList.toggle('cursor-not-allowed', btn.disabled);
+  /* R2 存储用量（缓存展示，点「查询总存储」刷新） */
+  const ubtn = document.getElementById('btn-media-usage');
+  ubtn.disabled = !st.enabled;
+  ubtn.classList.toggle('opacity-40', ubtn.disabled);
+  ubtn.classList.toggle('cursor-not-allowed', ubtn.disabled);
+  const u = Core.mediaUsage();
+  const bar = document.getElementById('media-usage-bar');
+  const utxt = document.getElementById('media-usage-text');
+  const udet = document.getElementById('media-usage-detail');
+  if (u) {
+    const quota = u.quota || 10737418240;
+    const left = Math.max(0, quota - u.bytes);
+    const pct = Math.min(100, u.bytes / quota * 100);
+    utxt.textContent = '已用 ' + Core.fmtBytes(u.bytes) + ' / ' + Core.fmtBytes(quota) + ' · 剩余 ' + Core.fmtBytes(left) + ' · 文件 ' + u.objects + (u.truncated ? '+' : '') + ' 个';
+    bar.style.width = pct.toFixed(1) + '%';
+    bar.className = 'h-2 rounded-full transition-all ' + (pct >= 90 ? 'bg-rose-500' : pct >= 70 ? 'bg-amber-500' : 'bg-violet-500');
+    udet.textContent = (pct >= 90 ? '免费额度即将用满：建议导出素材包后删除不再使用的项目释放空间。' : pct >= 70 ? '免费额度已用超 70%，注意及时清理旧项目。' : '空间充裕。') + '查询于 ' + Core.fmt(u.at) + (u.truncated ? ' · 文件数超统计上限，用量为部分统计' : '') + ' · 点「查询总存储」可刷新';
+  } else {
+    utxt.textContent = st.enabled ? '未查询 · 点击实时统计 R2 桶已用 / 剩余空间' : '未查询 · 启用云端存储后可查询';
+    bar.style.width = '0%';
+    bar.className = 'h-2 rounded-full bg-violet-500 transition-all';
+    udet.textContent = '免费额度 10GB / 月 · 用量为桶内全部文件（图片 + 视频）实时汇总，走 Worker 绑定统计，无需创建 Cloudflare API 密钥。';
+  }
+}
+document.getElementById('btn-media-retry').onclick = async () => {
+  const stats = Core.mediaStats();
+  if (!stats.pending) { UI.toast('没有待转存的媒体', 'error'); return; }
+  const ok = await UI.confirm({ title: '一键补转存？', body: '将把 ' + stats.pending + ' 个未转存的媒体链接转存到 R2（含历史旧链接，已过期的会失败并记入错误日志）。成功后项目里的 URL 自动替换为永久地址。', ok: '开始补转存' });
+  if (!ok) return;
+  const btn = document.getElementById('btn-media-retry');
+  const info = document.getElementById('media-retry-info');
+  UI.busy(btn, true, '转存中…');
+  try {
+    const r = await Core.retryMediaTransfer(p => { info.textContent = '转存中 ' + (p.done + 1) + '/' + p.total + '：' + p.label; });
+    UI.toast('补转存完成：成功 ' + r.ok + ' · 失败 ' + r.fail + (r.fail ? '（失败多为链接已过期，详见错误日志）' : ''), r.fail ? 'error' : 'success');
+    info.textContent = '上次补转存：成功 ' + r.ok + ' · 失败 ' + r.fail + '（' + Core.fmt(Date.now()) + '）';
+    renderErrLogs();
+  } catch (e) { UI.toast('补转存失败：' + e.message, 'error'); info.textContent = '扫描全部项目的定妆图 / 产品图 / 分镜图 / 视频'; }
+  UI.busy(btn, false); renderMedia();
+};
+document.getElementById('btn-media-usage').onclick = async () => {
+  if (!Core.cloudState().enabled) { UI.toast('请先启用上方云端存储', 'error'); return; }
+  const btn = document.getElementById('btn-media-usage');
+  UI.busy(btn, true, '查询中…');
+  try {
+    const u = await Core.queryMediaUsage();
+    const quota = u.quota || 10737418240;
+    UI.toast('查询成功：已用 ' + Core.fmtBytes(u.bytes) + ' · 剩余 ' + Core.fmtBytes(Math.max(0, quota - u.bytes)), 'success');
+  } catch (e) { UI.toast('查询失败：' + e.message, 'error'); }
+  UI.busy(btn, false); renderMedia();
+};
+
+/* ========== 通用 ========== */
+document.getElementById('btn-export-all').onclick = () => {
+  const list = Core.list();
+  if (!list.length) { UI.toast('暂无项目可导出', 'error'); return; }
+  const pkg = { manifest: { format: 'video-all-projects', version: 1, exportedAt: Date.now() }, projects: list.map(x => Core.load(x.id)) };
+  Core.download('video-all-projects-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify(pkg, null, 2), 'application/json');
+  UI.toast('已导出 ' + list.length + ' 个项目', 'success');
+};
+document.getElementById('btn-clear').onclick = async () => {
+  const cloudOn = Core.cloudState().enabled;
+  const ok = await UI.confirm({ title: cloudOn ? '清空本机缓存？' : '清空全部本机数据？', body: cloudOn ? '将删除本机缓存的项目与设置（含 API Key）。<b>云端 D1 数据保留</b>，页面会立即从云端重新拉取；云端连接配置保留。' : '将删除所有项目、索引与设置（含 API Key），<b>不可恢复</b>。建议先「导出全部项目包」。云端连接配置保留。', ok: '确认清空', danger: true });
+  if (!ok) return;
+  const keys = [];
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('alien:') && k !== 'alien:cloud') keys.push(k); }
+  keys.forEach(k => localStorage.removeItem(k));
+  Store._pending.clear();
+  if (cloudOn) {
+    // 云端模式：清空后立即重拉，避免中间态把空索引写回云端
+    UI.toast('本机缓存已清空，正在从云端重新拉取…', 'success');
+    setTimeout(() => location.reload(), 600);
+    return;
+  }
+  UI.toast('已清空', 'success'); fill(); UI.header();
+};
+/* ========== 错误日志 ========== */
+function renderErrLogs() {
+  const logs = Core.getErrLogs().slice().reverse();
+  document.getElementById('errlog-count').textContent = logs.length + ' 条';
+  document.getElementById('errlog-empty').classList.toggle('hidden', logs.length > 0);
+  document.getElementById('errlog-list').innerHTML = logs.slice(0, 20).map(l =>
+    '<div class="rounded-xl border border-rose-100 bg-rose-50/40 px-3 py-2">' +
+    '<div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-400"><span>' + Core.fmt(l.at) + '</span>' +
+    (l.page ? '<span class="rounded bg-slate-100 px-1.5 py-0.5">' + Core.esc(l.page) + '</span>' : '') +
+    '<span class="rounded bg-rose-100 px-1.5 py-0.5 text-rose-600">' + Core.esc(l.scope || '') + '</span></div>' +
+    '<p class="mt-1 break-all text-xs leading-5 text-slate-600">' + Core.esc(l.message || '') + '</p>' +
+    (l.extra ? '<p class="mt-0.5 break-all text-[11px] leading-4 text-slate-400">' + Core.esc(l.extra) + '</p>' : '') +
+    '</div>').join('');
+  updateBadges();
+}
+document.getElementById('btn-errlog-copy').onclick = async () => {
+  const logs = Core.getErrLogs();
+  if (!logs.length) { UI.toast('暂无错误日志', 'error'); return; }
+  const text = logs.map(l => '[' + new Date(l.at).toLocaleString() + '] [' + (l.page || '') + '] [' + (l.scope || '') + '] ' + l.message + (l.extra ? ' | ' + l.extra : '')).join('\n');
+  try { await navigator.clipboard.writeText(text); UI.toast('日志已复制，可直接粘贴反馈', 'success'); }
+  catch (e) { Core.download('video-errlog.txt', text, 'text/plain'); UI.toast('剪贴板不可用，已改为下载日志文件', 'success'); }
+};
+document.getElementById('btn-errlog-clear').onclick = () => { Core.clearErrLogs(); renderErrLogs(); UI.icons(); UI.toast('错误日志已清空', 'success'); };
+
+UI.header();
+fillCloudInputs();
+fill();
+/* 按 URL hash 定位标签：#services / #prefs / #data；#models 直达模型目录；#errlog 直达错误日志 */
+(function initTab() {
+  const h = (location.hash || '').replace(/^#/, '');
+  if (h === 'models') { switchTab('services', false); document.getElementById('model-card').scrollIntoView({ block: 'start' }); }
+  else if (h === 'errlog') switchTab('data', false);
+  else if (TABS[h]) switchTab(h, false);
+})();
+</script>
+<script data-name="icon-init">lucide.createIcons();</script>
+</body>
+</html>
