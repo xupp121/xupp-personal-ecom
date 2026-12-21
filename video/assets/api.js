@@ -130,7 +130,7 @@ const API = {
   },
 
   /* ---------- 配置连通性测试（不消耗生成额度） ---------- */
-  async probe(url, apiKey) {
+  async probe(url, apiKey, model) {
     const headers = { 'Authorization': 'Bearer ' + (apiKey || '') };
     let r;
     try { r = await fetch(url, { method: 'GET', headers }); }
@@ -139,26 +139,34 @@ const API = {
     if (r.status >= 500) throw new Error('上游服务异常（HTTP ' + r.status + '），请稍后重试或换地址');
     if (r.status !== 404) return { reachable: true, status: r.status };
     /* GET 404 常为 POST-only 路由的假阴性（多数网关对 GET 打 POST 接口直接回 404）：
-     * 用空 body POST 复核——缺必填参数上游只会回校验错误（400/422），不会触发生成扣费 */
+     * 用带 model 但缺 prompt 等必填参数的 body POST 复核——上游只会回校验错误（400/422），不会触发生成扣费。
+     * 必须带 model：new-api 类中转网关按 model 选通道，空模型会被误报 503「无可用通道」 */
     let p;
-    try { p = await fetch(url, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, headers), body: '{}' }); }
+    try { p = await fetch(url, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, headers), body: JSON.stringify(model ? { model } : {}) }); }
     catch (e) { throw new Error('地址不可达或被跨域拦截：' + e.message); }
     if (p.status === 401 || p.status === 403) throw new Error('地址可达，但 API Key 被拒绝（HTTP ' + p.status + '）');
     if (p.status === 404) throw new Error('地址不存在（HTTP 404），请检查请求地址是否填错');
-    if (p.status >= 500) throw new Error('上游服务异常（HTTP ' + p.status + '），请稍后重试或换地址');
+    if (p.status === 400 || p.status === 422 || p.status >= 500) {
+      let txt = '';
+      try { txt = await p.text(); } catch (e) { /* 读不到 body 时按状态码兜底 */ }
+      if (/no available channel|model_not_found|无可用通道|无可用渠道|没有可用通道|当前分组/i.test(txt)) {
+        throw new Error('地址与 Key 有效，但上游无「' + (model || '该模型') + '」可用通道（HTTP ' + p.status + '）：请核对模型 ID 是否与上游模型列表一致，或该 Key 分组是否开通此模型');
+      }
+      if (p.status >= 500) throw new Error('上游服务异常（HTTP ' + p.status + '），请稍后重试或换地址');
+    }
     return { reachable: true, status: p.status, via: 'POST' };
   },
   async testImageProfile(p) {
     const url = (p.baseUrl || '').trim();
     if (!url) throw new Error('未填写请求地址');
     if (!p.model) throw new Error('未填写图片模型');
-    // GET 探测 + 404 时空 body POST 复核：不消耗生成额度，只验证域名可达与 Key 未被拒绝
-    return this.probe(url, p.apiKey);
+    // GET 探测 + 404 时带 model 的 POST 复核（缺 prompt 不扣费）：验证域名可达、Key 未被拒绝且模型有可用通道
+    return this.probe(url, p.apiKey, p.model);
   },
   async testVideoProfile(p) {
     const url = (p.baseUrl || '').trim();
     if (!url) throw new Error('未填写请求地址');
-    return this.probe(url.replace(/\/$/, ''), p.apiKey);
+    return this.probe(url.replace(/\/$/, ''), p.apiKey, p.videoModel || p.v1Model || '');
   },
 
   /* ---------- AI 脚本（OpenAI 兼容） ---------- */
