@@ -11,7 +11,7 @@
 <meta name="best-print-width" content="1920">
 <meta name="best-print-height" content="1080">
 <meta name="device-type" content="pc">
-<title>视频生成 · AI 带货视频工坊</title>
+<title>视频生成 · AI 视频工坊</title>
 <style>body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif; }</style>
 </head>
 <body class="min-h-screen bg-gradient-to-b from-sky-50 via-slate-50 to-sky-50 text-slate-700" data-name="video-body">
@@ -197,7 +197,7 @@ function render() {
   const banner = document.getElementById('pilot-banner');
   if (doc.pilot.status !== 'passed') {
     banner.className = 'mb-4 flex items-start gap-2 rounded-2xl border border-violet-200 bg-violet-50 px-5 py-4';
-    banner.innerHTML = '<i data-lucide="flask-conical" class="mt-0.5 h-4 w-4 shrink-0 text-violet-500" data-name="pilot-banner-icon"></i><p class="text-xs leading-5 text-violet-800" data-name="pilot-banner-text"><b>试产门禁：</b>先只生成第 1 个镜头（' + (doc.shots[0] ? doc.shots[0].id : '—') + '），人工检查' + (Core.isProcess(doc) ? '产品外观 / 阶段画面与参考图一致 / 无真人出镜（手部操作除外）/ 工艺动作' : '角色一致性 / 产品外观 / 动作') + '后点「试产合格」，再解锁批量生成，避免整批返工。</p>';
+    banner.innerHTML = '<i data-lucide="flask-conical" class="mt-0.5 h-4 w-4 shrink-0 text-violet-500" data-name="pilot-banner-icon"></i><p class="text-xs leading-5 text-violet-800" data-name="pilot-banner-text"><b>试产门禁：</b>先只生成第 1 个镜头（' + (doc.shots[0] ? doc.shots[0].id : '—') + '），人工检查' + (Core.isProcess(doc) ? '产品外观 / 阶段画面与参考图一致 / 无真人出镜（手部操作除外）/ 工艺动作' : Core.isKnowledge(doc) ? '角色一致性 / 科普主体画面与讲解内容一致 / 动作' : '角色一致性 / 产品外观 / 动作') + '后点「试产合格」，再解锁批量生成，避免整批返工。</p>';
   } else {
     banner.className = 'mb-4 flex items-start gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4';
     banner.innerHTML = '<i data-lucide="badge-check" class="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" data-name="pilot-banner-icon"></i><p class="text-xs leading-5 text-emerald-800" data-name="pilot-banner-text">试产已通过（' + Core.fmt(doc.pilot.confirmedAt) + '），批量生成已解锁。生成结果自动转存 R2 永久链接（未启用云端时仅存临时 URL，请及时在评审页下载）。</p>';
@@ -229,7 +229,7 @@ function render() {
     manualRun(s.id);
   });
   grid.querySelectorAll('[data-pilot]').forEach(b => b.onclick = async () => {
-    const ok = await UI.confirm({ title: '确认试产合格？', body: Core.isProcess(doc) ? '请已人工检查：成品外观与产品参考图一致、阶段画面（原材料 / 制作过程）与阶段参考图一致、无真人出镜（手部操作除外）、工艺动作符合提示词。通过后解锁其余镜头批量生成。' : '请已人工检查：角色与定妆图一致、产品外观正确、动作符合提示词。通过后解锁其余镜头批量生成。', ok: '试产合格' });
+    const ok = await UI.confirm({ title: '确认试产合格？', body: Core.isProcess(doc) ? '请已人工检查：成品外观与产品参考图一致、阶段画面（原材料 / 制作过程）与阶段参考图一致、无真人出镜（手部操作除外）、工艺动作符合提示词。通过后解锁其余镜头批量生成。' : Core.isKnowledge(doc) ? '请已人工检查：角色与定妆图一致、科普主体画面与讲解内容一致、动作符合提示词。通过后解锁其余镜头批量生成。' : '请已人工检查：角色与定妆图一致、产品外观正确、动作符合提示词。通过后解锁其余镜头批量生成。', ok: '试产合格' });
     if (!ok) return;
     doc = Core.passPilot(doc); render(); UI.stepper(doc, 8); UI.toast('批量生成已解锁', 'success');
   });

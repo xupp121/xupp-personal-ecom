@@ -254,6 +254,12 @@ const API = {
   scriptPrompt(basics, productName, format) {
     const maxChars = Math.floor((basics.durationTarget || 30) * 4.5);
     const people = format === 'duo' ? 2 : format === 'trio' ? 3 : 1;
+    if (basics.videoMode === 'knowledge') {
+      const kForm = people > 1
+        ? `形式：${people} 人对话科普，角色用 ${people === 2 ? '角色A、角色B' : '角色A、角色B、角色C'} 指代，每句台词前标注说话人（如「角色A：」），一问一答自然口语化，层层讲清知识点，不要写成独白。`
+        : '形式：单人出镜口播科普。';
+      return `你是科普短视频编剧。围绕主题「${basics.topic || productName || '待定科普主题'}」写一条 ${basics.durationTarget || 30} 秒科普脚本，目标是涨粉与传播，不卖货、不植入商品卖点。${kForm}核心知识点：${basics.sellingPoints || '未提供，请围绕主题合理设计'}。投放平台：${basics.platform}；风格：${Core.stylePrompt(basics.style)}；画幅：${basics.ratio}。要求：口语化、前 3 秒有钩子（反常识/误区/悬念）、知识点准确不编造事实与数据、抽象概念用可见画面或类比讲清、结尾引导互动或关注；全文口播字数不超过 ${maxChars} 字（语速≤4.5字/秒）；避免广告法极限词与医疗功效宣称。直接输出脚本正文，不要标题和解释。`;
+    }
     const formReq = people > 1
       ? `形式：${people} 人对话带货，角色用 ${people === 2 ? '角色A、角色B' : '角色A、角色B、角色C'} 指代，每句台词前标注说话人（如「角色A：」），对话自然口语化、有来有回，共同推进卖点，不要写成独白。`
       : '形式：单人口播。';
@@ -264,18 +270,23 @@ const API = {
    * 防截断：字段限长 + 紧凑 JSON；excludeTitles 用于补齐批次去重 */
   topicPrompt(basics, count, excludeTitles) {
     const n = Math.min(20, Math.max(1, Math.round(Number(count) || 5)));
+    const knowledge = basics.videoMode === 'knowledge';
     const processLine = basics.videoMode === 'process'
-      ? '\n视频模式：商品过程（无人出镜，允许手部操作特写）——选题必须围绕该商品「原材料 → 制作过程 → 成品」的全流程展示：源头溯源、工艺揭秘、质检细节、成品对比等方向，突出真实感与工艺感，不设计人物剧情。'
-      : '';
+      ? '\n视频模式：过程展示（无人出镜，允许手部操作特写）——选题必须围绕该商品「原材料 → 制作过程 → 成品」的全流程展示：源头溯源、工艺揭秘、质检细节、成品对比等方向，突出真实感与工艺感，不设计人物剧情。'
+      : knowledge
+        ? '\n视频模式：科普流量（角色出镜讲解，不卖货）——选题必须围绕知识本身：常见误区纠正、反常识真相、原理可视化拆解、冷知识对比等方向，目标是完播、互动与涨粉；知识点必须真实可靠，不编造事实与数据，不设计带货剧情、不植入商品卖点。'
+        : '';
+    const audienceDef = knowledge ? '未提供，请按大众科普受众设计' : '未提供，请按大众带货受众设计';
+    const positionDef = knowledge ? '未提供，请按垂直科普知识账号设计' : '未提供，请按垂直带货账号设计';
     const exclude = Array.isArray(excludeTitles) && excludeTitles.length
       ? '\n已有选题（禁止重复或近似）：' + excludeTitles.map(t => '「' + t + '」').join('、') + '。'
       : '';
     return `你现在是一名资深抖音内容策划总监和短视频编剧。请围绕我提供的内容方向，策划具有传播潜力的短视频选题。
 我的内容方向：${basics.topic || '未提供，请合理发挥'}
-目标用户：${basics.audience || '未提供，请按大众带货受众设计'}
-账号定位：${basics.positioning || '未提供，请按垂直带货账号设计'}
+目标用户：${basics.audience || audienceDef}
+账号定位：${basics.positioning || positionDef}
 视频时长：${basics.durationTarget || 30} 秒${processLine}
-投放平台：${basics.platform || '视频号'}；视觉风格：${Core.stylePrompt(basics.style || '写实')}${basics.productName ? '；关联产品：' + basics.productName : ''}${exclude}
+投放平台：${basics.platform || '视频号'}；视觉风格：${Core.stylePrompt(basics.style || '写实')}${basics.productName && !knowledge ? '；关联产品：' + basics.productName : ''}${exclude}
 请提出 ${n} 个具有差异化的短视频选题。每个选题提供：吸引人的标题、最核心的看点、前 3 秒开场钩子、中间的主要冲突、结尾的情绪回报或反转、用户为什么愿意看完、用户为什么可能点赞评论或关注、优先制作推荐理由。
 从六个维度打分（各 0-100，越高越好）：opening 开场吸引力、freshness 故事新鲜度、emotion 情绪感染力、visual 视觉表现力、aiEase AI制作容易度（越容易用 AI 制作分越高）、series 系列化开发潜力。
 注意：不要只追求猎奇，要兼顾故事质量、制作成本和账号长期发展。
@@ -313,6 +324,7 @@ const API = {
    * 口播正文进 script 字段供下游拆分/合规使用；其余设定进附录。人物数量由口播形式（单人/双人/三人）决定 */
   screenplayPrompt(doc) {
     if (Core.isProcess(doc)) return this.processScreenplayPrompt(doc);
+    if (Core.isKnowledge(doc)) return this.knowledgeScreenplayPrompt(doc);
     const b = doc.basics;
     const idea = doc.idea;
     const people = doc.script.format === 'duo' ? 2 : doc.script.format === 'trio' ? 3 : 1;
@@ -350,7 +362,7 @@ ${shortReq}
     const shortReq = (b.durationTarget || 30) <= 30
       ? `时长仅 ${b.durationTarget || 30} 秒，制作过程最多选 1-2 个关键工艺步骤，避免塞入过多环节。`
       : '';
-    return `你现在是一名资深电商短视频编剧兼导演，擅长「源头工厂 / 工艺揭秘」式商品过程带货视频。请为产品「${b.productName || doc.product.name || '待定产品'}」创作一条展示从原材料到成品完整制作过程的旁白剧本：全程无人出镜（允许手部操作特写），所有台词均为旁白。
+    return `你现在是一名资深电商短视频编剧兼导演，擅长「源头工厂 / 工艺揭秘」式过程展示带货视频。请为产品「${b.productName || doc.product.name || '待定产品'}」创作一条展示从原材料到成品完整制作过程的旁白剧本：全程无人出镜（允许手部操作特写），所有台词均为旁白。
 【基本信息】产品：${b.productName || doc.product.name || '待定'}；核心卖点：${b.sellingPoints || '未提供，请合理发挥'}；视频时长：${b.durationTarget || 30} 秒；视频比例：${b.ratio}；视觉风格：${Core.stylePrompt(b.style)}；目标用户：${b.audience || '大众带货受众'}；投放平台：${b.platform}。
 ${ideaReq}
 【叙事结构（必须按此推进）】
@@ -364,24 +376,60 @@ ${shortReq}
 旁白要求：口语化、自然、像懂行的朋友在介绍，不是念广告；全文旁白字数不超过 ${maxChars} 字（语速≤4.5字/秒）；避免广告法极限词与医疗功效宣称。
 只输出 JSON 对象，格式 {"title":"剧本名称","theme":"核心主题","logline":"一句话简介","characters":[],"scenes":["原材料场景","制作过程场景","成品展示场景"],"script":"完整旁白正文（无说话人标注，只含旁白台词）","actions":["关键工艺动作"],"sound":["音效和背景音乐建议"],"endingHook":"结尾悬念或互动设计"}，characters 必须为空数组，不要其他文字。`;
   },
+  /* 科普流量模式剧本（知识博主 / 科普讲解 skill）：角色出镜讲科普做流量，不卖货
+   * 输出 JSON 结构与角色模式一致（characters 有值），下游拆分 / 合规 / 附录复用 */
+  knowledgeScreenplayPrompt(doc) {
+    const b = doc.basics;
+    const idea = doc.idea;
+    const people = doc.script.format === 'duo' ? 2 : doc.script.format === 'trio' ? 3 : 1;
+    const maxChars = Math.floor((b.durationTarget || 30) * 4.5);
+    const formReq = people > 1
+      ? `${people} 人对话科普，角色用 ${people === 2 ? '角色A、角色B' : '角色A、角色B、角色C'} 指代，每句台词前标注说话人（如「角色A：」），一问一答自然口语化：一人提出误区或疑问、一人讲清原理，层层递进，不要写成独白。`
+      : '单人出镜口播科普，像懂行的朋友面对面讲解。';
+    const ideaReq = idea
+      ? `【已选定选题】「${idea.title}」。核心看点：${idea.highlight || '—'}；开场钩子：${idea.hook || '—'}；主要冲突：${idea.conflict || '—'}；结尾回报：${idea.ending || '—'}。剧本必须落实该选题的钩子与结尾设计。`
+      : '';
+    const shortReq = (b.durationTarget || 30) <= 30
+      ? `时长仅 ${b.durationTarget || 30} 秒，只讲透 1 个核心知识点，最多 2 个支撑细节，避免塞入过多概念。`
+      : '';
+    return `你现在是一名资深科普短视频编剧兼导演，擅长把专业知识讲得通俗、有趣、有画面感。请围绕主题「${b.topic || '待定科普主题'}」创作一条角色出镜的科普剧本，目标是完播、互动与涨粉，不卖货、不植入商品卖点。
+【基本信息】科普主题：${b.topic || '待定'}；核心知识点：${b.sellingPoints || '未提供，请围绕主题合理设计'}；视频时长：${b.durationTarget || 30} 秒；视频比例：${b.ratio}；视觉风格：${Core.stylePrompt(b.style)}；目标用户：${b.audience || '大众科普受众'}；人物数量：${people} 人；投放平台：${b.platform}；故事场景：未限定，请设计便于讲解与演示的具体场景。
+${ideaReq}
+【叙事结构（必须按此推进）】
+一、前 3 秒钩子：用常见误区 / 反常识事实 / 悬念提问抓住注意力（如「你一直以为的 XX 其实是错的」），禁止长篇背景介绍。
+二、误区或疑问展开：呈现大众的错误认知或好奇点，制造「为什么会这样」的求知张力。
+三、知识点递进讲解：由浅入深讲清原理，每个抽象概念配一个可见画面演示、类比或对比实验，讲解人必须有具体动作与演示对象，不能干站着念稿。
+四、真相揭示 / 恍然大悟点：给出明确结论，呼应开场钩子，让观众获得「原来如此」的获得感。
+五、结尾：一句话总结记忆点 + 互动引导（评论提问 / 关注看下期），可留系列悬念。
+${shortReq}
+【准确性红线】知识点必须真实可靠，不编造事实、数据、实验结果与出处；不确定的内容不写；避免广告法极限词与医疗功效宣称。
+口播形式：${formReq}全文口播字数不超过 ${maxChars} 字（语速≤4.5字/秒）。
+只输出 JSON 对象，格式 {"title":"剧本名称","theme":"核心知识点主题","logline":"一句话简介","characters":[{"name":"角色名","desc":"人物设定"}],"scenes":["场景设定"],"script":"完整口播/对白正文，对话形式每句前标注说话人，只含可口播的台词与必要动作提示","actions":["关键演示动作"],"sound":["音效和背景音乐建议"],"endingHook":"结尾悬念或互动设计"}，不要其他文字。`;
+  },
   /* 模块三：资深导演剧本优化（故事逻辑 / 人物 / 节奏 / 视觉表达 / 商业传播五维审查）
    * 优化稿保留原有核心设定；重大剧情修改单独列入 majorChanges 等待人工确认 */
   directorReviewPrompt(doc) {
     const b = doc.basics;
     const process = Core.isProcess(doc);
+    const knowledge = Core.isKnowledge(doc);
     const people = doc.script.format === 'duo' ? 2 : doc.script.format === 'trio' ? 3 : 1;
     const maxChars = Math.floor((b.durationTarget || 30) * 4.5);
     const formReq = process ? '纯旁白（无人出镜，允许手部操作，无说话人标注）' : people > 1 ? `${people} 人对话，每句台词前用「角色A：/角色B：${people === 3 ? '/角色C：' : ''}」标注说话人` : '单人口播';
     const dim2 = process
       ? '二、过程叙事：原材料→制作过程→成品链路完整/工艺动作具体可拍/质检信任细节充分/成品外观与产品参考一致。'
-      : '二、人物塑造：性格鲜明/动机明确/关系清晰/表情行为符合性格。';
+      : knowledge
+        ? '二、科普内容：知识点准确、不编造事实与数据/讲解逻辑由浅入深/抽象概念有可见演示或类比/讲解人设可信亲和。'
+        : '二、人物塑造：性格鲜明/动机明确/关系清晰/表情行为符合性格。';
     const specialReq = process
       ? '优先保留原有工艺链路、核心卖点与关键旁白，不得为追求爆款擅自改变制作过程事实；任何重大内容修改必须单独列入 majorChanges 等待人工确认；不要大量无意义旁白，不要设计AI难以稳定生成的复杂动作，不要加入人物剧情。'
-      : '优先保留原有人物、核心事件、人物关系和关键对白，不得为追求爆款擅自改变原故事核心设定；任何重大剧情修改必须单独列入 majorChanges 等待人工确认；不要为反转牺牲故事逻辑，不要大量无意义对白，不要设计AI难以稳定生成的复杂动作。';
+      : knowledge
+        ? '优先保留原有核心知识点、科学事实与关键台词，不得为追求爆款编造或篡改科学事实、数据与结论；任何重大内容修改必须单独列入 majorChanges 等待人工确认；不要加入带货话术与商品植入，不要大量无意义对白，不要设计AI难以稳定生成的复杂动作。'
+        : '优先保留原有人物、核心事件、人物关系和关键对白，不得为追求爆款擅自改变原故事核心设定；任何重大剧情修改必须单独列入 majorChanges 等待人工确认；不要为反转牺牲故事逻辑，不要大量无意义对白，不要设计AI难以稳定生成的复杂动作。';
+    const dim5 = knowledge ? '五、传播效果：停留理由/知识获得感/评论讨论空间/关注与看下期的动力。' : '五、商业传播：停留理由/情绪价值/评论讨论空间/下一集观看动力。';
     const ideaReq = doc.idea ? `已选选题「${doc.idea.title}」：钩子 ${doc.idea.hook || '—'}；冲突 ${doc.idea.conflict || '—'}；结尾 ${doc.idea.ending || '—'}。` : '';
-    return `你现在是一名资深电影导演、短剧导演和商业短视频导演。请站在专业导演角度全面审查并优化以下带货短视频剧本。
-【基本信息】时长 ${b.durationTarget || 30} 秒；画幅 ${b.ratio}；风格 ${Core.stylePrompt(b.style)}；口播形式 ${formReq}；产品 ${b.productName || doc.product.name || '待定'}。${ideaReq}
-【审查维度】一、故事逻辑：完整性/行为合理/因果成立/逻辑漏洞/反转铺垫。${dim2}三、节奏设计：开头吸引力/拖沓情节/无效对白/冲突升级/高潮突出。四、视觉表达：无法视觉化的文字/用动作代替对白/值得记忆的画面/适合AI视频制作。五、商业传播：停留理由/情绪价值/评论讨论空间/下一集观看动力。
+    return `你现在是一名资深电影导演、短剧导演和商业短视频导演。请站在专业导演角度全面审查并优化以下${knowledge ? '科普' : '带货'}短视频剧本。
+【基本信息】时长 ${b.durationTarget || 30} 秒；画幅 ${b.ratio}；风格 ${Core.stylePrompt(b.style)}；口播形式 ${formReq}；${knowledge ? '科普主题 ' + (b.topic || '待定') : '产品 ' + (b.productName || doc.product.name || '待定')}。${ideaReq}
+【审查维度】一、故事逻辑：完整性/行为合理/因果成立/逻辑漏洞/反转铺垫。${dim2}三、节奏设计：开头吸引力/拖沓情节/无效对白/冲突升级/高潮突出。四、视觉表达：无法视觉化的文字/用动作代替对白/值得记忆的画面/适合AI视频制作。${dim5}
 【特别要求】${specialReq}
 优化后剧本要求：${formReq}；全文口播字数不超过 ${maxChars} 字（语速≤4.5字/秒）；前3秒钩子、冲突升级、结尾情绪回报；避免广告法极限词与医疗功效宣称；只含可口播台词与必要动作提示。
 只输出 JSON 对象，格式 {"problems":[{"issue":"问题","reason":"原因","suggestion":"优化建议"}],"optimizedScript":"优化后的完整剧本正文","changes":["原版与优化版的主要差异"],"majorChanges":["重大剧情修改（无则空数组）"],"opinion":"导演最终审核意见"}，不要其他文字。
@@ -391,12 +439,13 @@ ${shortReq}
    * 景别 / 机位运镜 / 光影 / 转场存入镜头导演字段，向第六步提示词与导出清单传递 */
   splitPrompt(doc) {
     const process = Core.isProcess(doc);
+    const knowledge = Core.isKnowledge(doc);
     const chars = (doc.characters || []).filter(c => c.name);
     const roster = chars.map((c, i) => `${i + 1}. ${c.name}${c.profile && c.profile.appearance ? '（' + c.profile.appearance.slice(0, 40) + '）' : ''}`).join('；');
     const charReq = process
-      ? '本视频为商品过程模式，无人出镜（允许手部操作特写，禁止完整人脸）：characters 一律给空数组 []，speaker 一律给空字符串 ""，所有 dialogue 均为旁白。每个镜头必须给出 stage：从 material（原材料）/ process（制作过程）/ product（成品展示）中选 1 个；镜头顺序必须覆盖原材料→制作过程→成品的全流程，开场钩子可用原材料反差，结尾必须是成品展示。'
+      ? '本视频为过程展示模式，无人出镜（允许手部操作特写，禁止完整人脸）：characters 一律给空数组 []，speaker 一律给空字符串 ""，所有 dialogue 均为旁白。每个镜头必须给出 stage：从 material（原材料）/ process（制作过程）/ product（成品展示）中选 1 个；镜头顺序必须覆盖原材料→制作过程→成品的全流程，开场钩子可用原材料反差，结尾必须是成品展示。'
       : roster
-        ? `角色清单（按顺序）：${roster}。每个镜头必须给出 characters（本镜出场角色名数组，只能从清单中选，单人镜头不要拉入其他角色，纯产品空镜给空数组）与 speaker（本镜说话人角色名，旁白或无口播时给空字符串）。脚本中若用 角色A/角色B/角色C 标注说话人，按清单顺序对应到真实角色名。`
+        ? `角色清单（按顺序）：${roster}。每个镜头必须给出 characters（本镜出场角色名数组，只能从清单中选，单人镜头不要拉入其他角色，${knowledge ? '科普主体/演示画面空镜' : '纯产品空镜'}给空数组）与 speaker（本镜说话人角色名，旁白或无口播时给空字符串）。脚本中若用 角色A/角色B/角色C 标注说话人，按清单顺序对应到真实角色名。`
         : '';
     const t = Number(doc.basics.durationTarget) || 30;
     const cap = Core.videoMaxDur(doc);
@@ -410,7 +459,7 @@ ${shortReq}
     const contReq = process ? '注意工艺动作的连续性、手部与工具/道具的空间关系' : '注意人物视线方向与轴线关系、走位和动作连续性';
     const sceneDesc = process ? '画面描述（含工艺动作/手部操作/动作起点与过程/前中背景与道具，无人出镜）' : '画面描述（含人物位置/动作起点与过程/表情/前中背景与道具）';
     const stageField = process ? ',"stage":"material|process|product"' : '';
-    return `你现在是一名专业影视导演、摄影指导和分镜师。请把以下带货短视频剧本转换成专业导演分镜脚本，用摄影机语言讲述故事，而不是简单把文字切成镜头。
+    return `你现在是一名专业影视导演、摄影指导和分镜师。请把以下${knowledge ? '科普' : '带货'}短视频剧本转换成专业导演分镜脚本，用摄影机语言讲述故事，而不是简单把文字切成镜头。
 总时长约 ${t} 秒，画幅 ${doc.basics.ratio}，视觉风格 ${Core.stylePrompt(doc.basics.style)}。${countReq}
 ${CINE_TERMS}
 【分镜设计要求】每个镜头必须有叙事目的，先定观众此刻要看懂什么（哪项动作/证据/关系变化）再选景别机位，不按说话人逐句正反打；景别要有变化，重要情绪给特写，重要动作保证空间关系清晰；固定与运动并重：固定镜头须写明观察对象与观看目的，运动镜头写明起幅→运动→落幅，不要把所有运动缩水成一个慢推，不为凑技法加无意义晃动环绕；${actionReq}；${contReq}。
@@ -422,7 +471,7 @@ ${charReq}
   },
   characterPrompt(doc, char) {
     const c = char || (doc.characters && doc.characters[0]) || doc.character;
-    return `${Core.stylePrompt(doc.basics.style)}风格角色定妆图，全身正面：${c.profile.appearance || '活泼亲切的带货主播'}。气质：${c.profile.personality || '活泼亲切'}。纯色背景，角色完整清晰，无文字水印。`;
+    return `${Core.stylePrompt(doc.basics.style)}风格角色定妆图，全身正面：${c.profile.appearance || (Core.isKnowledge(doc) ? '亲和专业的科普讲解人' : '活泼亲切的带货主播')}。气质：${c.profile.personality || '活泼亲切'}。纯色背景，角色完整清晰，无文字水印。`;
   },
   /* AI 产品图提示词：融入项目选题 / 卖点 / 文案摘录 / 视觉风格
    * 有参考图 → 严格保留产品外观只优化光影构图；无参考图 → 按名称 + 卖点设计
@@ -447,9 +496,9 @@ ${charReq}
     const scriptHint = String(doc.script.text || '').replace(/\s+/g, ' ').slice(0, 150);
     if (scriptHint) ctx.push('文案摘录（用于理解工艺与使用场景）：' + scriptHint);
     const task = st === 'material'
-      ? `请为商品过程带货视频生成一张「原材料」阶段图${total > 1 ? `（第 ${index + 1}/${total} 张，本张构图：${variant}）` : ''}：展示制作产品「${name || '未命名产品'}」所用的原材料 / 原料 / 零部件。`
+      ? `请为过程展示带货视频生成一张「原材料」阶段图${total > 1 ? `（第 ${index + 1}/${total} 张，本张构图：${variant}）` : ''}：展示制作产品「${name || '未命名产品'}」所用的原材料 / 原料 / 零部件。`
       : st === 'process'
-        ? `请为商品过程带货视频生成一张「制作过程」阶段图${total > 1 ? `（第 ${index + 1}/${total} 张，本张构图：${variant}）` : ''}：展示产品「${name || '未命名产品'}」的关键制作 / 加工工艺画面。`
+        ? `请为过程展示带货视频生成一张「制作过程」阶段图${total > 1 ? `（第 ${index + 1}/${total} 张，本张构图：${variant}）` : ''}：展示产品「${name || '未命名产品'}」的关键制作 / 加工工艺画面。`
         : `请为带货短视频项目生成一张高质量产品图${total > 1 ? `（第 ${index + 1}/${total} 张，本张构图：${variant}）` : ''}。`;
     const refReq = st === 'material'
       ? (hasRefs
@@ -487,7 +536,7 @@ ${charReq}
     const info = [
       '人物 ID：' + charId,
       '人物姓名：' + ((c && c.name) || '未命名角色'),
-      '人物外貌：' + (p.appearance || '活泼亲切的带货主播'),
+      '人物外貌：' + (p.appearance || (Core.isKnowledge(doc) ? '亲和专业的科普讲解人' : '活泼亲切的带货主播')),
       '人物气质：' + (p.personality || '活泼亲切')
     ];
     /* 结构化造型细节（身份/年龄/身高体型/发型/面部特征/服装/鞋子及配饰）拆成标准字段行；自由文本仍走补充行 */
@@ -540,6 +589,7 @@ ${charReq}
    * 推荐数量与剧本说话人数一致（solo 1 / duo 2 / trio 3）；角色A/B/C 按顺序映射为真实姓名；外貌按视觉风格适配 */
   characterRecommendPrompt(doc, excludeNames) {
     const b = doc.basics;
+    const knowledge = Core.isKnowledge(doc);
     const style = b.style || '写实';
     const realistic = style === '写实';
     const people = doc.script.format === 'duo' ? 2 : doc.script.format === 'trio' ? 3 : 1;
@@ -555,7 +605,7 @@ ${charReq}
     const context = parts.length ? parts.join('\n') : '（未提供选题与人物设定，请根据产品、卖点与题材合理设计）';
     const mapReq = people > 1
       ? `剧本用 ${people === 2 ? '角色A、角色B' : '角色A、角色B、角色C'} 标注说话人，请按 A/B${people === 3 ? '/C' : ''} 顺序输出对应角色，姓名必须是符合剧情的真实姓名（不要叫「角色A」）；若剧本人物设定已给出姓名，优先沿用。`
-      : '剧本为单人口播，只推荐 1 个出镜主播角色。';
+      : `剧本为单人口播，只推荐 1 个出镜${knowledge ? '科普讲解人' : '主播'}角色。`;
     const styleReq = realistic
       ? '真人写实电影风格，真实人体比例，普通真实人物，避免夸张造型与奇装异服。'
       : Core.stylePrompt(style) + '角色设定，严格遵循该风格的设计语言（允许非人类角色），视觉识别特征鲜明。';
@@ -564,15 +614,18 @@ ${charReq}
       ? '\n8. 已有候选角色：' + exclude.join('、') + '。本批必须推荐全新角色，姓名严禁与已有候选重复；并在身份定位、年龄段、气质路线、造型风格上与已有候选明显差异化，提供不同路线的选角方案供挑选。'
       : '';
     const voiceReq = '\n7. 每个角色同时推荐音色（供 AI 视频同步配音与后期配音使用）：voiceType 从内置音色库选一个（沉稳男声/少年男声/温柔女声/御姐女声/长辈女声/讲师男声/知性女声/搞怪男声），voice 为 40-80 字音色明细（年龄段/音质/语速/语气/呼吸感），必须与角色年龄、身份、性格匹配；多角色之间音色必须明显区分（性别/年龄/音质），避免同框串音。';
-    return `你是一名资深影视选角导演和 AI 角色概念设计师。请根据以下带货短视频的选题与剧本，推荐最适合出镜的角色阵容，供后续生成三视图定妆图与 AI 视频使用。
-【项目信息】产品：${b.productName || doc.product.name || '待定'}；卖点：${b.sellingPoints || '未提供'}；题材：${b.topic || '带货短视频'}；目标用户：${b.audience || '大众带货受众'}；账号定位：${b.positioning || '垂直带货账号'}；时长：${b.durationTarget || 30} 秒；视觉风格：${Core.stylePrompt(style)}。
+    const infoLine = knowledge
+      ? `科普主题：${b.topic || '待定'}；核心知识点：${b.sellingPoints || '未提供'}；目标用户：${b.audience || '大众科普受众'}；账号定位：${b.positioning || '垂直科普知识账号'}`
+      : `产品：${b.productName || doc.product.name || '待定'}；卖点：${b.sellingPoints || '未提供'}；题材：${b.topic || '带货短视频'}；目标用户：${b.audience || '大众带货受众'}；账号定位：${b.positioning || '垂直带货账号'}`;
+    return `你是一名资深影视选角导演和 AI 角色概念设计师。请根据以下${knowledge ? '科普' : '带货'}短视频的选题与剧本，推荐最适合出镜的角色阵容，供后续生成三视图定妆图与 AI 视频使用。
+【项目信息】${infoLine}；时长：${b.durationTarget || 30} 秒；视觉风格：${Core.stylePrompt(style)}。
 【剧情上下文】\n${context}
 【推荐要求】
 1. 推荐 ${people} 个角色。${mapReq}每个候选必须带 slot 字段：对应剧本说话人 角色A/角色B/角色C 的字母（A/B/C），单人口播固定 "A"；同一批内每个角色位各一个候选。
 2. 外貌必须具体、可视化、可稳定生成三视图：年龄段、发型发色、五官脸型、身高体型。details 必须按固定 7 项输出，中文分号分隔，顺序固定：身份：…；年龄：…岁；身高体型：…cm体型；发型：…；面部特征：…；服装：…；鞋子及配饰：…。每项 8-18 字抓重点（具体颜色/款式/材质），合计≤120 字，不写长篇小作文。示例：身份：美妆店店长；年龄：26岁；身高体型：165cm匀称；发型：棕色齐耳短发；面部特征：圆脸杏眼、肤色白皙；服装：亮黄色卫衣+白色T恤；鞋子及配饰：白色板鞋、圆框眼镜。
 3. ${styleReq}
 4. 多个角色之间外形差异明显（发型、服装颜色区分），避免同框混淆；性格气质与台词风格匹配。
-5. 每个角色说明推荐理由：为什么适合该选题、目标用户与带货转化。
+5. 每个角色说明推荐理由：为什么适合该选题、目标用户与${knowledge ? '科普讲解的可信度、专业感与亲和力' : '带货转化'}。
 6. 避免广告法极限词与医疗功效宣称。${voiceReq}${excludeReq}
 只输出紧凑单行 JSON 数组（不要缩进换行、不要代码块标记），${people} 个元素，格式 [{"name":"角色姓名","slot":"A","role":"身份定位","appearance":"外貌描述","personality":"性格气质","details":"身份：…；年龄：…岁；身高体型：…；发型：…；面部特征：…；服装：…；鞋子及配饰：…","voiceType":"沉稳男声","voice":"音色明细提示词","reason":"推荐理由"}]。字段字数上限：name≤8字、role≤15字、appearance≤80字、personality≤20字、details≤120字、voiceType≤6字、voice≤80字、reason≤40字。不要其他文字。
 剧本正文：\n${(doc.script.text || '（暂无剧本正文，按选题与项目信息设计）').slice(0, 2000)}`;
@@ -582,6 +635,7 @@ ${charReq}
    * 导演分镜字段（景别/运镜/光影/转场）自动融入；一镜一核心动作；含负面约束；商品过程模式无人出镜（允许手部操作） */
   shotVideoPrompt(doc, shot, useAtRefs) {
     const process = Core.isProcess(doc);
+    const knowledge = Core.isKnowledge(doc);
     const cast = Core.shotCast(doc, shot);
     const names = Core.castNames(doc, shot);
     const n = names.length;
@@ -596,7 +650,7 @@ ${charReq}
       ? '本镜无人出镜（允许手部操作特写），画面主体为' + (stageName ? stageName + '画面' : '产品/工艺画面')
       : n
         ? names.map((nm, i) => `角色「${nm}」形象与 @图片${i + 1} 定妆图保持一致`).join('，')
-        : '本镜无角色出镜（产品/空镜画面）';
+        : `本镜无角色出镜（${knowledge ? '科普主体/演示空镜画面' : '产品/空镜画面'}）`;
     const castReq = n > 1 ? `本镜仅出场角色：${names.join('、')}，其他角色不要入画。` : n === 1 ? `本镜仅角色「${names[0]}」出镜。` : '';
     const speakReq = shot.dialogue
       ? (cast.length ? `口播台词由「${Core.speakerName(doc, shot)}」说出：${shot.dialogue}。` : `旁白口播：${shot.dialogue}。`)
@@ -609,7 +663,9 @@ ${charReq}
     const transLine = shot.transition ? '转场衔接：' + shot.transition + '，结尾画面为下一镜头预留衔接状态。' : '结尾画面保持稳定构图，为下一镜头预留衔接状态。';
     const consLine = process
       ? charDesc + '，成品「' + pname + '」外观与产品参考图一致' + (hasStageRef ? '，本镜工艺主体与阶段参考图一致' : '') + '。'
-      : charDesc + '，产品「' + pname + '」外观与参考图一致。';
+      : knowledge
+        ? charDesc + '，科普演示对象与讲解内容一致，不出现商品推销画面。'
+        : charDesc + '，产品「' + pname + '」外观与参考图一致。';
     const negHead = process
       ? '负面约束：禁止完整人物出镜与人脸特写（手部操作除外）；禁止产品外观/包装/配色/Logo漂移；禁止手部畸形、多余手指、动作瞬移断裂、穿模、物体无故消失；'
       : '负面约束：禁止人物变脸、五官漂移、年龄/发型/服装变化；禁止肢体畸形、多余手指、动作瞬移断裂、穿模、物体无故消失；';
@@ -623,9 +679,9 @@ ${charReq}
     const soundLine = voice
       ? '【声音设计】' + voice
       : '【声音设计】本镜无口播：仅保留环境音（' + Core.ambientFor(shot) + '），音量低，不盖过画面主体，无额外音乐，无人声。';
-    return `${prefix}${Core.stylePrompt(doc.basics.style)}风格${process ? '商品过程' : ''}带货短视频镜头，时长 ${shot.duration} 秒，画幅 ${doc.basics.ratio}。
+    return `${prefix}${Core.stylePrompt(doc.basics.style)}风格${process ? '过程展示带货' : knowledge ? '科普流量' : '带货'}短视频镜头，时长 ${shot.duration} 秒，画幅 ${doc.basics.ratio}。
 【画面内容】${shot.scene || shot.dialogue}。${speakReq}${castReq}情绪写成可见动作（眼神落点/呼吸起伏/停顿/姿态变化/物件交互），不用抽象心理描写。${paceLine}
-${process ? '【产品与过程一致性】' : '【人物与产品一致性】'}${consLine}
+${process ? '【产品与过程一致性】' : knowledge ? '【人物与科普画面一致性】' : '【人物与产品一致性】'}${consLine}
 【镜头设计】${dirLine}术语用中文名称（英文）+具体执行；运镜写明起幅、运动路径与速度、落幅，固定镜头写明主体与观察目的。一个镜头只表达一个核心动作，动作有起点、方向、过程与结束状态。
 【起始与结束】${prevLine}${process ? '起始画面主体位置与状态明确' : '起始画面人物位置与姿势明确'}；${transLine}
 ${soundLine}
@@ -635,6 +691,7 @@ ${neg}`;
   /* 模块五：单镜头提示词 AI 优化（架构师角色，保留 @图片N 引用与一致性锚点；商品过程模式禁止加入人物） */
   promptOptimizePrompt(doc, shot, base) {
     const process = Core.isProcess(doc);
+    const knowledge = Core.isKnowledge(doc);
     const pname = doc.product.name || doc.basics.productName;
     const charNames = Core.castNames(doc, shot).join('、') || (doc.characters || []).map(c => c.name).filter(Boolean).join('、') || (doc.character && doc.character.name) || '主播';
     const idx = doc.shots.findIndex(x => x.id === shot.id);
@@ -643,13 +700,15 @@ ${neg}`;
     const actionDesc = process ? '起始画面/工艺动作（手部操作）起点方向过程与结束' : '起始画面/人物动作起点方向过程与结束';
     const keepReq = process
       ? `保留产品名「${pname}」与 @图片N 引用标记（如有），保留字幕安全区与无水印要求；本镜无人出镜（允许手部操作特写），不要加入人物角色与人脸特写。`
-      : `保留角色名「${charNames}」与产品名「${pname}」，保留 @图片N 引用标记（如有），保留字幕安全区与无水印要求。`;
+      : knowledge
+        ? `保留角色名「${charNames}」，保留 @图片N 引用标记（如有），保留字幕安全区与无水印要求；不要加入商品推销、带货话术与品牌植入。`
+        : `保留角色名「${charNames}」与产品名「${pname}」，保留 @图片N 引用标记（如有），保留字幕安全区与无水印要求。`;
     const negReq = process
       ? '加入负面约束：禁止完整人物出镜与人脸特写（手部操作除外）、产品外观/包装/配色/Logo漂移、手部畸形/多余手指/动作瞬移断裂/穿模、背景闪烁/空间结构变化/道具位置无故改变/光线突变、无意义抖动/突然变焦/无目的环绕；运动符合物理逻辑。'
       : '加入负面约束：禁止人物变脸/五官漂移/年龄发型服装变化、肢体畸形/多余手指/动作瞬移断裂/穿模、背景闪烁/空间结构变化/道具位置无故改变/光线突变、无意义抖动/突然变焦/无目的环绕；运动符合物理逻辑。';
     const chars = Core.speechChars(shot.dialogue);
     const lockLine = `【时长与台词锁定】本镜时长固定 ${shot.duration} 秒，台词原文与说话人不得增删改写；${chars ? `台词 ${chars} 字（不含标点）按≤4.5字/秒含句读停顿至少需 ${(chars / 4.5).toFixed(1)} 秒，动作与运镜安排在剩余时间内，不为凑时长快放台词；` : ''}不引入新剧情、新角色、新道具。`;
-    return `你是顶级AI视频提示词架构师和电影级视觉设计师。请把以下带货镜头提示词优化为可直接用于AI视频生成模型的专业提示词。
+    return `你是顶级AI视频提示词架构师和电影级视觉设计师。请把以下${knowledge ? '科普' : '带货'}镜头提示词优化为可直接用于AI视频生成模型的专业提示词。
 ${CINE_TERMS}
 ${CINE_RULES}
 要求：画面具体（${actionDesc}/运镜景别机位/光影色彩材质景深/结束画面）；一个镜头只表达一个核心动作，复杂动作建议拆分；不用抽象情绪代替具体动作；${contReq}
@@ -665,30 +724,37 @@ ${base}`;
   operationPrompt(doc) {
     const b = doc.basics;
     const process = Core.isProcess(doc);
+    const knowledge = Core.isKnowledge(doc);
     const ideaLine = doc.idea ? '已选选题：' + doc.idea.title + '（看点：' + (doc.idea.highlight || '—') + '）。' : '';
     const shotLine = doc.shots.length ? '共 ' + doc.shots.length + ' 个镜头，总时长约 ' + doc.shots.reduce((a, s) => a + Number(s.duration || 0), 0) + ' 秒。' : '';
-    const modeLine = '；视频模式：' + Core.modeLabel(doc) + (process ? '（无人出镜，原材料→制作过程→成品全流程展示，纯旁白）' : '');
-    const seriesReq = process ? '系列方向可延续本产品的工艺揭秘 / 源头溯源 / 质检对比路线' : '系列方向可延续本视频人设与冲突';
-    return `你是资深抖音运营操盘手。请为以下带货短视频设计发布运营方案，符合抖音观看与互动习惯。
-【视频信息】产品：${b.productName || doc.product.name || '待定'}；平台：${b.platform}；风格：${Core.stylePrompt(b.style)}；时长：${b.durationTarget} 秒；目标用户：${b.audience || '大众带货受众'}；账号定位：${b.positioning || '垂直带货账号'}${modeLine}。${ideaLine}${shotLine}
+    const modeLine = '；视频模式：' + Core.modeLabel(doc) + (process ? '（无人出镜，原材料→制作过程→成品全流程展示，纯旁白）' : knowledge ? '（角色出镜讲科普，不卖货，目标完播互动涨粉）' : '');
+    const seriesReq = process ? '系列方向可延续本产品的工艺揭秘 / 源头溯源 / 质检对比路线' : knowledge ? '系列方向可延续本讲解人设与本主题的系列知识点（误区纠正 / 冷知识 / 原理拆解）' : '系列方向可延续本视频人设与冲突';
+    const infoLine = knowledge
+      ? `科普主题：${b.topic || '待定'}；目标用户：${b.audience || '大众科普受众'}；账号定位：${b.positioning || '垂直科普知识账号'}`
+      : `产品：${b.productName || doc.product.name || '待定'}；目标用户：${b.audience || '大众带货受众'}；账号定位：${b.positioning || '垂直带货账号'}`;
+    return `你是资深抖音运营操盘手。请为以下${knowledge ? '科普' : '带货'}短视频设计发布运营方案，符合抖音观看与互动习惯。
+【视频信息】${infoLine}；平台：${b.platform}；风格：${Core.stylePrompt(b.style)}；时长：${b.durationTarget} 秒${modeLine}。${ideaLine}${shotLine}
 剧本梗概：${(doc.script.text || '').slice(0, 300)}
-要求：标题≤20字、有钩子不标题党；封面文案≤12字、大字报式一眼可读；发布文案口语化、含3-5个相关话题标签；评论互动问题能引发站队或分享经历；${seriesReq}。
+要求：标题≤20字、有钩子不标题党${knowledge ? '、不夸大知识结论' : ''}；封面文案≤12字、大字报式一眼可读；发布文案口语化、含3-5个相关话题标签；评论互动问题能引发站队或分享经历${knowledge ? '（如「你还知道哪些类似误区」）' : ''}；${seriesReq}。
 只输出 JSON 对象，格式 {"title":"视频标题","coverText":"封面文案","postText":"发布文案（含话题标签）","commentQuestion":"评论区置顶互动问题","seriesIdeas":["后续系列方向1","方向2","方向3"]}，不要其他文字。`;
   },
   /* 第八步：质量审核（导演 / AI视频生成 / 抖音运营三视角，问题必须带修改方案；商品过程模式审查产品与阶段一致性） */
   auditPrompt(doc) {
     const process = Core.isProcess(doc);
+    const knowledge = Core.isKnowledge(doc);
     const shotsSummary = doc.shots.map(s => `${s.id}（${s.duration}s${process ? '，阶段：' + (Core.stageLabel(s.stage) || '成品展示') : ''}）台词：${(s.dialogue || '无').slice(0, 30)}；画面：${(s.scene || '无').slice(0, 40)}；景别：${s.shotSize || '未填'}；运镜：${s.camera || '未填'}；转场：${s.transition || '未填'}；提示词${s.prompt.status === 'confirmed' ? '已确认' : '未确认'}；视频${s.video.status === 'success' ? '已生成' : '未生成'}；评审${s.review.result}`).join('\n');
     const opLine = doc.operation ? '运营方案：标题「' + doc.operation.title + '」，封面「' + doc.operation.coverText + '」。' : '运营方案：尚未生成。';
-    const modeLine = '；视频模式：' + Core.modeLabel(doc) + (process ? '（无人出镜，允许手部操作，纯旁白）' : '');
-    const aiView = process ? '单镜头动作复杂度/产品与阶段一致性风险（成品外观漂移、工艺画面与阶段不符、违规真人出镜）/提示词可执行性/时长与语速匹配/运镜起幅落幅可执行性/光源灯位连续性' : '单镜头动作复杂度/人物一致性风险/提示词可执行性/时长与语速匹配/运镜起幅落幅可执行性/光源灯位连续性';
+    const modeLine = '；视频模式：' + Core.modeLabel(doc) + (process ? '（无人出镜，允许手部操作，纯旁白）' : knowledge ? '（角色出镜讲科普，不卖货）' : '');
+    const aiView = process ? '单镜头动作复杂度/产品与阶段一致性风险（成品外观漂移、工艺画面与阶段不符、违规真人出镜）/提示词可执行性/时长与语速匹配/运镜起幅落幅可执行性/光源灯位连续性' : knowledge ? '单镜头动作复杂度/人物一致性风险/科普演示画面与讲解内容一致性/提示词可执行性/时长与语速匹配/运镜起幅落幅可执行性/光源灯位连续性' : '单镜头动作复杂度/人物一致性风险/提示词可执行性/时长与语速匹配/运镜起幅落幅可执行性/光源灯位连续性';
+    const infoLine = knowledge ? '科普主题：' + (doc.basics.topic || '待定') : '产品：' + (doc.basics.productName || doc.product.name || '待定');
+    const dirExtra = process ? '/原材料→制作过程→成品链路完整性' : knowledge ? '/知识点准确性与讲解逻辑（不编造事实数据）' : '';
     return `你是短视频质量审核专家。请从导演、AI视频生成、抖音运营三个角度分别检查以下项目，发现问题必须给出具体修改方案。
-【项目信息】产品：${doc.basics.productName || doc.product.name || '待定'}；时长目标 ${doc.basics.durationTarget} 秒；风格 ${Core.stylePrompt(doc.basics.style)}；合规扫描：${doc.script.compliance.result}${modeLine}。
+【项目信息】${infoLine}；时长目标 ${doc.basics.durationTarget} 秒；风格 ${Core.stylePrompt(doc.basics.style)}；合规扫描：${doc.script.compliance.result}${modeLine}。
 【剧本】${(doc.script.text || '').slice(0, 400)}
 【分镜与生成状态】
 ${shotsSummary || '暂无镜头'}
 【运营】${opLine}
-检查要点：导演角度（故事逻辑/节奏/镜头语言/情绪高潮/轴线与连续性${process ? '/原材料→制作过程→成品链路完整性' : ''}）；AI生成角度（${aiView}）；运营角度（标题封面吸引力/完播与互动设计/系列化潜力）。
+检查要点：导演角度（故事逻辑/节奏/镜头语言/情绪高潮/轴线与连续性${dirExtra}）；AI生成角度（${aiView}）；运营角度（标题封面吸引力/完播与互动设计/系列化潜力${knowledge ? '/知识获得感与关注转化' : ''}）。
 只输出 JSON 对象，格式 {"director":[{"issue":"问题","fix":"修改方案"}],"ai":[{"issue":"问题","fix":"修改方案"}],"operation":[{"issue":"问题","fix":"修改方案"}],"summary":"总体结论与优先处理项"}，不要其他文字。`;
   }
 };

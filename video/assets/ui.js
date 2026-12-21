@@ -32,7 +32,7 @@ const UI = {
     el.innerHTML = `
       <a href="list.html" class="flex items-center gap-3" data-name="header-home-link">
         <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-indigo-500 text-white shadow" data-name="header-logo-box"><i data-lucide="bot" class="h-5 w-5" data-name="header-logo-icon"></i></span>
-<span data-name="header-title-box"><span class="block text-sm font-bold text-slate-800" data-name="header-title">AI 带货视频工坊</span><span class="block text-[10px] tracking-widest text-sky-600" data-name="header-subtitle">AI COMMERCE VIDEO STUDIO</span></span>
+<span data-name="header-title-box"><span class="block text-sm font-bold text-slate-800" data-name="header-title">AI 视频工坊</span><span class="block text-[10px] tracking-widest text-sky-600" data-name="header-subtitle">AI VIDEO STUDIO</span></span>
       </a>
       <div class="ml-auto flex flex-wrap items-center gap-2" data-name="header-meta">
         ${this.storageChipHTML()}
@@ -46,12 +46,13 @@ const UI = {
   stepper(doc, activeN) {
     const el = document.getElementById('app-stepper'); if (!el || !doc) return;
     const process = Core.isProcess(doc);
-    // 根据实际内容判断每步是否完成；商品过程模式第 3 步角色档案跳过（视为完成）
+    const knowledge = Core.isKnowledge(doc);
+    // 根据实际内容判断每步是否完成；过程展示第 3 步角色档案跳过、科普流量第 4 步产品资产跳过（视为完成）
     const stepDone = [
-      !!(doc.basics && doc.basics.productName),                          // 1 项目基础
+      !!(doc.basics && (doc.basics.productName || knowledge)),           // 1 项目基础
       !!(doc.script && doc.script.text),                                 // 2 脚本合规
       process || !!(doc.characters && doc.characters.some(c => c.name)) || !!(doc.character && doc.character.name),  // 3 角色档案
-      !!(doc.product && doc.product.assets && doc.product.assets.length), // 4 产品资产
+      knowledge || !!(doc.product && doc.product.assets && doc.product.assets.length), // 4 产品资产
       !!(doc.shots && doc.shots.length),                                 // 5 分镜编排
       !!(doc.shots && doc.shots.some(s => s.prompt && s.prompt.text)),   // 6 提示词
       !!(doc.shots && doc.shots.some(s => s.storyboard && s.storyboard.url)), // 7 分镜图
@@ -62,11 +63,11 @@ const UI = {
     el.innerHTML = '<ol class="flex min-w-[860px] items-center gap-1" data-name="stepper-list">' + STEPS.map(s => {
       const done = stepDone[s.n - 1];
       const active = s.n === activeN;
-      const skipped = process && s.n === 3;
+      const skipped = (process && s.n === 3) || (knowledge && s.n === 4);
       const cls = active ? 'bg-sky-600 text-white shadow' : done ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100' : 'bg-slate-50 text-slate-400 hover:bg-slate-100';
       const icon = done && !active ? '<i data-lucide="check" class="h-3 w-3" data-name="step-done-icon"></i>' : '';
-      const short = skipped ? '角色(跳过)' : s.short;
-      const title = skipped ? ' title="商品过程模式无人出镜，无需角色档案与定妆图"' : '';
+      const short = skipped ? (s.n === 3 ? '角色(跳过)' : '产品(跳过)') : s.short;
+      const title = skipped ? (s.n === 3 ? ' title="过程展示模式无人出镜，无需角色档案与定妆图"' : ' title="科普流量模式不卖货，无需产品资产"') : '';
       return `<li class="flex items-center gap-1" data-name="step-item-${s.n}"><a href="${s.href}?id=${encodeURIComponent(doc.id)}"${title} class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium ${cls}" data-name="step-link-${s.n}">${icon}${s.n} ${short}</a>${s.n < 9 ? '<span class="text-slate-200" data-name="step-sep-${s.n}">›</span>' : ''}</li>`;
     }).join('') + '</ol>';
     this.icons();

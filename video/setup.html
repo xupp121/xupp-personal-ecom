@@ -11,7 +11,7 @@
 <meta name="best-print-width" content="1920">
 <meta name="best-print-height" content="1080">
 <meta name="device-type" content="pc">
-<title>项目基础 · AI 带货视频工坊</title>
+<title>项目基础 · AI 视频工坊</title>
 <style>body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif; }</style>
 </head>
 <body class="min-h-screen bg-gradient-to-b from-sky-50 via-slate-50 to-sky-50 text-slate-700" data-name="setup-body">
@@ -28,7 +28,7 @@
     <div class="grid gap-5 md:grid-cols-2" data-name="form-grid">
       <div class="md:col-span-2" data-name="mode-block">
         <span class="mb-1 block text-xs font-medium text-slate-600" data-name="mode-label-text">视频模式 *</span>
-        <div class="grid gap-3 md:grid-cols-2" data-name="mode-cards">
+        <div class="grid gap-3 md:grid-cols-3" data-name="mode-cards">
           <label id="mode-card-character" class="flex cursor-pointer items-start gap-2.5 rounded-xl border-2 border-sky-400 bg-sky-50/60 p-3.5" data-name="mode-card-character">
             <input id="f-mode-character" type="radio" name="f-mode" value="character" class="mt-0.5 h-4 w-4 accent-sky-600" data-name="mode-radio-character" checked>
             <span class="block" data-name="mode-character-text">
@@ -39,21 +39,32 @@
           <label id="mode-card-process" class="flex cursor-pointer items-start gap-2.5 rounded-xl border-2 border-slate-200 bg-white p-3.5 hover:border-sky-200" data-name="mode-card-process">
             <input id="f-mode-process" type="radio" name="f-mode" value="process" class="mt-0.5 h-4 w-4 accent-sky-600" data-name="mode-radio-process">
             <span class="block" data-name="mode-process-text">
-              <span class="flex items-center gap-1.5 text-sm font-bold text-slate-800" data-name="mode-process-title"><i data-lucide="factory" class="h-4 w-4 text-emerald-600" data-name="mode-process-icon"></i>商品过程</span>
+              <span class="flex items-center gap-1.5 text-sm font-bold text-slate-800" data-name="mode-process-title"><i data-lucide="factory" class="h-4 w-4 text-emerald-600" data-name="mode-process-icon"></i>过程展示</span>
               <span class="mt-1 block text-[11px] leading-4 text-slate-500" data-name="mode-process-desc">无人出镜（允许手部操作特写），原材料 → 制作过程 → 成品全流程展示 + 旁白带货；只需产品图，第 3 步自动跳过</span>
             </span>
           </label>
+          <label id="mode-card-knowledge" class="flex cursor-pointer items-start gap-2.5 rounded-xl border-2 border-slate-200 bg-white p-3.5 hover:border-sky-200" data-name="mode-card-knowledge">
+            <input id="f-mode-knowledge" type="radio" name="f-mode" value="knowledge" class="mt-0.5 h-4 w-4 accent-sky-600" data-name="mode-radio-knowledge">
+            <span class="block" data-name="mode-knowledge-text">
+              <span class="flex items-center gap-1.5 text-sm font-bold text-slate-800" data-name="mode-knowledge-title"><i data-lucide="book-open" class="h-4 w-4 text-violet-600" data-name="mode-knowledge-icon"></i>科普流量</span>
+              <span class="mt-1 block text-[11px] leading-4 text-slate-500" data-name="mode-knowledge-desc">角色出镜讲科普 / 知识做流量，不卖货、无需产品图，第 4 步自动跳过；需要角色档案与定妆图（第 3 步）</span>
+            </span>
+          </label>
         </div>
-        <span id="mode-hint" class="mt-1.5 block text-[11px] leading-4 text-slate-400" data-name="mode-hint"></span>
+        <span id="mode-hint" class="mt-1.5 block text-[11px] leading-4 text-slate-400" data-name="mode-hint">
+          <span id="mode-hint-character" class="block" data-name="mode-hint-character">角色出镜模式：第 2 步可选单人 / 双人 / 三人口播，第 3 步为每个出镜角色建档并生成定妆图。</span>
+          <span id="mode-hint-process" class="hidden" data-name="mode-hint-process">过程展示模式：第 2 步生成纯旁白剧本（原材料 → 制作过程 → 成品），第 3 步角色档案自动跳过；第 4 步产品图按「原材料 / 制作过程 / 成品展示」三阶段打标，镜头按阶段自动绑定参考图，主参考必须是成品图。</span>
+          <span id="mode-hint-knowledge" class="hidden" data-name="mode-hint-knowledge">科普流量模式：第 2 步生成科普剧本（钩子 → 误区 → 知识点递进讲解 → 互动引导），不卖货、不植入卖点；第 3 步为出镜讲解人建档并生成定妆图，第 4 步产品资产自动跳过，锁定角色后直接进入分镜编排。</span>
+        </span>
       </div>
       <label class="block" data-name="name-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="name-label-text">项目名称 *</span><input id="f-name" type="text" placeholder="如：便携榨汁杯 · 夏季带货视频" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="name-input"></label>
-      <label class="block" data-name="product-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="product-label-text">产品名称</span><input id="f-product" type="text" placeholder="如：便携榨汁杯" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="product-input"></label>
+      <label id="label-product" class="block" data-name="product-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="product-label-text">产品名称</span><input id="f-product" type="text" placeholder="如：便携榨汁杯" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="product-input"></label>
       <label class="block" data-name="ratio-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="ratio-label-text">画幅比例</span><select id="f-ratio" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="ratio-select"></select></label>
       <label class="block" data-name="platform-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="platform-label-text">投放平台</span><select id="f-platform" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="platform-select"></select></label>
       <label class="block" data-name="style-label"><span class="mb-1 flex items-center justify-between text-xs font-medium text-slate-600" data-name="style-label-text">视觉风格<a href="settings.html#prefs" class="font-normal text-sky-600 hover:underline" data-name="style-manage-link">管理风格</a></span><select id="f-style" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="style-select"></select><span id="style-hint" class="mt-1 block text-[11px] leading-4 text-slate-400" data-name="style-hint"></span></label>
       <label class="block" data-name="duration-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="duration-label-text">目标总时长（秒）</span><input id="f-duration" type="number" min="10" max="120" value="30" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="duration-input"></label>
       <label class="block" data-name="shotcount-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="shotcount-label-text">目标镜头数量（AI 拆分镜头数）</span><input id="f-shotcount" type="number" min="1" max="20" value="2" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="shotcount-input"><span id="shotcount-hint" class="mt-1 block text-[11px] text-slate-400" data-name="shotcount-hint"></span></label>
-      <label class="block md:col-span-2" data-name="points-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="points-label-text">核心卖点（供 AI 脚本使用）</span><textarea id="f-points" rows="3" placeholder="如：便携 / 长续航 / 易清洗，主打办公室与差旅场景" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="points-input"></textarea></label>
+      <label class="block md:col-span-2" data-name="points-label"><span id="points-label-selling" class="mb-1 block text-xs font-medium text-slate-600" data-name="points-label-text">核心卖点（供 AI 脚本使用）</span><span id="points-label-knowledge" class="mb-1 hidden text-xs font-medium text-slate-600" data-name="points-label-knowledge">核心知识点（供 AI 科普脚本使用，如：误区纠正 / 原理拆解 / 冷知识）</span><textarea id="f-points" rows="3" placeholder="如：便携 / 长续航 / 易清洗，主打办公室与差旅场景" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="points-input"></textarea></label>
       <div class="md:col-span-2 rounded-xl border border-slate-100 bg-slate-50/60 p-4" data-name="plan-block">
         <div class="mb-3 flex flex-wrap items-center gap-2" data-name="plan-header">
           <h3 class="flex items-center gap-1.5 text-xs font-bold text-slate-700" data-name="plan-title"><i data-lucide="lightbulb" class="h-4 w-4 text-amber-500" data-name="plan-title-icon"></i>内容策划（可选，供 AI 选题与专业剧本使用）</h3>
@@ -115,9 +126,10 @@ function init() {
   const curStyle = doc ? doc.basics.style : '写实';
   if (curStyle && !styleList.includes(curStyle)) styleList.unshift(curStyle); // 项目已选风格即使被删也保留显示
   fillSelect('f-style', styleList, curStyle);
-  const curMode = doc && doc.basics.videoMode === 'process' ? 'process' : 'character';
+  const curMode = doc && ['process', 'knowledge'].includes(doc.basics.videoMode) ? doc.basics.videoMode : 'character';
   document.getElementById('f-mode-character').checked = curMode === 'character';
   document.getElementById('f-mode-process').checked = curMode === 'process';
+  document.getElementById('f-mode-knowledge').checked = curMode === 'knowledge';
   modeHint();
   if (doc) {
     document.getElementById('f-name').value = doc.name;
@@ -139,20 +151,26 @@ function init() {
   shotCountHint();
   styleHint();
 }
-/* 视频模式：radio 取值 + 卡片高亮与流程提示 */
-function modeValue() { return document.getElementById('f-mode-process').checked ? 'process' : 'character'; }
+/* 视频模式：radio 取值 + 卡片高亮与流程提示（科普流量隐藏产品名、卖点标签切换为知识点） */
+function modeValue() { return document.getElementById('f-mode-process').checked ? 'process' : document.getElementById('f-mode-knowledge').checked ? 'knowledge' : 'character'; }
 function modeHint() {
   const m = modeValue();
-  document.getElementById('mode-hint').textContent = m === 'process'
-    ? '商品过程模式：第 2 步生成纯旁白剧本（原材料 → 制作过程 → 成品），第 3 步角色档案自动跳过；第 4 步产品图按「原材料 / 制作过程 / 成品展示」三阶段打标，镜头按阶段自动绑定参考图，主参考必须是成品图。'
-    : '角色出镜模式：第 2 步可选单人 / 双人 / 三人口播，第 3 步为每个出镜角色建档并生成定妆图。';
   const on = 'flex cursor-pointer items-start gap-2.5 rounded-xl border-2 border-sky-400 bg-sky-50/60 p-3.5';
   const off = 'flex cursor-pointer items-start gap-2.5 rounded-xl border-2 border-slate-200 bg-white p-3.5 hover:border-sky-200';
-  document.getElementById('mode-card-character').className = m === 'character' ? on : off;
-  document.getElementById('mode-card-process').className = m === 'process' ? on : off;
+  ['character', 'process', 'knowledge'].forEach(k => {
+    document.getElementById('mode-card-' + k).className = m === k ? on : off;
+    document.getElementById('mode-hint-' + k).classList.toggle('hidden', m !== k);
+  });
+  const kn = m === 'knowledge';
+  document.getElementById('label-product').classList.toggle('hidden', kn);
+  document.getElementById('points-label-selling').classList.toggle('hidden', kn);
+  document.getElementById('points-label-knowledge').classList.toggle('hidden', !kn);
+  document.getElementById('points-label-knowledge').classList.toggle('block', kn);
+  document.getElementById('f-points').setAttribute('placeholder', kn ? '如：为什么起床后不宜马上喝水 / XX 的真实原理，写清 1-2 个知识点' : '如：便携 / 长续航 / 易清洗，主打办公室与差旅场景');
 }
 document.getElementById('f-mode-character').addEventListener('change', modeHint);
 document.getElementById('f-mode-process').addEventListener('change', modeHint);
+document.getElementById('f-mode-knowledge').addEventListener('change', modeHint);
 function collect() {
   const name = document.getElementById('f-name').value.trim();
   if (!name) throw new Error('请填写项目名称');
@@ -204,17 +222,19 @@ async function persist(goNext) {
     else {
       const modeChanged = doc.basics.videoMode !== b.videoMode;
       if (modeChanged) {
-        const toProcess = b.videoMode === 'process';
         const ok = await UI.confirm({
           title: '切换视频模式？',
-          body: toProcess
-            ? '切换为「商品过程」后：所有镜头的出场角色与说话人将被清空（台词转为旁白），口播形式改为单人；已生成的分镜图 / 视频将失效，已确认提示词降为草稿待复核。第 3 步角色档案自动跳过。'
-            : '切换为「角色出镜」后：需要在第 3 步为出镜角色重新建档并生成定妆图；已生成的分镜图 / 视频将失效，已确认提示词降为草稿待复核。',
+          body: b.videoMode === 'process'
+            ? '切换为「过程展示」后：所有镜头的出场角色与说话人将被清空（台词转为旁白），口播形式改为单人；已生成的分镜图 / 视频将失效，已确认提示词降为草稿待复核。第 3 步角色档案自动跳过。'
+            : b.videoMode === 'knowledge'
+              ? '切换为「科普流量」后：视频不再卖货，第 4 步产品资产自动跳过；剧本 / 选角 / 分镜 / 运营提示词全部改为科普口径（钩子 → 知识点递进讲解 → 互动引导）；已生成的分镜图 / 视频将失效，已确认提示词降为草稿待复核。'
+              : '切换为「角色出镜」后：需要在第 3 步为出镜角色重新建档并生成定妆图；已生成的分镜图 / 视频将失效，已确认提示词降为草稿待复核。',
           ok: '确认切换', danger: true
         });
         if (!ok) {
-          document.getElementById('f-mode-character').checked = doc.basics.videoMode !== 'process';
+          document.getElementById('f-mode-character').checked = doc.basics.videoMode === 'character';
           document.getElementById('f-mode-process').checked = doc.basics.videoMode === 'process';
+          document.getElementById('f-mode-knowledge').checked = doc.basics.videoMode === 'knowledge';
           modeHint();
           return;
         }

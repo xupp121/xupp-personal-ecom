@@ -11,7 +11,7 @@
 <meta name="best-print-width" content="1920">
 <meta name="best-print-height" content="1080">
 <meta name="device-type" content="pc">
-<title>分镜编排 · AI 带货视频工坊</title>
+<title>分镜编排 · AI 视频工坊</title>
 <style>body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif; }</style>
 </head>
 <body class="min-h-screen bg-gradient-to-b from-sky-50 via-slate-50 to-sky-50 text-slate-700" data-name="shots-body">
@@ -39,7 +39,7 @@
   <div id="shot-list" class="grid gap-3" data-name="shot-list"></div>
   <p id="shot-empty" class="rounded-2xl border border-sky-100 bg-white px-4 py-10 text-center text-xs text-slate-400 shadow-sm" data-name="shot-empty">暂无镜头。点击「AI 导演分镜」或「手动加镜头」。</p>
   <footer class="mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-sky-100 bg-white px-5 py-4 shadow-sm" data-name="action-bar">
-    <a id="link-back" href="product.html" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm text-slate-600 hover:border-sky-300" data-name="back-link"><i data-lucide="arrow-left" class="h-4 w-4" data-name="back-icon"></i>上一步：产品资产</a>
+    <a id="link-back" href="product.html" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm text-slate-600 hover:border-sky-300" data-name="back-link"><i data-lucide="arrow-left" class="h-4 w-4" data-name="back-icon"></i><span id="back-label" data-name="back-label">上一步：产品资产</span></a>
     <button id="btn-next" type="button" class="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-5 py-2 text-sm font-medium text-white shadow hover:bg-sky-700" data-name="next-btn">下一步：提示词编辑<i data-lucide="arrow-right" class="h-4 w-4" data-name="next-icon"></i></button>
   </footer>
 </main>
@@ -65,7 +65,7 @@ function rowHtml(s) {
   const speakerOpts = '<option value="">未指定（默认首位出场角色）</option>' + chars.map(c => '<option value="' + c.id + '" ' + (s.speaker === c.id ? 'selected' : '') + '>' + Core.esc(c.name || '未命名') + '</option>').join('');
   const emoOpts = '<option value="">默认（跟随音色基线）</option>' + EMOTION_DEFAULTS.map(e => '<option value="' + e.name + '" ' + (s.emotion === e.name ? 'selected' : '') + ' data-name="emo-opt-' + s.id + '-' + e.name + '">' + e.name + '</option>').join('');
   const castFields = multi ? `
-      <div class="md:col-span-4" data-name="cast-wrap-${s.id}"><span class="mb-1 block text-[11px] font-medium text-slate-500" data-name="cast-text-${s.id}">出场角色（勾选本镜入画角色，全不勾 = 产品空镜）</span><div class="flex flex-wrap gap-1.5" data-name="cast-box-${s.id}">${castChecks}</div></div>
+      <div class="md:col-span-4" data-name="cast-wrap-${s.id}"><span class="mb-1 block text-[11px] font-medium text-slate-500" data-name="cast-text-${s.id}">出场角色（勾选本镜入画角色，全不勾 = ${Core.isKnowledge(doc) ? '科普主体空镜' : '产品空镜'}）</span><div class="flex flex-wrap gap-1.5" data-name="cast-box-${s.id}">${castChecks}</div></div>
       <label class="block md:col-span-2" data-name="speaker-label-${s.id}"><span class="mb-1 block text-[11px] font-medium text-slate-500" data-name="speaker-text-${s.id}">说话人（台词由谁说出）</span><select data-f="speaker" class="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="speaker-input-${s.id}">${speakerOpts}</select></label>` : '';
   /* 商品过程模式：镜头绑定三阶段，自动下发对应阶段参考图；未指定按成品处理 */
   const stageField = process ? `
@@ -221,7 +221,8 @@ document.getElementById('btn-next').onclick = () => {
 if (doc) {
   countInput.value = doc.basics.shotCount;
   syncCountHint();
-  document.getElementById('link-back').href = 'product.html?id=' + encodeURIComponent(doc.id);
+  document.getElementById('link-back').href = (Core.isKnowledge(doc) ? 'character.html' : 'product.html') + '?id=' + encodeURIComponent(doc.id);
+  if (Core.isKnowledge(doc)) document.getElementById('back-label').textContent = '上一步：角色档案';
   if (Core.isProcess(doc)) document.getElementById('sum-hint').textContent = '时长 / 旁白台词 / 画面 / 所属阶段 / 导演分镜字段修改后，对应镜头的分镜图与视频会失效';
   UI.header(); UI.stepper(doc, 5); render();
 }

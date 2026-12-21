@@ -11,7 +11,7 @@
 <meta name="best-print-width" content="1920">
 <meta name="best-print-height" content="1080">
 <meta name="device-type" content="pc">
-<title>角色档案 · AI 带货视频工坊</title>
+<title>角色档案 · AI 视频工坊</title>
 <style>body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif; } .clamp2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }</style>
 </head>
 <body class="min-h-screen bg-gradient-to-b from-sky-50 via-slate-50 to-sky-50 text-slate-700" data-name="character-body">
@@ -28,7 +28,7 @@
   <div id="process-banner" class="mb-4 hidden flex items-start gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3" data-name="process-banner">
     <i data-lucide="factory" class="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" data-name="process-banner-icon"></i>
     <div class="min-w-0 flex-1" data-name="process-banner-text">
-      <p class="text-xs font-bold text-emerald-800" data-name="process-banner-title">当前项目为「商品过程」模式：无人出镜，无需角色档案与定妆图</p>
+      <p class="text-xs font-bold text-emerald-800" data-name="process-banner-title">当前项目为「过程展示」模式：无人出镜，无需角色档案与定妆图</p>
       <p class="mt-0.5 text-[11px] leading-4 text-emerald-700" data-name="process-banner-desc">本步已自动跳过。直接前往产品资产，按「原材料 / 制作过程 / 成品展示」三阶段准备产品图即可；如需角色出镜，请回第 1 步切换视频模式。</p>
     </div>
     <a id="link-skip-product" href="product.html" class="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-emerald-700" data-name="skip-product-link">前往产品资产<i data-lucide="arrow-right" class="h-3.5 w-3.5" data-name="skip-product-icon"></i></a>
@@ -569,14 +569,15 @@ document.getElementById('btn-lock').onclick = async () => {
     }
     const need = requiredSpeakers(doc);
     const short = chars.length < need;
+    const kn = Core.isKnowledge(doc);
     const ok = await UI.confirm(short
       ? { title: '角色少于剧本说话人，仍要锁定？', body: '剧本需要 ' + need + ' 个说话人，当前只有 ' + chars.length + ' 个角色。继续的话，其他说话人的台词会由现有角色说出（或转为旁白），画面不会出现第 2 个人。建议先「AI 推荐」或「添加」补齐角色并生成定妆图；若你打算一人分饰多角 / 旁白处理，可继续锁定。', ok: '仍要锁定', danger: true }
-      : { title: '锁定全部角色？', body: '锁定后进入产品资产环节。之后修改档案会使已有分镜图 / 视频失效。', ok: '锁定并继续' });
+      : { title: '锁定全部角色？', body: kn ? '锁定后直接进入分镜编排（科普流量模式无需产品资产）。之后修改档案会使已有分镜图 / 视频失效。' : '锁定后进入产品资产环节。之后修改档案会使已有分镜图 / 视频失效。', ok: '锁定并继续' });
     if (!ok) return;
     chars.forEach(c => { c.locked = true; c.lockedAt = Date.now(); });
-    doc.status = 'character_ready';
+    doc.status = Core.charReadyState(doc);
     doc = Core.save(doc);
-    location.href = 'product.html?id=' + encodeURIComponent(doc.id);
+    location.href = (kn ? 'shots.html' : 'product.html') + '?id=' + encodeURIComponent(doc.id);
   } catch (e) { UI.toast(e.message, 'error'); }
 };
 
@@ -590,6 +591,7 @@ if (doc) {
     document.getElementById('lock-label').textContent = '跳过角色，前往产品资产';
     document.getElementById('link-skip-product').href = 'product.html?id=' + encodeURIComponent(doc.id);
   }
+  if (Core.isKnowledge(doc)) document.getElementById('lock-label').textContent = '锁定角色，下一步：分镜编排';
   UI.header(); UI.stepper(doc, 3); render();
 }
 </script>

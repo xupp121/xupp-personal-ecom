@@ -1,4 +1,4 @@
-/* core.js — AI 带货视频工坊
+/* core.js — AI 视频工坊
  * 存储层：localStorage 同步工作缓存 + 可选 Cloudflare D1 云端事实源（写穿透 + 启动全量拉取）
  * 口径：图片/视频生成成功后自动转存 R2（经 Worker），D1 只存永久 URL；
  *       未启用云端时退化为只存返回 URL（临时链接），转存失败保留原 URL 可一键补转存
@@ -43,10 +43,12 @@ const CHECKLIST = [
 const RATIOS = ['9:16', '16:9', '1:1', '4:3', '3:4', '21:9'];
 const PLATFORMS = ['视频号', '抖音', '快手', '小红书', 'B站'];
 /* 视频模式：character 角色出镜（默认，主播/角色对话或口播带货）；
- * process 商品过程（无人出镜、允许手部操作，原材料→制作过程→成品全流程展示 + 旁白带货，只需产品图） */
+ * process 过程展示（无人出镜、允许手部操作，原材料→制作过程→成品全流程展示 + 旁白带货，只需产品图）；
+ * knowledge 科普流量（角色出镜讲科普做流量、不卖货，无需产品图，第 4 步跳过） */
 const VIDEO_MODES = [
   { key: 'character', label: '角色出镜', desc: '主播 / 角色出镜口播或对话带货，需要角色档案与定妆图（第 3 步）' },
-  { key: 'process', label: '商品过程', desc: '无人出镜（允许手部操作），原材料 → 制作过程 → 成品全流程展示 + 旁白带货，只需产品图，第 3 步可跳过' }
+  { key: 'process', label: '过程展示', desc: '无人出镜（允许手部操作），原材料 → 制作过程 → 成品全流程展示 + 旁白带货，只需产品图，第 3 步可跳过' },
+  { key: 'knowledge', label: '科普流量', desc: '角色出镜讲科普 / 知识做流量，不卖货、无需产品图，第 4 步跳过；需要角色档案与定妆图（第 3 步）' }
 ];
 /* 商品过程模式三阶段：产品资产与镜头按阶段打标；原材料 / 制作过程阶段图按镜头下发为阶段参考图 */
 const PRODUCT_STAGES = [
@@ -742,7 +744,7 @@ const Core = {
     return {
       schemaVersion: 1, id: this.newId(), name: basics.name || '未命名项目',
       status: 'draft', archived: false, createdAt: now, updatedAt: now,
-      basics: { ratio: basics.ratio || '9:16', platform: basics.platform || '视频号', style: basics.style || '写实', videoMode: basics.videoMode === 'process' ? 'process' : 'character', sellingPoints: basics.sellingPoints || '', durationTarget: Number(basics.durationTarget) || 30, productName: basics.productName || '', topic: basics.topic || '', audience: basics.audience || '', positioning: basics.positioning || '', ideaCount: Math.min(20, Math.max(1, Math.round(Number(basics.ideaCount) || 5))), shotCount: scn >= scr.min && scn <= scr.max ? scn : scr.def },
+      basics: { ratio: basics.ratio || '9:16', platform: basics.platform || '视频号', style: basics.style || '写实', videoMode: ['process', 'knowledge'].includes(basics.videoMode) ? basics.videoMode : 'character', sellingPoints: basics.sellingPoints || '', durationTarget: Number(basics.durationTarget) || 30, productName: basics.productName || '', topic: basics.topic || '', audience: basics.audience || '', positioning: basics.positioning || '', ideaCount: Math.min(20, Math.max(1, Math.round(Number(basics.ideaCount) || 5))), shotCount: scn >= scr.min && scn <= scr.max ? scn : scr.def },
       idea: null, ideas: [],
       charRecos: [],
       operation: null, audit: null,
@@ -809,7 +811,7 @@ const Core = {
     else d.generation.videoModel = d.generation.videoModel || '';
     if (d.basics) {
       d.basics.topic = d.basics.topic || ''; d.basics.audience = d.basics.audience || ''; d.basics.positioning = d.basics.positioning || '';
-      d.basics.videoMode = d.basics.videoMode === 'process' ? 'process' : 'character';
+      d.basics.videoMode = ['process', 'knowledge'].includes(d.basics.videoMode) ? d.basics.videoMode : 'character';
       d.basics.ideaCount = Math.min(20, Math.max(1, Math.round(Number(d.basics.ideaCount) || 5)));
       // 目标镜头数量：默认按所选视频模型的单镜上限打满；旧版三档粒度（shotPace）折算为镜头数后移除
       const r = this.shotCountRange(d.basics.durationTarget, this.videoMaxDur(d));
@@ -909,24 +911,31 @@ const Core = {
   setArchived(id, flag) { const d = this.load(id); if (!d) return; d.archived = !!flag; return this.save(d); },
   landing(doc) {
     let page = LANDING[doc.status] || 'list.html';
-    if (this.isProcess(doc) && page === 'character.html') page = 'product.html'; // 商品过程模式跳过角色档案
+    if (this.isProcess(doc) && page === 'character.html') page = 'product.html'; // 过程展示模式跳过角色档案
+    if (this.isKnowledge(doc) && page === 'product.html') page = 'shots.html'; // 科普流量模式跳过产品资产
     return page + '?id=' + encodeURIComponent(doc.id);
   },
   shotById(doc, sid) { return doc.shots.find(s => s.id === sid); },
 
-  /* ---------- 视频模式 / 商品过程阶段 ---------- */
+  /* ---------- 视频模式 / 过程展示阶段 ---------- */
   isProcess(doc) { return !!(doc && doc.basics && doc.basics.videoMode === 'process'); },
-  modeLabel(doc) { return this.isProcess(doc) ? '商品过程' : '角色出镜'; },
+  isKnowledge(doc) { return !!(doc && doc.basics && doc.basics.videoMode === 'knowledge'); },
+  modeLabel(doc) { return this.isProcess(doc) ? '过程展示' : this.isKnowledge(doc) ? '科普流量' : '角色出镜'; },
+  /* 角色全就绪后的落点状态：科普流量无产品资产环节，直接就绪进入分镜 */
+  charReadyState(doc) { return this.isKnowledge(doc) ? 'asset_ready' : 'character_ready'; },
   stageLabel(key) { const s = PRODUCT_STAGES.find(x => x.key === key); return s ? s.label : ''; },
-  /* 切换模式：切到商品过程清空出场角色 / 说话人（台词转旁白）；提示词结构变化，已有下游产出全部失效 */
+  /* 切换模式：切到过程展示清空出场角色 / 说话人（台词转旁白）；提示词结构变化，已有下游产出全部失效 */
   setVideoMode(doc, mode) {
-    const m = mode === 'process' ? 'process' : 'character';
+    const m = ['process', 'knowledge'].includes(mode) ? mode : 'character';
     if (doc.basics.videoMode === m) return doc;
+    const prev = doc.basics.videoMode;
     doc.basics.videoMode = m;
     if (m === 'process') {
       (doc.shots || []).forEach(s => { s.characterIds = []; s.speaker = ''; });
       if (doc.script) doc.script.format = 'solo';
     }
+    if (m === 'knowledge' && doc.status === 'character_ready') doc.status = 'asset_ready'; // 科普流量无产品确认环节
+    if (prev === 'knowledge' && m !== 'knowledge' && doc.status === 'asset_ready' && !(doc.product.selectedRefIds || []).length) doc.status = m === 'process' ? 'script_ready' : 'character_ready'; // 切回带货需补产品资产
     if ((doc.shots || []).some(s => s.storyboard.url || s.video.url)) this.invalidateAll(doc);
     this.demotePrompts(doc);
     return this.save(doc);
@@ -946,14 +955,16 @@ const Core = {
     this.shotCast(doc, s).forEach(c => { const u = this.charPick(c); if (u) items.push({ url: u, label: '角色「' + (c.name || '角色') + '」的定妆参考图' }); });
     const st = this.stageRef(doc, s);
     if (st) items.push({ url: st, label: '本镜「' + this.stageLabel(s.stage) + '」阶段参考图' });
-    items.push({ url: this.httpRefs(doc)[0] || '', label: '产品参考图' });
+    if (!this.isKnowledge(doc)) items.push({ url: this.httpRefs(doc)[0] || '', label: '产品参考图' }); // 科普流量无产品图
     if (includeStoryboard) items.push({ url: (s && s.storyboard && s.storyboard.url) || '', label: '分镜构图参考' });
     return items;
   },
-  /* 评审检查项：商品过程模式无角色，characterMatch 项改为「无真人出镜」检查（key 不变，数据兼容） */
+  /* 评审检查项：过程展示无角色，characterMatch 项改为「无真人出镜」检查；
+   * 科普流量无产品，productMatch 项改为「科普主体与讲解一致」检查（key 均不变，数据兼容） */
   checklistFor(doc) {
-    if (!this.isProcess(doc)) return CHECKLIST;
-    return CHECKLIST.map(c => c.key === 'characterMatch' ? { key: c.key, label: '无真人出镜（手部操作除外）' } : c);
+    if (this.isProcess(doc)) return CHECKLIST.map(c => c.key === 'characterMatch' ? { key: c.key, label: '无真人出镜（手部操作除外）' } : c);
+    if (this.isKnowledge(doc)) return CHECKLIST.map(c => c.key === 'productMatch' ? { key: c.key, label: '科普主体画面与讲解内容一致' } : c);
+    return CHECKLIST;
   },
 
   /* ---------- 导出 / 导入项目包 ---------- */
@@ -1067,7 +1078,7 @@ const Core = {
     // 角色数量变化会改变 @图片N 编号，已有分镜图 / 视频全部失效，提示词降为草稿
     if (doc.shots.some(s => s.storyboard.url || s.video.url)) this.invalidateAll(doc);
     this.demotePrompts(doc);
-    if (doc.status !== 'draft' && doc.status !== 'script_ready') doc.status = 'character_ready';
+    if (doc.status !== 'draft' && doc.status !== 'script_ready') doc.status = this.charReadyState(doc);
     return this.save(doc);
   },
   saveCharacterById(doc, charId, name, profile, voice) {
@@ -1080,7 +1091,7 @@ const Core = {
     const changed = nameChanged || JSON.stringify(c.profile) !== JSON.stringify(profile) || JSON.stringify(c.voice || { type: '', desc: '' }) !== JSON.stringify(newVoice);
     c.name = name; c.profile = profile; c.voice = newVoice;
     // 已锁定角色被改动：下游分镜图 / 视频全部失效（与单角色逻辑一致）
-    if (changed && c.locked && hadDownstream) { this.invalidateAll(doc); doc.status = 'character_ready'; }
+    if (changed && c.locked && hadDownstream) { this.invalidateAll(doc); doc.status = this.charReadyState(doc); }
     if (nameChanged) this.demotePrompts(doc); // 提示词里的角色名过时，降为草稿待复核
     return this.save(doc);
   },
@@ -1098,7 +1109,7 @@ const Core = {
     // 该角色实际下发的 @图片N 变了，下游分镜图 / 视频必须失效
     if (this.charPick(c) !== before && doc.shots.some(s => s.storyboard.url || s.video.url)) {
       this.invalidateAll(doc);
-      if (doc.status !== 'draft' && doc.status !== 'script_ready') doc.status = 'character_ready';
+      if (doc.status !== 'draft' && doc.status !== 'script_ready') doc.status = this.charReadyState(doc);
     }
     return this.save(doc);
   },
@@ -1111,7 +1122,7 @@ const Core = {
     c.refImages = c.refImages.filter(i => i.id !== imgId);
     if (this.charPick(c) !== before && doc.shots.some(s => s.storyboard.url || s.video.url)) {
       this.invalidateAll(doc);
-      if (doc.status !== 'draft' && doc.status !== 'script_ready') doc.status = 'character_ready';
+      if (doc.status !== 'draft' && doc.status !== 'script_ready') doc.status = this.charReadyState(doc);
     }
     const d = this.save(doc);
     if (gone) this.cleanupMedia([gone.url]); // 物理删除 R2 文件
@@ -1130,7 +1141,7 @@ const Core = {
     // 角色数量变化会改变 @图片N 编号，已有分镜图 / 视频全部失效，提示词降为草稿
     if (doc.shots.some(s => s.storyboard.url || s.video.url)) this.invalidateAll(doc);
     this.demotePrompts(doc);
-    if (!doc.characters.every(x => x.locked && x.name && (x.refImages || []).some(i => /^https?:\/\//.test(i.url || ''))) && doc.status !== 'draft' && doc.status !== 'script_ready') doc.status = 'character_ready';
+    if (!doc.characters.every(x => x.locked && x.name && (x.refImages || []).some(i => /^https?:\/\//.test(i.url || ''))) && doc.status !== 'draft' && doc.status !== 'script_ready') doc.status = this.charReadyState(doc);
     const d = this.save(doc);
     this.cleanupMedia(goneUrls); // 物理删除该角色全部定妆图 R2 文件
     return d;
@@ -1142,7 +1153,7 @@ const Core = {
     if (!(c.refImages || []).some(i => /^https?:\/\//.test(i.url || ''))) throw new Error('请先生成或上传至少 1 张公网定妆参考图');
     c.locked = true; c.lockedAt = Date.now();
     const allLocked = doc.characters.every(x => x.locked && x.name && (x.refImages || []).some(i => /^https?:\/\//.test(i.url || '')));
-    if (allLocked) doc.status = 'character_ready';
+    if (allLocked) doc.status = this.charReadyState(doc);
     return this.save(doc);
   },
   addAsset(doc, asset) {
@@ -1174,8 +1185,9 @@ const Core = {
     return d;
   },
   confirmAssets(doc) {
+    if (this.isKnowledge(doc)) { doc.status = 'asset_ready'; return this.save(doc); } // 科普流量无产品门槛，直接放行
     if (!doc.product.selectedRefIds.length) throw new Error('请至少选定 1 张产品参考图');
-    if (this.isProcess(doc) && !this.selectedRefs(doc).some(a => (a.stage || 'product') === 'product' && /^https?:\/\//.test(a.url || ''))) throw new Error('商品过程模式需至少 1 张「成品展示」阶段的公网图作主参考（原材料 / 过程图不能作主参考）');
+    if (this.isProcess(doc) && !this.selectedRefs(doc).some(a => (a.stage || 'product') === 'product' && /^https?:\/\//.test(a.url || ''))) throw new Error('过程展示模式需至少 1 张「成品展示」阶段的公网图作主参考（原材料 / 过程图不能作主参考）');
     const hadDownstream = doc.shots.some(s => s.storyboard.url || s.video.url);
     if (hadDownstream && doc.status !== 'asset_ready') { this.invalidateAll(doc); }
     doc.status = 'asset_ready';

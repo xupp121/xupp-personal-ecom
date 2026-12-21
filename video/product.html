@@ -11,7 +11,7 @@
 <meta name="best-print-width" content="1920">
 <meta name="best-print-height" content="1080">
 <meta name="device-type" content="pc">
-<title>产品资产 · AI 带货视频工坊</title>
+<title>产品资产 · AI 视频工坊</title>
 <style>body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif; }</style>
 </head>
 <body class="min-h-screen bg-gradient-to-b from-sky-50 via-slate-50 to-sky-50 text-slate-700" data-name="assets-body">
@@ -71,6 +71,7 @@
 <script data-name="page-logic">
 let doc = UI.doc();
 const PROCESS = Core.isProcess(doc);
+if (doc && Core.isKnowledge(doc)) location.replace('shots.html?id=' + encodeURIComponent(doc.id)); // 科普流量模式无产品资产环节，直接前往分镜编排
 const SRC_META = { url: { label: '公网 URL', cls: 'bg-emerald-50 text-emerald-700' }, local: { label: '本机预览', cls: 'bg-amber-50 text-amber-700' }, transfer: { label: '已转存', cls: 'bg-sky-50 text-sky-700' } };
 const STAGE_META = { material: { label: '原材料', cls: 'border-amber-200 bg-amber-50 text-amber-700' }, process: { label: '制作过程', cls: 'border-sky-200 bg-sky-50 text-sky-700' }, product: { label: '成品展示', cls: 'border-emerald-200 bg-emerald-50 text-emerald-700' } };
 let stageFilter = 'all';
@@ -241,7 +242,7 @@ document.getElementById('btn-confirm').onclick = async () => {
     location.href = 'shots.html?id=' + encodeURIComponent(doc.id);
   } catch (e) { UI.toast(e.message, 'error'); }
 };
-if (doc) {
+if (doc && !Core.isKnowledge(doc)) {
   document.getElementById('f-pname').value = doc.product.name || doc.basics.productName || '';
   document.getElementById('f-gencount').value = Core.clamp(Math.round(Number(doc.product.genCount) || 1), 1, 4);
   document.getElementById('link-back').href = (PROCESS ? 'script.html' : 'character.html') + '?id=' + encodeURIComponent(doc.id);
@@ -251,7 +252,7 @@ if (doc) {
     document.getElementById('add-grid').className = 'grid gap-3 md:grid-cols-5';
     document.getElementById('genstage-wrap').classList.remove('hidden');
     document.getElementById('stage-row').classList.remove('hidden');
-    document.getElementById('hint-text').textContent = '商品过程模式：产品图按「原材料 / 制作过程 / 成品展示」三阶段打标，镜头绑定阶段后自动引用对应阶段参考图。主参考必须是成品图（至少 1 张公网 URL）；原材料 / 过程图可粘贴 URL 或 AI 生成，缺失时镜头退化使用成品主参考。本地上传仅作预览，不参与生成。';
+    document.getElementById('hint-text').textContent = '过程展示模式：产品图按「原材料 / 制作过程 / 成品展示」三阶段打标，镜头绑定阶段后自动引用对应阶段参考图。主参考必须是成品图（至少 1 张公网 URL）；原材料 / 过程图可粘贴 URL 或 AI 生成，缺失时镜头退化使用成品主参考。本地上传仅作预览，不参与生成。';
     document.getElementById('asset-empty').textContent = '暂无产品图。建议按「原材料 → 制作过程 → 成品展示」三阶段各准备至少 1 张公网图：粘贴 URL 或点「AI 生成」按阶段生成；成品图将作为主参考。';
     genLabel();
   }

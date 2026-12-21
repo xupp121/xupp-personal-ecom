@@ -11,7 +11,7 @@
 <meta name="best-print-width" content="1920">
 <meta name="best-print-height" content="1080">
 <meta name="device-type" content="pc">
-<title>提示词编辑 · AI 带货视频工坊</title>
+<title>提示词编辑 · AI 视频工坊</title>
 <style>body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif; }</style>
 </head>
 <body class="min-h-screen bg-gradient-to-b from-sky-50 via-slate-50 to-sky-50 text-slate-700" data-name="prompt-body">
@@ -125,7 +125,7 @@ function renderRefs() {
     return '· @图片' + (i + 1) + ' = ' + it.label + suffix;
   });
   if (process) lines.unshift('· 本镜无人出镜（产品/过程画面，允许手部操作特写）');
-  else if (s && !Core.castNames(doc, s).length) lines.unshift('· 本镜无角色出镜（产品空镜）');
+  else if (s && !Core.castNames(doc, s).length) lines.unshift('· 本镜无角色出镜（' + (Core.isKnowledge(doc) ? '科普主体/演示空镜' : '产品空镜') + '）');
   lines.push('· 编号与参考图实际下发顺序一致；v1（veo/omni）不支持 @引用，模板会自动去掉前缀');
   el.innerHTML = lines.map((t, i) => '<li data-name="ref-rule-' + (i + 1) + '">' + Core.esc(t) + '</li>').join('');
 }
