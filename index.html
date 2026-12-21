@@ -26,6 +26,8 @@
   .run-text { color: #16a34a; font-weight: 600; }
   .chip-btn { background: #fff; border: 1px solid #cfe0ee; border-radius: 8px; padding: 4px 12px; color: #33566e; font-size: 13px; }
   .chip-btn:hover { border-color: #8fc3e8; }
+  a.video-entry { display: inline-flex; align-items: center; gap: 4px; text-decoration: none; background: linear-gradient(135deg, #f0f7ff 0%, #eefaf3 100%); border-color: #b9dcf2; color: #2f6ea8; font-weight: 600; }
+  a.video-entry:hover { border-color: #8fc3e8; color: #2f86d6; }
   .btn { border-radius: 8px; padding: 6px 14px; font-size: 13px; border: 1px solid transparent; }
   .btn.primary { background: #2f86d6; color: #fff; }
   .btn.primary:hover { background: #2472bb; }
@@ -431,6 +433,7 @@
       <span class="muted">刷新于 <b id="refreshTime"></b></span>
       <span id="syncChip" class="sync-chip hidden" role="button" tabindex="0" title="云端同步状态">☁</span>
       <button id="accountChip" class="chip-btn" type="button" title="点击切换 / 管理视频号">切换视频号 ▾</button>
+      <a id="videoStudioEntry" class="chip-btn video-entry" href="video/list.html" target="_blank" rel="noopener" title="打开 AI 带货视频工坊：剧本 → 分镜 → 提示词 → 生成 → 审核">🎬 AI 视频工坊 ↗</a>
       <span class="spacer"></span>
       <button id="openModalBtn" class="btn primary" type="button">数据录入 / 管理 →</button>
     </div>

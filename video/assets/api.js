@@ -131,19 +131,28 @@ const API = {
 
   /* ---------- 配置连通性测试（不消耗生成额度） ---------- */
   async probe(url, apiKey) {
+    const headers = { 'Authorization': 'Bearer ' + (apiKey || '') };
     let r;
-    try { r = await fetch(url, { method: 'GET', headers: { 'Authorization': 'Bearer ' + (apiKey || '') } }); }
+    try { r = await fetch(url, { method: 'GET', headers }); }
     catch (e) { throw new Error('地址不可达或被跨域拦截：' + e.message); }
     if (r.status === 401 || r.status === 403) throw new Error('地址可达，但 API Key 被拒绝（HTTP ' + r.status + '）');
-    if (r.status === 404) throw new Error('地址不存在（HTTP 404），请检查请求地址是否填错');
     if (r.status >= 500) throw new Error('上游服务异常（HTTP ' + r.status + '），请稍后重试或换地址');
-    return { reachable: true, status: r.status };
+    if (r.status !== 404) return { reachable: true, status: r.status };
+    /* GET 404 常为 POST-only 路由的假阴性（多数网关对 GET 打 POST 接口直接回 404）：
+     * 用空 body POST 复核——缺必填参数上游只会回校验错误（400/422），不会触发生成扣费 */
+    let p;
+    try { p = await fetch(url, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, headers), body: '{}' }); }
+    catch (e) { throw new Error('地址不可达或被跨域拦截：' + e.message); }
+    if (p.status === 401 || p.status === 403) throw new Error('地址可达，但 API Key 被拒绝（HTTP ' + p.status + '）');
+    if (p.status === 404) throw new Error('地址不存在（HTTP 404），请检查请求地址是否填错');
+    if (p.status >= 500) throw new Error('上游服务异常（HTTP ' + p.status + '），请稍后重试或换地址');
+    return { reachable: true, status: p.status, via: 'POST' };
   },
   async testImageProfile(p) {
     const url = (p.baseUrl || '').trim();
     if (!url) throw new Error('未填写请求地址');
     if (!p.model) throw new Error('未填写图片模型');
-    // GET 探测：不消耗生成额度，只验证域名可达与 Key 未被拒绝
+    // GET 探测 + 404 时空 body POST 复核：不消耗生成额度，只验证域名可达与 Key 未被拒绝
     return this.probe(url, p.apiKey);
   },
   async testVideoProfile(p) {
