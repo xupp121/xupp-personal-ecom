@@ -177,10 +177,13 @@ const API = {
     if (!profile.apiKey) throw new Error('当前配置未填写 API Key');
     const url = (profile.baseUrl || '').replace(/\/$/, '');
     if (!url) throw new Error('当前配置未填写请求地址');
+    if (/\/responses$/.test(url)) throw new Error('请求地址是 Responses API 端点（/v1/responses），本工具使用 OpenAI 兼容 chat/completions 格式，请到设置页把请求地址改为 …/v1/chat/completions');
     const headers = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + profile.apiKey };
     if (profile.accessToken) headers['X-Access-Token'] = profile.accessToken;
     const payload = { model: profile.model, messages, stream: false };
     if (opts && opts.maxTokens) payload.max_tokens = Math.round(opts.maxTokens); // 显式申请输出预算，避免上游默认上限截断
+    /* 走自己的 Worker/本地代理中转时，附带 upstream 指定上游（Worker 转发前会剥离）；直连公网 API 绝不发送该字段 */
+    if (/\/api\/ai\/chat$/.test(url) && profile.upstream && profile.upstream.trim()) payload.upstream = profile.upstream.trim();
     const body = JSON.stringify(payload);
     let b, ch, c;
     /* 空内容自动重试一次：中转接 Claude 系模型偶发只回结束符（completion_tokens=1、无 content），重试常可恢复 */
@@ -205,11 +208,18 @@ const API = {
   async testProfile(profile) {
     const url = (profile.baseUrl || '').replace(/\/$/, '');
     if (!url) throw new Error('未填写请求地址');
+    if (/\/responses$/.test(url)) throw new Error('该地址是 Responses API 端点（/v1/responses），本工具使用 OpenAI 兼容 chat/completions 格式，请把请求地址改为 …/v1/chat/completions');
     const headers = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (profile.apiKey || '') };
     if (profile.accessToken) headers['X-Access-Token'] = profile.accessToken;
-    const body = JSON.stringify({ model: profile.model || 'test', messages: [{ role: 'user', content: 'hi' }], stream: false, max_tokens: 5 });
-    const b = await this.http(url, { method: 'POST', headers, body });
-    return b;
+    const payload = { model: profile.model || 'test', messages: [{ role: 'user', content: 'hi' }], stream: false, max_tokens: 5 };
+    if (/\/api\/ai\/chat$/.test(url) && profile.upstream && profile.upstream.trim()) payload.upstream = profile.upstream.trim();
+    const body = JSON.stringify(payload);
+    try {
+      return await this.http(url, { method: 'POST', headers, body });
+    } catch (e) {
+      if (profile.accessToken && /网络请求失败/.test(e.message)) throw new Error(e.message + '。注意：已填 Access Token 会附加 X-Access-Token 自定义请求头，公网 API 的跨域白名单通常不含它，导致预检被拦；公网直连请清空 Access Token 后重试');
+      throw e;
+    }
   },
   /* 截断兜底：扫描字符串，逐个提取数组中完整的顶层 {} 对象（正确处理嵌套与字符串内括号），丢弃残缺尾部 */
   salvageJSONArray(s) {

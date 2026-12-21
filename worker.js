@@ -109,7 +109,8 @@ async function handlePut(request, env) {
 }
 
 /* ===== AI 脚本转发（AI 带货视频工坊 · 开发版） =====
- * 鑫旺 Neko 接口不支持浏览器跨域（OPTIONS 403），由 Worker 原样转发 chat/completions。
+ * 中转站接口不支持浏览器跨域（OPTIONS 403），由 Worker 原样转发 chat/completions。
+ * 上游由请求体 upstream 字段或环境变量 AI_UPSTREAM 指定，两者均空则报错，无内置默认上游。
  * 只做透传，不存储任何数据；口令沿用 ACCESS_TOKEN，上游 Key 由前端 Authorization 头携带。
  */
 const AI_PROXY_CORS = {
@@ -120,24 +121,38 @@ const AI_PROXY_CORS = {
 };
 async function handleAiProxy(request, env) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: AI_PROXY_CORS });
-  if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405);
-  if (!env.ACCESS_TOKEN) return json({ error: '服务端未设置访问口令：请在 Dashboard 的 Worker 设置中添加 Secret 变量 ACCESS_TOKEN' }, 503);
-  if ((request.headers.get('X-Access-Token') || '') !== env.ACCESS_TOKEN) return json({ error: '口令错误' }, 401);
+  if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405, AI_PROXY_CORS);
+  if (!env.ACCESS_TOKEN) return json({ error: '服务端未设置访问口令：请在 Dashboard 的 Worker 设置中添加 Secret 变量 ACCESS_TOKEN' }, 503, AI_PROXY_CORS);
+  if ((request.headers.get('X-Access-Token') || '') !== env.ACCESS_TOKEN) return json({ error: '口令错误' }, 401, AI_PROXY_CORS);
   const raw = await request.text();
-  if (raw.length > 1024 * 1024) return json({ error: '请求过大' }, 413);
+  if (raw.length > 1024 * 1024) return json({ error: '请求过大' }, 413, AI_PROXY_CORS);
+  /* 上游两级可配：请求体 upstream 字段（仅 https，转发前剥离）> 环境变量 AI_UPSTREAM；均空则报错，不设内置默认上游 */
+  let upstream = String(env.AI_UPSTREAM || '').trim();
+  let body = raw;
   try {
-    const upstream = await fetch('https://api.790053500.com/v1/chat/completions', {
+    const j = JSON.parse(raw);
+    if (j && typeof j.upstream === 'string' && j.upstream.trim()) {
+      const u = j.upstream.trim();
+      if (!/^https:\/\//.test(u)) return json({ error: '中转上游地址必须是 https 完整 URL（如 https://api.xxx.com/v1/chat/completions）' }, 400, AI_PROXY_CORS);
+      upstream = u;
+      delete j.upstream;
+      body = JSON.stringify(j);
+    }
+  } catch (e) { /* 非 JSON body 原样转发，上游只能来自 AI_UPSTREAM */ }
+  if (!upstream) return json({ error: '未配置上游地址：请在 AI 配置中填写「中转上游地址」（完整 https chat/completions URL），或在 Worker 设置中添加变量 AI_UPSTREAM' }, 400, AI_PROXY_CORS);
+  try {
+    const upstreamResp = await fetch(upstream, {
       method: 'POST',
       headers: {
         'Authorization': request.headers.get('Authorization') || '',
         'Content-Type': request.headers.get('Content-Type') || 'application/json'
       },
-      body: raw
+      body
     });
-    const headers = new Headers(upstream.headers);
+    const headers = new Headers(upstreamResp.headers);
     Object.entries(AI_PROXY_CORS).forEach(([k, v]) => headers.set(k, v));
     headers.set('Cache-Control', 'no-store');
-    return new Response(upstream.body, { status: upstream.status, headers });
+    return new Response(upstreamResp.body, { status: upstreamResp.status, headers });
   } catch (e) {
     console.error('AI 代理转发失败:', e && e.message ? e.message : e);
     return new Response(JSON.stringify({ error: 'AI 上游请求失败，请稍后重试' }), {

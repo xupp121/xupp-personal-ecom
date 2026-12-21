@@ -40,13 +40,15 @@
         <div class="grid gap-3 sm:grid-cols-2" data-name="form-fields">
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">配置名称 *</span><input id="pf-name" type="text" placeholder="如：鑫旺 Neko / 本地代理" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-400 focus:outline-none"></label>
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">模型 ID *</span><input id="pf-model" type="text" placeholder="claude-opus-4-6" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-400 focus:outline-none"></label>
-          <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">请求地址 *</span><input id="pf-baseUrl" type="text" placeholder="完整 URL，如 https://api.790053500.com/v1/chat/completions" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-400 focus:outline-none"></label>
+          <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">请求地址 *</span><input id="pf-baseUrl" type="text" placeholder="完整 URL，如 https://api.790053500.com/v1/chat/completions" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-400 focus:outline-none"><span class="mt-1 block text-[11px] leading-4 text-slate-400" data-name="pf-baseurl-hint">OpenAI 兼容 chat/completions 格式，不支持 /v1/responses。中转站不允许浏览器直连（报 Failed to fetch）时，改填自己的 Worker 中转地址 …/api/ai/chat（可点下方「一键填入 Worker 中转」）；上游由下方「中转上游地址」或 Worker 的 AI_UPSTREAM 变量指定，两者均空会报「未配置上游地址」</span></label>
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">API Key *</span><input id="pf-apiKey" type="password" placeholder="sk-..." class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-400 focus:outline-none"></label>
-          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">Access Token（本地代理用，可选）</span><input id="pf-accessToken" type="text" placeholder="local-dev" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-400 focus:outline-none"></label>
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">Access Token（中转代理用，可选）</span><input id="pf-accessToken" type="text" placeholder="直连公网 API 请留空" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-400 focus:outline-none"><span class="mt-1 block text-[11px] leading-4 text-slate-400" data-name="pf-token-hint">走 Worker / 本地代理中转时填对应访问口令（Worker 中转 = 云端存储的访问口令）；直连公网 API 请留空，填写会附加 X-Access-Token 请求头，可能被对方跨域白名单拦截</span></label>
+          <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">中转上游地址（仅走 Worker / 本地代理中转时生效）</span><input id="pf-upstream" type="text" placeholder="如 https://api.790053500.com/v1/chat/completions；留空 = 用 AI_UPSTREAM 变量，两者均空报错" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-400 focus:outline-none"><span class="mt-1 block text-[11px] leading-4 text-slate-400" data-name="pf-upstream-hint">走中转必须指定上游：在此填供应商完整 https chat/completions 地址，或在 Worker 设置中配置变量 AI_UPSTREAM（本字段优先）。无内置默认上游，两者均空会报「未配置上游地址」。API Key 需填该供应商的 Key；直连公网 API 时此字段不生效</span></label>
         </div>
         <div class="mt-3 flex gap-2">
           <button id="pf-save" type="button" class="rounded-lg bg-violet-600 px-4 py-2 text-xs font-medium text-white hover:bg-violet-700">保存配置</button>
           <button id="pf-cancel" type="button" class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600 hover:border-slate-300">取消</button>
+          <button id="pf-fill-worker" type="button" class="ml-auto rounded-lg border border-violet-200 bg-violet-50 px-4 py-2 text-xs text-violet-600 hover:bg-violet-100" title="中转站不允许浏览器直连时，改走自己的 Worker /api/ai/chat 转发；原直连地址会自动移入「中转上游地址」（上游由该字段或 Worker 的 AI_UPSTREAM 变量指定，两者均空会报错）">一键填入 Worker 中转</button>
         </div>
       </div>
     </section>
@@ -360,6 +362,7 @@ document.getElementById('imgf-cancel').onclick = () => { document.getElementById
 document.getElementById('imgf-save').onclick = () => {
   const name = document.getElementById('imgf-name').value.trim(), baseUrl = document.getElementById('imgf-baseUrl').value.trim(), apiKey = document.getElementById('imgf-apiKey').value.trim(), model = document.getElementById('imgf-model').value.trim();
   if (!name || !baseUrl || !apiKey || !model) { UI.toast('名称、URL、Key、模型必填', 'error'); return; }
+  if (/\/responses\/?$/.test(baseUrl)) { UI.toast('请求地址应填 OpenAI 兼容 chat/completions 端点（…/v1/chat/completions）；/v1/responses 是另一种接口格式，本工具不支持', 'error'); return; }
   if (imgEditId) clearTestStatus(imgEditId); // 配置已修改，旧测试结果作废
   Core.saveImgProfile({ id: imgEditId || Core.uid('img'), name, baseUrl, apiKey, model });
   document.getElementById('img-profile-form').classList.add('hidden'); imgEditId = null; fill(); UI.toast('图片配置已保存', 'success');
@@ -483,16 +486,36 @@ let editingId = null;
 function openForm(id) {
   editingId = id || null;
   document.getElementById('ai-profile-form').classList.remove('hidden');
-  if (id) { const p = Core.aiProfiles().find(x => x.id === id); if (p) { document.getElementById('pf-name').value = p.name; document.getElementById('pf-baseUrl').value = p.baseUrl; document.getElementById('pf-apiKey').value = p.apiKey; document.getElementById('pf-model').value = p.model; document.getElementById('pf-accessToken').value = p.accessToken || ''; } }
-  else { ['pf-name','pf-baseUrl','pf-apiKey','pf-model','pf-accessToken'].forEach(i => document.getElementById(i).value = ''); }
+  if (id) { const p = Core.aiProfiles().find(x => x.id === id); if (p) { document.getElementById('pf-name').value = p.name; document.getElementById('pf-baseUrl').value = p.baseUrl; document.getElementById('pf-apiKey').value = p.apiKey; document.getElementById('pf-model').value = p.model; document.getElementById('pf-accessToken').value = p.accessToken || ''; document.getElementById('pf-upstream').value = p.upstream || ''; } }
+  else { ['pf-name','pf-baseUrl','pf-apiKey','pf-model','pf-accessToken','pf-upstream'].forEach(i => document.getElementById(i).value = ''); }
 }
 document.getElementById('btn-add-profile').onclick = () => openForm(null);
 document.getElementById('pf-cancel').onclick = () => { document.getElementById('ai-profile-form').classList.add('hidden'); editingId = null; };
+/* 一键填入 Worker 中转：复用云端存储的 Worker 地址与访问口令，绕开中转站不允许浏览器直连（CORS）的问题 */
+document.getElementById('pf-fill-worker').onclick = () => {
+  const c = cloudCfg();
+  if (!c.workerUrl || !c.token) { UI.toast('请先在下方「云端存储」填写 Worker 地址与访问口令，再点本按钮', 'error'); return; }
+  /* 若当前请求地址是直连的公网 API，先移入「中转上游地址」保留原供应商；/responses 端点自动换成 chat/completions */
+  const cur = document.getElementById('pf-baseUrl').value.trim().replace(/\/+$/, '');
+  let note = '';
+  if (/^https?:\/\//.test(cur) && !/\/api\/ai\/chat$/.test(cur)) {
+    let up = cur;
+    if (/\/responses$/.test(up)) { up = up.replace(/\/responses$/, '/chat/completions'); note = '；原地址是 /responses 端点，已自动改为 /chat/completions 存入中转上游地址，请确认该供应商支持此格式'; }
+    document.getElementById('pf-upstream').value = up;
+  }
+  document.getElementById('pf-baseUrl').value = c.workerUrl.replace(/\/+$/, '') + '/api/ai/chat';
+  document.getElementById('pf-accessToken').value = c.token;
+  UI.toast('已填入 Worker 中转地址与口令；API Key 仍填上游供应商的 sk- Key，模型 ID 不变，保存后点「测试」' + note, 'success');
+};
 document.getElementById('pf-save').onclick = () => {
-  const name = document.getElementById('pf-name').value.trim(), baseUrl = document.getElementById('pf-baseUrl').value.trim(), apiKey = document.getElementById('pf-apiKey').value.trim(), model = document.getElementById('pf-model').value.trim(), accessToken = document.getElementById('pf-accessToken').value.trim();
+  const name = document.getElementById('pf-name').value.trim(), baseUrl = document.getElementById('pf-baseUrl').value.trim(), apiKey = document.getElementById('pf-apiKey').value.trim(), model = document.getElementById('pf-model').value.trim(), accessToken = document.getElementById('pf-accessToken').value.trim(), upstream = document.getElementById('pf-upstream').value.trim();
   if (!name || !baseUrl || !apiKey || !model) { UI.toast('名称、URL、Key、模型必填', 'error'); return; }
+  if (upstream) {
+    if (!/^https:\/\//.test(upstream)) { UI.toast('中转上游地址必须是 https 完整 URL（如 https://api.xxx.com/v1/chat/completions）', 'error'); return; }
+    if (/\/responses\/?$/.test(upstream)) { UI.toast('中转上游地址不支持 /responses 端点，请填该供应商的 …/v1/chat/completions 地址', 'error'); return; }
+  }
   if (editingId) clearTestStatus(editingId); // 配置已修改，旧测试结果作废
-  Core.saveProfile({ id: editingId || Core.uid('ai'), name, baseUrl, apiKey, model, accessToken });
+  Core.saveProfile({ id: editingId || Core.uid('ai'), name, baseUrl, apiKey, model, accessToken, upstream });
   document.getElementById('ai-profile-form').classList.add('hidden'); editingId = null; fill(); UI.toast('AI 配置已保存', 'success');
 };
 
