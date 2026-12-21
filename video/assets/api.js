@@ -182,10 +182,22 @@ const API = {
     const payload = { model: profile.model, messages, stream: false };
     if (opts && opts.maxTokens) payload.max_tokens = Math.round(opts.maxTokens); // 显式申请输出预算，避免上游默认上限截断
     const body = JSON.stringify(payload);
-    const b = await this.http(url, { method: 'POST', headers, body });
-    const ch = b.choices && b.choices[0];
-    const c = ch && ch.message && ch.message.content;
-    if (!c) { Core.logError('AI对话', 'AI 未返回内容', JSON.stringify(b).slice(0, 300)); throw new Error('AI 未返回内容'); }
+    let b, ch, c;
+    /* 空内容自动重试一次：中转接 Claude 系模型偶发只回结束符（completion_tokens=1、无 content），重试常可恢复 */
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      b = await this.http(url, { method: 'POST', headers, body });
+      ch = b.choices && b.choices[0];
+      c = ch && ch.message && ch.message.content;
+      /* 兼容部分中转直接透传 Claude 原生块数组 content: [{type:'text',text:'…'}] */
+      if (Array.isArray(c)) c = c.map(x => typeof x === 'string' ? x : (x && x.text) || '').join('');
+      if (c && String(c).trim()) break;
+      if (attempt === 1) Core.logError('AI对话', 'AI 返回空内容，自动重试一次（model=' + profile.model + '）', JSON.stringify(b).slice(0, 800));
+    }
+    if (!c || !String(c).trim()) {
+      const used = b && b.usage && b.usage.completion_tokens;
+      Core.logError('AI对话', 'AI 未返回内容（已自动重试）', JSON.stringify(b).slice(0, 800));
+      throw new Error('AI 未返回内容（模型 ' + profile.model + (used != null ? '，仅输出 ' + used + ' token' : '') + '，已自动重试）：多为上游模型/通道异常，请重试或在「生成服务」更换模型');
+    }
     if (ch.finish_reason === 'length') Core.logError('AI对话', '输出达到 token 上限被截断（finish_reason=length），本次 max_tokens=' + (payload.max_tokens || '上游默认'), 'model=' + profile.model);
     return String(c).trim();
   },
