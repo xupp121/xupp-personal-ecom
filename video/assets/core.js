@@ -709,6 +709,23 @@ const Core = {
     }
   },
 
+  /* ---------- R2 孤儿文件清理 ----------
+   * R2 中存在但云端任何记录都不再引用的文件（删除失败 / 转存成功后项目保存失败的残留）。
+   * 对比在服务端完成（R2 列举 × D1 全部记录）；扫描 / 清理前先把本机未同步修改补传云端，
+   * 避免仅本机记录引用的文件被误判为孤儿；上传未满 24 小时的新文件由服务端自动跳过。 */
+  async scanMediaOrphans() {
+    if (!cloudCfg().enabled) throw new Error('请先启用云端存储（异常文件清理依赖你的 Worker）');
+    if (Store.pendingCount()) await Store.flush();
+    if (Store.pendingCount()) throw new Error('本机仍有未同步修改（可能网络异常），请等同步成功后再清理，避免误判');
+    return await Cloud.req('POST', '/api/media/orphans', { dryRun: true });
+  },
+  async cleanMediaOrphans() {
+    if (!cloudCfg().enabled) throw new Error('请先启用云端存储（异常文件清理依赖你的 Worker）');
+    if (Store.pendingCount()) await Store.flush();
+    if (Store.pendingCount()) throw new Error('本机仍有未同步修改（可能网络异常），请等同步成功后再清理，避免误判');
+    return await Cloud.req('POST', '/api/media/orphans', { dryRun: false });
+  },
+
   /* ---------- 项目文档 ---------- */
   /* 目标镜头数量范围：默认按单镜时长上限打满（最少镜头数），上限 4 秒/镜且不超过 20 镜 */
   shotCountRange(t, maxDur) {

@@ -8,6 +8,7 @@
  *   返回永久 URL；D1 项目文档只存永久 URL
  * - /api/media/delete 提供媒体物理删除：重新生成 / 删图 / 删项目时清理 R2 旧文件，节省存储空间
  * - /api/media/stats 提供 R2 存储用量统计：绑定 list() 汇总桶内文件总大小，供设置页「查询总存储」
+ * - /api/media/orphans 提供孤儿文件清理：R2 中存在但 D1 任何记录都不再引用的文件，先预览后删除
  *
  * 必需环境：
  *   DB           — D1 数据库绑定（wrangler.toml [[d1_databases]] binding = "DB"）
@@ -275,6 +276,61 @@ async function handleMediaStats(env) {
   return mediaJson({ ok: true, bytes, objects, quotaBytes: MEDIA_QUOTA_BYTES, truncated });
 }
 
+/* 孤儿文件清理：R2 中存在但 D1 任何记录都不再引用的文件（删除失败 / 转存成功后项目保存失败的残留）。
+ * 服务端全量对比：R2 list(media/ 前缀) × kv 表全部记录文本；URL 出现在任何记录的任何字段（含 prevUrl / srcUrl）
+ * 都算被引用——宁可漏删不可误删。安全口径：
+ * ① 只对比 media/<项目>/<文件> 结构，其余 key 一律忽略；② 上传未满 24 小时的文件跳过（防误删刚生成还没落库的在途产物）；
+ * ③ 执行删除时服务端重新扫描现状，不信任前端传入的清单（预览与执行之间新产生的引用不会被删）；
+ * ④ dryRun=true 仅返回统计与样例，不做任何删除。 */
+const ORPHAN_MIN_AGE_MS = 24 * 60 * 60 * 1000;
+const ORPHAN_KEY_RE = /^media\/[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+$/;
+async function handleMediaOrphans(request, env) {
+  const raw = await request.text();
+  if (raw.length > MAX_BODY) return mediaJson({ error: '请求过大' }, 413);
+  let body;
+  try { body = JSON.parse(raw || '{}'); } catch (e) { return mediaJson({ error: 'JSON 格式错误' }, 400); }
+  const dryRun = !!(body && body.dryRun);
+  const base = String(env.R2_PUBLIC_BASE || '').replace(/\/+$/, '');
+  if (!base) return mediaJson({ error: '服务端未配置 R2_PUBLIC_BASE：请检查 wrangler.toml 的 [vars]' }, 503);
+  await ensureSchema(env);
+  // 1) D1 全部工坊记录 → 被引用 key 集合（全文扫描，任何字段引用都算）
+  const res = await env.DB.prepare("SELECT value FROM kv WHERE key LIKE 'alien:%' LIMIT 5000").all();
+  const esc = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const urlRe = new RegExp(esc + '/(media/[A-Za-z0-9_-]+/[A-Za-z0-9._-]+)', 'g');
+  const referenced = new Set();
+  for (const row of (res.results || [])) {
+    const text = String(row.value || '');
+    let m;
+    while ((m = urlRe.exec(text))) referenced.add(m[1]);
+  }
+  // 2) 桶内 media/ 全量列举 → 孤儿候选（分页上限与 stats 一致：100 页 × 1000 条）
+  const now = Date.now();
+  let cursor, truncated = false, totalObjects = 0, skippedRecent = 0;
+  const orphans = [];
+  for (let page = 0; page < 100; page++) {
+    const r = await env.MEDIA.list({ limit: 1000, cursor, prefix: 'media/' });
+    for (const o of (r.objects || [])) {
+      totalObjects++;
+      if (!ORPHAN_KEY_RE.test(o.key) || o.key.includes('..') || referenced.has(o.key)) continue;
+      const uploaded = o.uploaded ? new Date(o.uploaded).getTime() : 0;
+      if (uploaded && now - uploaded < ORPHAN_MIN_AGE_MS) { skippedRecent++; continue; }
+      orphans.push({ key: o.key, bytes: Number(o.size) || 0 });
+    }
+    truncated = !!r.truncated;
+    if (!truncated || !r.cursor) break;
+    cursor = r.cursor;
+  }
+  const orphanBytes = orphans.reduce((s, o) => s + o.bytes, 0);
+  if (dryRun) return mediaJson({ ok: true, dryRun: true, totalObjects, referenced: referenced.size, orphans: orphans.length, orphanBytes, skippedRecent, truncated, sample: orphans.slice(0, 20).map(o => o.key) });
+  let deleted = 0;
+  for (let i = 0; i < orphans.length; i += 1000) {
+    const keys = orphans.slice(i, i + 1000).map(o => o.key);
+    await env.MEDIA.delete(keys); // R2 单次 delete 上限 1000 key，幂等
+    deleted += keys.length;
+  }
+  return mediaJson({ ok: true, deleted, freedBytes: orphanBytes, totalObjects, skippedRecent, truncated });
+}
+
 /* ===== AI 带货视频工坊 · 云端 KV 存储（同一 D1 库的独立 kv 表） =====
  * - key 形如 alien:project:<id> / alien:prefs / alien:index / alien:errlog / alien:test-status
  * - alien:cloud（前端连接配置 + 待补传队列）禁止上传，避免口令进库 / 多设备互相覆盖
@@ -389,6 +445,19 @@ export default {
       catch (e) {
         console.error('媒体用量统计失败:', e && e.stack ? e.stack : e);
         return mediaJson({ error: '统计失败：' + (e && e.message ? String(e.message).slice(0, 160) : '服务异常，请稍后重试') }, 500);
+      }
+    }
+    if (url.pathname === '/api/media/orphans') {
+      if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: MEDIA_CORS });
+      if (!env.ACCESS_TOKEN) return mediaJson({ error: '服务端未设置访问口令：请在 Dashboard 的 Worker 设置中添加 Secret 变量 ACCESS_TOKEN' }, 503);
+      if ((request.headers.get('X-Access-Token') || '') !== env.ACCESS_TOKEN) return mediaJson({ error: '口令错误' }, 401);
+      if (request.method !== 'POST') return mediaJson({ error: 'method not allowed' }, 405);
+      if (!env.MEDIA) return mediaJson({ error: '未绑定 R2：请检查 wrangler.toml 的 [[r2_buckets]]（binding = "MEDIA"）并重新部署' }, 503);
+      if (!env.DB) return mediaJson({ error: '未绑定 D1 数据库：请检查 wrangler.toml 的 [[d1_databases]] 配置' }, 503);
+      try { return await handleMediaOrphans(request, env); }
+      catch (e) {
+        console.error('孤儿文件清理失败:', e && e.stack ? e.stack : e);
+        return mediaJson({ error: '清理失败：' + (e && e.message ? String(e.message).slice(0, 160) : '服务异常，请稍后重试') }, 500);
       }
     }
     // ===== 视频工坊 KV 路由（与驾驶舱 /api/data 相互独立，互不影响） =====

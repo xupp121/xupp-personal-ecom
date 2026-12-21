@@ -192,6 +192,7 @@
       <div class="mt-4 rounded-xl border border-slate-100 bg-slate-50 p-4" data-name="media-usage-block">
         <div class="flex flex-wrap items-center gap-3" data-name="media-usage-row">
           <button id="btn-media-usage" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-white px-4 py-2 text-xs font-medium text-violet-700 hover:bg-violet-50" data-name="media-usage-btn"><i data-lucide="gauge" class="h-4 w-4" data-name="media-usage-icon"></i>查询总存储</button>
+          <button id="btn-media-orphan" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-4 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50" data-name="media-orphan-btn"><i data-lucide="trash-2" class="h-4 w-4" data-name="media-orphan-icon"></i>清理异常文件</button>
           <span id="media-usage-text" class="text-xs text-slate-500" data-name="media-usage-text">未查询 · 点击实时统计 R2 桶已用 / 剩余空间</span>
         </div>
         <div class="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-200" data-name="media-usage-bar-wrap">
@@ -199,7 +200,7 @@
         </div>
         <p id="media-usage-detail" class="mt-2 text-[11px] leading-4 text-slate-400" data-name="media-usage-detail">免费额度 10GB / 月 · 用量为桶内全部文件（图片 + 视频）实时汇总，走 Worker 绑定统计，无需创建 Cloudflare API 密钥。</p>
       </div>
-      <p class="mt-3 text-[11px] leading-4 text-slate-400" data-name="media-note">历史项目的旧链接若未过期也可补转存救回；已过期的链接无法恢复，需重新生成。本机上传的产品图在启用云端后也会自动上传 R2，变为可参与生成的公网图。重新生成 / 删除图片 / 删除项目时旧 R2 文件自动物理删除（被复制项目共享的文件除外），删除失败会留待清理队列下次启动重试。R2 免费额度：10GB 存储 / 月，出口流量永久免费。</p>
+      <p class="mt-3 text-[11px] leading-4 text-slate-400" data-name="media-note">历史项目的旧链接若未过期也可补转存救回；已过期的链接无法恢复，需重新生成。本机上传的产品图在启用云端后也会自动上传 R2，变为可参与生成的公网图。重新生成 / 删除图片 / 删除项目时旧 R2 文件自动物理删除（被复制项目共享的文件除外），删除失败会留待清理队列下次启动重试。「清理异常文件」可删除 R2 中已不被任何云端记录引用的残留文件：先扫描预览数量与体积、确认后删除，上传未满 24 小时的新文件自动跳过。R2 免费额度：10GB 存储 / 月，出口流量永久免费。</p>
     </section>
     <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="storage-card">
       <h2 class="mb-3 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="storage-card-title"><i data-lucide="hard-drive" class="h-4 w-4 text-emerald-600" data-name="storage-title-icon"></i>本机缓存 & 备份</h2>
@@ -682,6 +683,10 @@ function renderMedia() {
   ubtn.disabled = !st.enabled;
   ubtn.classList.toggle('opacity-40', ubtn.disabled);
   ubtn.classList.toggle('cursor-not-allowed', ubtn.disabled);
+  const obtn = document.getElementById('btn-media-orphan');
+  obtn.disabled = !st.enabled;
+  obtn.classList.toggle('opacity-40', obtn.disabled);
+  obtn.classList.toggle('cursor-not-allowed', obtn.disabled);
   const u = Core.mediaUsage();
   const bar = document.getElementById('media-usage-bar');
   const utxt = document.getElementById('media-usage-text');
@@ -726,6 +731,25 @@ document.getElementById('btn-media-usage').onclick = async () => {
     const quota = u.quota || 10737418240;
     UI.toast('查询成功：已用 ' + Core.fmtBytes(u.bytes) + ' · 剩余 ' + Core.fmtBytes(Math.max(0, quota - u.bytes)), 'success');
   } catch (e) { UI.toast('查询失败：' + e.message, 'error'); }
+  UI.busy(btn, false); renderMedia();
+};
+document.getElementById('btn-media-orphan').onclick = async () => {
+  if (!Core.cloudState().enabled) { UI.toast('请先启用上方云端存储', 'error'); return; }
+  const btn = document.getElementById('btn-media-orphan');
+  UI.busy(btn, true, '扫描中…');
+  let scan;
+  try { scan = await Core.scanMediaOrphans(); }
+  catch (e) { UI.busy(btn, false); UI.toast('扫描失败：' + e.message, 'error'); return; }
+  UI.busy(btn, false);
+  if (!scan.orphans) { UI.toast('未发现异常文件：R2 内 ' + scan.totalObjects + ' 个文件均有记录引用' + (scan.skippedRecent ? '（另有 ' + scan.skippedRecent + ' 个 24 小时内新文件自动跳过）' : ''), 'success'); return; }
+  const ok = await UI.confirm({ title: '清理异常文件？', body: '发现 <b>' + scan.orphans + ' 个文件</b>（共 ' + Core.fmtBytes(scan.orphanBytes) + '）存在于 R2，但已不被任何云端记录引用，删除后<b>不可恢复</b>。' + (scan.skippedRecent ? '另有 ' + scan.skippedRecent + ' 个上传未满 24 小时的新文件已自动跳过。' : '') + (scan.truncated ? '文件数超出扫描上限，本次为部分清理，可再次执行。' : ''), ok: '删除异常文件', danger: true });
+  if (!ok) return;
+  UI.busy(btn, true, '清理中…');
+  try {
+    const r = await Core.cleanMediaOrphans();
+    UI.toast('清理完成：删除 ' + r.deleted + ' 个异常文件，释放 ' + Core.fmtBytes(r.freedBytes), 'success');
+    try { await Core.queryMediaUsage(); } catch (e) { /* 用量刷新失败不影响清理结果展示 */ }
+  } catch (e) { UI.toast('清理失败：' + e.message, 'error'); }
   UI.busy(btn, false); renderMedia();
 };
 
