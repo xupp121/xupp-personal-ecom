@@ -63,7 +63,8 @@
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">配置名称 *</span><input id="imgf-name" type="text" placeholder="如：fdai 图片" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none"></label>
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">图片模型 *</span><input id="imgf-model" type="text" placeholder="nano_banana_pro" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none"></label>
           <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">请求地址 *</span><input id="imgf-baseUrl" type="text" placeholder="https://apinocf.fdai.xyz/v1/images/generations" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none"></label>
-          <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">API Key *</span><input id="imgf-apiKey" type="password" placeholder="sk-..." class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none"></label>
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">API Key *</span><input id="imgf-apiKey" type="password" placeholder="sk-..." class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none"></label>
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">单价（¥/次，可选）</span><input id="imgf-price" type="number" min="0" step="0.001" placeholder="如 0.15，留空不计价" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none"><span class="mt-1 block text-[11px] leading-4 text-slate-400" data-name="imgf-price-hint">每次调用（生成一张图）的价格，仅作记录与展示，不影响请求；留空表示未知</span></label>
         </div>
         <div class="mt-3 flex gap-2">
           <button id="imgf-save" type="button" class="rounded-lg bg-sky-600 px-4 py-2 text-xs font-medium text-white hover:bg-sky-700">保存</button>
@@ -108,7 +109,6 @@
       <div id="model-list" class="mb-4 grid gap-2" data-name="model-list"></div>
       <div class="flex flex-wrap gap-2" data-name="model-btn-row">
         <button id="btn-add-model" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-indigo-400 hover:text-indigo-600" data-name="add-model-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-model-icon"></i>添加模型</button>
-        <button id="btn-reset-models" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-indigo-300" data-name="reset-models-btn"><i data-lucide="rotate-ccw" class="h-4 w-4" data-name="reset-models-icon"></i>恢复内置模型</button>
       </div>
       <div id="model-form" class="mt-4 hidden rounded-xl border border-indigo-200 bg-indigo-50 p-4" data-name="model-form">
         <h3 class="mb-3 text-xs font-bold text-indigo-700" data-name="model-form-title">新建 / 编辑模型</h3>
@@ -128,7 +128,7 @@
         </div>
         <p class="mt-2 text-[11px] leading-4 text-slate-400" data-name="model-form-note">修改模型 ID 相当于删旧建新：已选旧 ID 的项目会恢复「跟随设置配置」。</p>
       </div>
-      <p class="mt-3 text-[11px] leading-4 text-slate-400" data-name="model-note">时长上限影响「目标镜头数量」默认值与镜头时长钳制；删除模型后，已选该模型的项目恢复「跟随设置配置」，已生成的视频不受影响。恢复内置只覆盖 7 个内置模型，自定义模型保留。</p>
+      <p class="mt-3 text-[11px] leading-4 text-slate-400" data-name="model-note">时长上限影响「目标镜头数量」默认值与镜头时长钳制；删除模型后，已选该模型的项目恢复「跟随设置配置」，已生成的视频不受影响。</p>
     </section>
   </div>
   <div id="panel-prefs" class="hidden space-y-4" data-name="panel-prefs">
@@ -139,7 +139,6 @@
       <div id="style-list" class="mb-4 grid gap-2" data-name="style-list"></div>
       <div class="flex flex-wrap gap-2" data-name="style-add-row">
         <button id="btn-add-style" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-amber-400 hover:text-amber-600" data-name="add-style-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-style-icon"></i>添加风格</button>
-        <button id="btn-reset-styles" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="reset-styles-btn"><i data-lucide="rotate-ccw" class="h-4 w-4" data-name="reset-styles-icon"></i>恢复默认</button>
       </div>
       <div id="style-form" class="mt-4 hidden rounded-xl border border-amber-200 bg-amber-50 p-4" data-name="style-form">
         <h3 id="style-form-title" class="mb-3 text-xs font-bold text-amber-700" data-name="style-form-title">新建风格</h3>
@@ -343,7 +342,7 @@ function renderList(containerId, profiles, activeId, opts) {
 /* ========== 图片配置 ========== */
 function renderImgProfiles() {
   renderList('img-profile-list', Core.imgProfiles(), Core.prefs().activeImgProfile, {
-    subFn: p => p.baseUrl + ' · ' + p.model,
+    subFn: p => p.baseUrl + ' · ' + p.model + (p.price != null && p.price !== '' ? ' · ¥' + p.price + '/次' : ''),
     activeClass: 'border-sky-300 bg-sky-50', badgeClass: 'bg-sky-600', activateClass: 'border-sky-200 text-sky-600 hover:bg-sky-100',
     activateFn: id => Core.activateImgProfile(id), deleteFn: id => Core.deleteImgProfile(id),
     editFn: id => openImgForm(id),
@@ -354,17 +353,19 @@ let imgEditId = null;
 function openImgForm(id) {
   imgEditId = id || null;
   document.getElementById('img-profile-form').classList.remove('hidden');
-  if (id) { const p = Core.imgProfiles().find(x => x.id === id); if (p) { document.getElementById('imgf-name').value = p.name; document.getElementById('imgf-baseUrl').value = p.baseUrl; document.getElementById('imgf-apiKey').value = p.apiKey; document.getElementById('imgf-model').value = p.model; } }
-  else { ['imgf-name','imgf-baseUrl','imgf-apiKey','imgf-model'].forEach(i => document.getElementById(i).value = ''); }
+  if (id) { const p = Core.imgProfiles().find(x => x.id === id); if (p) { document.getElementById('imgf-name').value = p.name; document.getElementById('imgf-baseUrl').value = p.baseUrl; document.getElementById('imgf-apiKey').value = p.apiKey; document.getElementById('imgf-model').value = p.model; document.getElementById('imgf-price').value = p.price != null ? p.price : ''; } }
+  else { ['imgf-name','imgf-baseUrl','imgf-apiKey','imgf-model','imgf-price'].forEach(i => document.getElementById(i).value = ''); }
 }
 document.getElementById('btn-add-img').onclick = () => openImgForm(null);
 document.getElementById('imgf-cancel').onclick = () => { document.getElementById('img-profile-form').classList.add('hidden'); imgEditId = null; };
 document.getElementById('imgf-save').onclick = () => {
-  const name = document.getElementById('imgf-name').value.trim(), baseUrl = document.getElementById('imgf-baseUrl').value.trim(), apiKey = document.getElementById('imgf-apiKey').value.trim(), model = document.getElementById('imgf-model').value.trim();
+  const name = document.getElementById('imgf-name').value.trim(), baseUrl = document.getElementById('imgf-baseUrl').value.trim(), apiKey = document.getElementById('imgf-apiKey').value.trim(), model = document.getElementById('imgf-model').value.trim(), priceRaw = document.getElementById('imgf-price').value.trim();
   if (!name || !baseUrl || !apiKey || !model) { UI.toast('名称、URL、Key、模型必填', 'error'); return; }
-  if (/\/responses\/?$/.test(baseUrl)) { UI.toast('请求地址应填 OpenAI 兼容 chat/completions 端点（…/v1/chat/completions）；/v1/responses 是另一种接口格式，本工具不支持', 'error'); return; }
+  if (/\/responses\/?$/.test(baseUrl)) { UI.toast('请求地址应填图片生成端点（…/v1/images/generations）；/v1/responses 是对话接口格式，本配置不适用', 'error'); return; }
+  const price = priceRaw === '' ? '' : Number(priceRaw);
+  if (price !== '' && (!isFinite(price) || price < 0)) { UI.toast('单价须为不小于 0 的数字（¥/次），或留空', 'error'); return; }
   if (imgEditId) clearTestStatus(imgEditId); // 配置已修改，旧测试结果作废
-  Core.saveImgProfile({ id: imgEditId || Core.uid('img'), name, baseUrl, apiKey, model });
+  Core.saveImgProfile({ id: imgEditId || Core.uid('img'), name, baseUrl, apiKey, model, price });
   document.getElementById('img-profile-form').classList.add('hidden'); imgEditId = null; fill(); UI.toast('图片配置已保存', 'success');
 };
 
@@ -399,8 +400,11 @@ document.getElementById('vidf-save').onclick = () => {
 function renderModels() {
   const models = Core.videoModels();
   const el = document.getElementById('model-list');
+  const form = document.getElementById('model-form');
+  const formOpen = !form.classList.contains('hidden');
+  if (el.contains(form)) form.remove(); // 行内编辑表单先摘出，避免被 innerHTML 重建销毁
   if (!models.length) {
-    el.innerHTML = '<p class="text-xs text-slate-400 py-2">目录为空：视频生成页只能「跟随设置配置」。可添加模型或恢复内置模型。</p>';
+    el.innerHTML = '<p class="text-xs text-slate-400 py-2">目录为空：视频生成页只能「跟随设置配置」。可点击下方「添加模型」。</p>';
   } else {
     el.innerHTML = models.map(m => {
       const facts = [
@@ -409,20 +413,23 @@ function renderModels() {
         m.maxImages ? '参考图 ≤' + m.maxImages + ' 张' : '图数未注明',
         m.requiresImage ? '仅图生视频' : '文/图生视频'
       ].join(' · ');
-      const builtin = VIDEO_MODELS_DEFAULT.some(d => d.id === m.id);
-      return '<div class="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3" data-name="model-row">' +
-        '<div class="flex-1 min-w-0">' +
-        '<div class="flex flex-wrap items-center gap-2"><span class="text-sm font-medium text-slate-800 break-all">' + Core.esc(m.id) + '</span>' +
-        '<span class="rounded-full px-2 py-0.5 text-[10px] ' + (builtin ? 'bg-slate-100 text-slate-500' : 'bg-indigo-50 text-indigo-600') + '">' + (builtin ? '内置' : '自定义') + '</span></div>' +
-        '<div class="mt-0.5 text-xs text-slate-500">' + Core.esc(facts) + '</div>' +
-        (m.note ? '<div class="mt-0.5 truncate text-[11px] text-slate-400" title="' + Core.esc(m.note) + '">' + Core.esc(m.note) + '</div>' : '') +
+      const editing = formOpen && modelEditId === m.id;
+      return '<div class="flex items-center gap-2 rounded-lg border px-3 py-2 ' + (editing ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 bg-white') + '" data-name="model-row" data-mrow="' + Core.esc(m.id) + '"' + (m.note ? ' title="' + Core.esc(m.note) + '"' : '') + '>' +
+        '<div class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2">' +
+        '<span class="text-[13px] font-medium text-slate-800 break-all">' + Core.esc(m.id) + '</span>' +
+        '<span class="text-[11px] text-slate-500">' + Core.esc(facts) + '</span>' +
         '</div>' +
-        '<div class="flex shrink-0 gap-1.5">' +
-        '<button data-medit="' + Core.esc(m.id) + '" class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-500 hover:border-indigo-300" data-name="model-edit-btn">编辑</button>' +
-        '<button data-mdel="' + Core.esc(m.id) + '" class="rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs text-rose-500 hover:bg-rose-50" data-name="model-del-btn">删除</button>' +
+        '<div class="flex shrink-0 gap-1">' +
+        '<button data-medit="' + Core.esc(m.id) + '" class="rounded-md border border-slate-200 px-2 py-1 text-[11px] text-slate-500 hover:border-indigo-300" data-name="model-edit-btn">编辑</button>' +
+        '<button data-mdel="' + Core.esc(m.id) + '" class="rounded-md border border-rose-200 px-2 py-1 text-[11px] text-rose-500 hover:bg-rose-50" data-name="model-del-btn">删除</button>' +
         '</div></div>';
     }).join('');
   }
+  // 编辑表单原位跟随：编辑中插回被编辑行正下方；新建放列表末尾；关闭时收回按钮行下方
+  const row = formOpen && modelEditId ? Array.from(el.querySelectorAll('[data-mrow]')).find(r => r.dataset.mrow === modelEditId) : null;
+  if (row) row.after(form);
+  else if (formOpen) el.appendChild(form);
+  else document.querySelector('[data-name="model-btn-row"]').after(form);
   el.querySelectorAll('[data-medit]').forEach(b => b.onclick = () => openModelForm(b.dataset.medit));
   el.querySelectorAll('[data-mdel]').forEach(b => b.onclick = async () => {
     const ok = await UI.confirm({ title: '删除模型「' + b.dataset.mdel + '」？', body: '已选该模型的项目将恢复「跟随设置配置」；已生成的视频不受影响。', ok: '删除', danger: true });
@@ -435,7 +442,8 @@ function renderModels() {
 let modelEditId = null;
 function openModelForm(id) {
   modelEditId = id || null;
-  document.getElementById('model-form').classList.remove('hidden');
+  const form = document.getElementById('model-form');
+  form.classList.remove('hidden');
   const m = id ? Core.videoModels().find(x => x.id === id) : null;
   document.getElementById('mf-id').value = m ? m.id : '';
   document.getElementById('mf-billing').value = m ? (m.billing || 'call') : 'call';
@@ -445,14 +453,12 @@ function openModelForm(id) {
   document.getElementById('mf-maxImages').value = m ? String(m.maxImages || 0) : '0';
   document.getElementById('mf-reqImg').checked = !!(m && m.requiresImage);
   document.getElementById('mf-note').value = m ? (m.note || '') : '';
+  document.querySelector('[data-name="model-form-title"]').textContent = id ? '编辑模型「' + id + '」' : '新建模型';
+  renderModels(); // 表单原位插入被编辑行下方并高亮该行
+  form.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 document.getElementById('btn-add-model').onclick = () => openModelForm(null);
-document.getElementById('btn-reset-models').onclick = async () => {
-  const ok = await UI.confirm({ title: '恢复内置模型？', body: '7 个内置模型将恢复为默认价格与约束（你对内置模型的修改会被覆盖）；自定义模型保留。', ok: '恢复内置' });
-  if (!ok) return;
-  Core.resetVideoModels(); fill(); UI.toast('已恢复内置模型', 'success');
-};
-document.getElementById('mf-cancel').onclick = () => { document.getElementById('model-form').classList.add('hidden'); modelEditId = null; };
+document.getElementById('mf-cancel').onclick = () => { document.getElementById('model-form').classList.add('hidden'); modelEditId = null; renderModels(); };
 document.getElementById('mf-save').onclick = () => {
   const id = document.getElementById('mf-id').value.trim();
   const billing = document.getElementById('mf-billing').value;
@@ -524,11 +530,9 @@ function renderStyles() {
   const list = Core.styleList();
   const el = document.getElementById('style-list');
   el.innerHTML = list.map(s => {
-    const builtin = STYLE_DEFAULTS.some(d => d.name === s.name);
     return '<div class="flex items-start gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3" data-name="style-row">' +
       '<div class="flex-1 min-w-0">' +
       '<div class="flex flex-wrap items-center gap-2"><span class="text-sm font-medium text-slate-800">' + Core.esc(s.name) + '</span>' +
-      '<span class="rounded-full px-2 py-0.5 text-[10px] ' + (builtin ? 'bg-slate-100 text-slate-500' : 'bg-amber-50 text-amber-600') + '">' + (builtin ? '内置' : '自定义') + '</span>' +
       (s.desc ? '' : '<span class="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] text-rose-500">未填明细</span>') + '</div>' +
       '<p class="mt-0.5 text-xs leading-5 text-slate-500" data-name="style-desc-preview">' + (s.desc ? Core.esc(s.desc) : '生成时仅按名称自由理解，建议补充明细提示词') + '</p>' +
       '</div>' +
@@ -590,11 +594,6 @@ document.getElementById('btn-ai-style').onclick = async () => {
     UI.toast('明细已生成，可手动修改后保存', 'success');
   } catch (e) { UI.toast('AI 生成失败：' + e.message, 'error'); }
   UI.busy(btn, false);
-};
-document.getElementById('btn-reset-styles').onclick = async () => {
-  const ok = await UI.confirm({ title: '恢复默认风格？', body: '将恢复为：' + STYLES.join(' / ') + '（含内置明细提示词），自定义风格与你对内置明细的修改会被覆盖。已创建的项目不受影响。', ok: '恢复默认' });
-  if (!ok) return;
-  Core.resetStyles(); fill(); UI.toast('已恢复默认风格', 'success');
 };
 
 /* ========== 云端存储（D1） ========== */
