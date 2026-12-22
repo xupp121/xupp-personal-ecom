@@ -233,21 +233,27 @@ async function persist(goNext, targetHref) {
     else {
       const modeChanged = doc.basics.videoMode !== b.videoMode;
       if (modeChanged) {
-        const ok = await UI.confirm({
-          title: '切换视频模式？',
-          body: b.videoMode === 'process'
-            ? '切换为「过程展示」后：所有镜头的出场角色与说话人将被清空（台词转为旁白），口播形式改为单人；已生成的分镜图 / 视频将失效，已确认提示词降为草稿待复核。第 3 步角色档案自动跳过。'
-            : b.videoMode === 'knowledge'
-              ? '切换为「科普流量」后：视频不再卖货，第 4 步产品资产自动跳过；剧本 / 选角 / 分镜 / 运营提示词全部改为科普口径（钩子 → 知识点递进讲解 → 互动引导）；已生成的分镜图 / 视频将失效，已确认提示词降为草稿待复核。'
-              : '切换为「角色出镜」后：需要在第 3 步为出镜角色重新建档并生成定妆图；已生成的分镜图 / 视频将失效，已确认提示词降为草稿待复核。',
-          ok: '确认切换', danger: true
-        });
-        if (!ok) {
-          document.getElementById('f-mode-character').checked = doc.basics.videoMode === 'character';
-          document.getElementById('f-mode-process').checked = doc.basics.videoMode === 'process';
-          document.getElementById('f-mode-knowledge').checked = doc.basics.videoMode === 'knowledge';
-          modeHint();
-          return;
+        // 仅当已有分镜图 / 视频（切换会使其失效，属破坏性操作）时才弹确认；否则直接生效，避免确认框被取消 / 忽略导致模式选择被静默丢弃
+        const hasMedia = (doc.shots || []).some(s => (s.storyboard && s.storyboard.url) || (s.video && s.video.url));
+        if (hasMedia) {
+          const ok = await UI.confirm({
+            title: '切换视频模式？',
+            body: b.videoMode === 'process'
+              ? '切换为「过程展示」后：所有镜头的出场角色与说话人将被清空（台词转为旁白），口播形式改为单人；已生成的分镜图 / 视频将失效，已确认提示词降为草稿待复核。第 3 步角色档案自动跳过。'
+              : b.videoMode === 'knowledge'
+                ? '切换为「科普流量」后：视频不再卖货，第 4 步产品资产自动跳过；剧本 / 选角 / 分镜 / 运营提示词全部改为科普口径（钩子 → 知识点递进讲解 → 互动引导）；已生成的分镜图 / 视频将失效，已确认提示词降为草稿待复核。'
+                : '切换为「角色出镜」后：需要在第 3 步为出镜角色重新建档并生成定妆图；已生成的分镜图 / 视频将失效，已确认提示词降为草稿待复核。',
+            ok: '确认切换', danger: true
+          });
+          if (!ok) {
+            document.getElementById('f-mode-character').checked = doc.basics.videoMode === 'character';
+            document.getElementById('f-mode-process').checked = doc.basics.videoMode === 'process';
+            document.getElementById('f-mode-knowledge').checked = doc.basics.videoMode === 'knowledge';
+            modeHint();
+            return;
+          }
+        } else {
+          UI.toast('已切换为「' + (b.videoMode === 'process' ? '过程展示' : b.videoMode === 'knowledge' ? '科普流量' : '角色出镜') + '」模式', 'success');
         }
       }
       const ratioChanged = doc.basics.ratio !== b.ratio;
