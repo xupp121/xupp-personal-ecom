@@ -197,6 +197,8 @@ const Store = {
     if (key === CLOUD_KEY) return;
     if (!cloudCfg().enabled) return;
     this._pending.set(key, value);
+    // 写前日志：先持久化到待补传队列再异步推送，页面跳转/刷新打断飞行请求也不丢这笔写入
+    const c = cloudCfg(); c.dirty[key] = value; saveCloudCfg(c);
     if (!this._timer) this._timer = setTimeout(() => { this._timer = null; this.flush(); }, 400);
   },
   pendingCount() { return this._pending.size + Object.keys(cloudCfg().dirty || {}).length; },
@@ -212,12 +214,15 @@ const Store = {
     this._flushing = true;
     try {
       await Cloud.bulk(items);
-      const c = cloudCfg(); c.dirty = {}; c.lastSyncAt = Date.now(); saveCloudCfg(c);
+      const c = cloudCfg();
+      // 只清掉本次实际发送且未被更新写入覆盖的键；飞行期间的新写入留在 dirty 由下一轮推送
+      items.forEach(it => { if (c.dirty[it.key] === it.value) delete c.dirty[it.key]; });
+      c.lastSyncAt = Date.now(); saveCloudCfg(c);
       if (typeof window !== 'undefined') window.__cloudOffline = false;
       if (typeof UI !== 'undefined' && UI.refreshStorageChip) UI.refreshStorageChip();
     } catch (e) {
       const c = cloudCfg(); const dirty = c.dirty || {};
-      items.forEach(it => { dirty[it.key] = it.value; });
+      items.forEach(it => { if (!(it.key in dirty)) dirty[it.key] = it.value; }); // 写前日志已含最新值，不回填旧值覆盖
       c.dirty = dirty; saveCloudCfg(c);
       if (typeof window !== 'undefined') window.__cloudOffline = true;
       cloudNoteError('云端同步', '写入云端失败，已转入待补传队列（下次打开或继续编辑时自动重试）', e.message);
@@ -241,10 +246,12 @@ const Store = {
     this._pending.clear();
     try {
       for (let i = 0; i < items.length; i += 100) cloudSyncRequest('POST', '/api/kv/bulk', { items: items.slice(i, i + 100) });
-      const c = cloudCfg(); c.dirty = {}; c.lastSyncAt = Date.now(); saveCloudCfg(c);
+      const c = cloudCfg();
+      items.forEach(it => { if (c.dirty[it.key] === it.value) delete c.dirty[it.key]; });
+      c.lastSyncAt = Date.now(); saveCloudCfg(c);
     } catch (e) {
       const c = cloudCfg(); const dirty = c.dirty || {};
-      items.forEach(it => { dirty[it.key] = it.value; });
+      items.forEach(it => { if (!(it.key in dirty)) dirty[it.key] = it.value; });
       c.dirty = dirty; saveCloudCfg(c);
     }
   }
@@ -262,7 +269,9 @@ function cloudSyncRequest(method, path, body) {
   if (xhr.status < 200 || xhr.status >= 300) throw new Error(cloudErrText(xhr.status, xhr.responseText));
   return JSON.parse(xhr.responseText);
 }
-/* 启动引导（core.js 加载即执行，先于页面逻辑读缓存）：补推 dirty → 拉云端覆盖本地；失败降级本机缓存 */
+/* 项目记录时间戳：启动合并时判断本机 / 云端哪份更新 */
+function projUpdatedAt(raw) { try { return Number(JSON.parse(raw).updatedAt) || 0; } catch (e) { return 0; } }
+/* 启动引导（core.js 加载即执行，先于页面逻辑读缓存）：补推 dirty → 拉云端与本地按项目 updatedAt 合并；失败降级本机缓存 */
 function cloudBoot() {
   const cfg = cloudCfg();
   if (!cfg.enabled) return;
@@ -272,7 +281,9 @@ function cloudBoot() {
     if (dirtyKeys.length) {
       const items = dirtyKeys.map(k => ({ key: k, value: cfg.dirty[k] }));
       for (let i = 0; i < items.length; i += 100) cloudSyncRequest('POST', '/api/kv/bulk', { items: items.slice(i, i + 100) });
-      const c = cloudCfg(); c.dirty = {}; saveCloudCfg(c);
+      const c = cloudCfg();
+      items.forEach(it => { if (c.dirty[it.key] === it.value) delete c.dirty[it.key]; });
+      saveCloudCfg(c);
     }
     const res = cloudSyncRequest('GET', '/api/kv?prefix=' + encodeURIComponent('alien:'));
     const items = res.items || [];
@@ -285,7 +296,23 @@ function cloudBoot() {
       // 正常「删光全部项目」会留下空索引（alien:index=[]），不会命中此分支。
       for (let i = 0; i < local.length; i += 100) cloudSyncRequest('POST', '/api/kv/bulk', { items: local.slice(i, i + 100) });
     } else {
+      // 项目键按 updatedAt 合并：本机更新的记录不被云端旧版覆盖（如上一页跳转打断推送），并回推云端自愈
+      const localMap = {};
+      local.forEach(it => { localMap[it.key] = it.value; });
+      const pushBack = [];
+      items.forEach(it => {
+        if (!it.key.startsWith('alien:project:') || !(it.key in localMap)) return;
+        if (projUpdatedAt(localMap[it.key]) > projUpdatedAt(it.value)) { it.value = localMap[it.key]; pushBack.push({ key: it.key, value: it.value }); }
+      });
       applyCloudItems(items);
+      if (pushBack.length) {
+        try {
+          for (let i = 0; i < pushBack.length; i += 100) cloudSyncRequest('POST', '/api/kv/bulk', { items: pushBack.slice(i, i + 100) });
+        } catch (e) {
+          const c = cloudCfg(); pushBack.forEach(it => { c.dirty[it.key] = it.value; }); saveCloudCfg(c); // 回推失败留待补传
+        }
+        try { Core.reindex(); } catch (e) { /* 索引重建失败不影响页面读取 */ }
+      }
     }
     const c = cloudCfg(); c.lastSyncAt = Date.now(); saveCloudCfg(c);
     // 启动时补清上次未删成的 R2 旧文件（异步不阻塞页面；失败留队列下次再试）
