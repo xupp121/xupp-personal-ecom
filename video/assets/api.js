@@ -510,7 +510,8 @@ ${shortReq}
     const t = Number(doc.basics.durationTarget) || 30;
     const r = Core.shotCountRange();
     const n = Core.clamp(Math.round(Number(doc.basics.shotCount) || r.def), r.min, r.max);
-    const countReq = `目标镜头数：${n} 个（用户设定，必须严格输出 ${n} 个镜头，不多不少）。这里「镜头」=最终单独调用一次视频模型生成的连续视频片段。每个镜头时长在 ${Core.SHOT_DUR_MIN}-${Core.SHOT_DUR_MAX} 秒内由你按文案叙事需要分配，各镜头 duration 之和应接近 ${t} 秒；镜头数少时单镜可以很长（如 30 秒、60 秒），靠镜内多分几段分镜编排把内容讲完整，严禁为缩短单镜而压缩总时长或删减剧情。每个镜头内部再按文案拆成若干「分镜编排」分段（segments）：**每个镜头最多 ${Core.SEG_MAX} 段、最少 ${Core.SEG_MIN} 段，具体几段由你按该镜内容节拍自己定**，内容简单可 1 段，长镜头按节拍分到上限 ${Core.SEG_MAX} 段为止、绝不超过 ${Core.SEG_MAX} 段；各段带相对本镜头的时间轴 start/end（秒），从 0 起连续覆盖到镜头时长、不留缝不重叠；分段是同一连续视频内的调度节拍，用镜头内运镜/人物调度/焦点转移衔接，除非场景转换必要不硬切。`;
+    const segMax = Core.segMax(doc);
+    const countReq = `目标镜头数：${n} 个（用户设定，必须严格输出 ${n} 个镜头，不多不少）。这里「镜头」=最终单独调用一次视频模型生成的连续视频片段。每个镜头时长在 ${Core.SHOT_DUR_MIN}-${Core.SHOT_DUR_MAX} 秒内由你按文案叙事需要分配，各镜头 duration 之和应接近 ${t} 秒；镜头数少时单镜可以很长（如 30 秒、60 秒），靠镜内多分几段分镜编排把内容讲完整，严禁为缩短单镜而压缩总时长或删减剧情。每个镜头内部再按文案拆成若干「分镜编排」分段（segments）：**每个镜头最多 ${segMax} 段、最少 ${Core.SEG_MIN} 段，具体几段由你按该镜内容节拍自己定**，内容简单可 1 段，长镜头按节拍分到上限 ${segMax} 段为止、绝不超过 ${segMax} 段；各段带相对本镜头的时间轴 start/end（秒），从 0 起连续覆盖到镜头时长、不留缝不重叠；分段是同一连续视频内的调度节拍，用镜头内运镜/人物调度/焦点转移衔接，除非场景转换必要不硬切。`;
     const actionReq = '复杂动作用同一镜头内连续动作序列表达（起点→过程→结束），分镜编排按叙事节拍切分时间轴而非为拆而拆';
     const contReq = process ? '注意工艺动作的连续性、手部与工具/道具的空间关系' : '注意人物视线方向与轴线关系、走位和动作连续性';
     const sceneDesc = process ? '画面描述（含工艺动作/手部操作/动作起点与过程/前中背景与道具，无人出镜）' : '画面描述（含人物位置/动作起点与过程/表情/前中背景与道具）';
@@ -523,7 +524,7 @@ ${CINE_TERMS}
 【首尾承接】段间与镜头间严禁切在半句台词或未完成动作（起手/接触/受力）中段；每段 transition 写明上一段末态（人物位置/朝向/持物/动作阶段/持续声音）如何接入本段开场，下一段不重复起手、不复位位置、不重说台词；切点落在信息足够辨认或动作需承接的具体时刻。
 ${charReq}
 【声音设计要求】每段有台词的分镜给出 emotion：从 愤怒/哭泣委屈/惊恐慌张/冷笑不屑/疲惫绝望/激昂热血 中选 1 个最贴合剧情的核心情绪，平静台词给空字符串，不要堆砌多个情绪；ambient 给环境音描述（如：轻微室内环境底噪），可留空由系统按画面自动匹配。
-【分段数量红线】每个镜头的 segments 数组长度必须在 ${Core.SEG_MIN}-${Core.SEG_MAX} 之间，绝不超过 ${Core.SEG_MAX} 段；长镜头宁可每段时长长一些，也不要多分超出上限的段。
+【分段数量红线】每个镜头的 segments 数组长度必须在 ${Core.SEG_MIN}-${segMax} 之间，绝不超过 ${segMax} 段；长镜头宁可每段时长长一些，也不要多分超出上限的段。
 只输出 JSON 数组，格式 [{"duration":镜头总秒数,"characters":["出场角色名"],"speaker":"说话人角色名"${stageField},"segments":[{"start":0,"end":10,"dialogue":"口播台词","scene":"${sceneDesc}","shotSize":"景别中文全名（英文缩写），如：中景（MS）","camera":"机位与运镜：中文名称（英文）+起幅→运动路径速度→落幅；固定镜头写主体与观察目的，30-60字","lighting":"光影设计（真实光源/位置方向/色温/硬柔/氛围，灯位随空间固定）","transition":"上一段末态→本段开场的承接与切点","emotion":"台词情绪","ambient":"环境音描述"}]}]，不要其他文字。剧本：\n${doc.script.text}`;
   },
   characterPrompt(doc, char, hasRefs) {
@@ -750,7 +751,8 @@ ${charReq}
     return this.shotVideoPrompt(doc, shot, useAtRefs, texts);
   },
   /* 模块五：AI 视频生成提示词转换（顶级 AI 视频提示词架构师 skill）
-   * 参考图编号唯一口径 Core.shotRefPlan：角色定妆图(按出场顺序) + 过程阶段参考图 + 产品主参考 + 分镜构图，@图片N 与实际下发严格一致
+   * 视频阶段参考图唯一口径 Core.videoRefPlan：只带本镜分镜图（分镜图已含角色长相 / 产品外观），@图片N 与实际下发严格一致；
+   * 不再重复下发角色定妆图 / 产品主参考，避免超模型图片上限
    * 导演分镜字段（景别/运镜/光影/转场）自动融入；一镜一核心动作；含负面约束；商品过程模式无人出镜（允许手部操作）
    * overrideSegTexts: 第六步按段编辑后的段提示词数组；传入时【分镜序列】用它注入（空段仍回退模板），保证用户编辑生效。 */
   shotVideoPrompt(doc, shot, useAtRefs, overrideSegTexts) {
@@ -762,14 +764,13 @@ ${charReq}
     const pname = doc.product.name || doc.basics.productName;
     let prefix = '';
     if (useAtRefs) {
-      prefix = Core.shotRefPlan(doc, shot, true).map((it, i) => '@图片' + (i + 1) + ' 是' + it.label).join('，') + '。\n';
+      prefix = Core.videoRefPlan(doc, shot).map((it, i) => '@图片' + (i + 1) + ' 是' + it.label).join('，') + '。\n';
     }
     const stageName = process ? Core.stageLabel(shot.stage) : '';
-    const hasStageRef = process && !!Core.stageRef(doc, shot);
     const charDesc = process
       ? '本镜无人出镜（允许手部操作特写），画面主体为' + (stageName ? stageName + '画面' : '产品/工艺画面')
       : n
-        ? names.map((nm, i) => `角色「${nm}」形象与 @图片${i + 1} 定妆图保持一致`).join('，')
+        ? names.map(nm => `角色「${nm}」形象、五官、发型、服装与分镜构图参考中的人物保持一致`).join('，')
         : `本镜无角色出镜（${knowledge ? '科普主体/演示空镜画面' : '产品/空镜画面'}）`;
     const castReq = n > 1 ? `本镜仅出场角色：${names.join('、')}，其他角色不要入画。` : n === 1 ? `本镜仅角色「${names[0]}」出镜。` : '';
     const segs = Array.isArray(shot.segments) ? shot.segments.filter(g => g) : [];
@@ -811,10 +812,10 @@ ${charReq}
       transLine = shot.transition ? '转场衔接：' + shot.transition + '，结尾画面为下一镜头预留衔接状态。' : '结尾画面保持稳定构图，为下一镜头预留衔接状态。';
     }
     const consLine = process
-      ? charDesc + '，成品「' + pname + '」外观与产品参考图一致' + (hasStageRef ? '，本镜工艺主体与阶段参考图一致' : '') + '。'
+      ? charDesc + '，成品「' + pname + '」外观、包装与分镜构图参考中的产品保持一致。'
       : knowledge
         ? charDesc + '，科普演示对象与讲解内容一致，不出现商品推销画面。'
-        : charDesc + '，产品「' + pname + '」外观与参考图一致。';
+        : charDesc + '，产品「' + pname + '」外观、包装与分镜构图参考中的产品保持一致。';
     const negHead = process
       ? '负面约束：禁止完整人物出镜与人脸特写（手部操作除外）；禁止产品外观/包装/配色/Logo漂移；禁止手部畸形、多余手指、动作瞬移断裂、穿模、物体无故消失；'
       : '负面约束：禁止人物变脸、五官漂移、年龄/发型/服装变化；禁止肢体畸形、多余手指、动作瞬移断裂、穿模、物体无故消失；';

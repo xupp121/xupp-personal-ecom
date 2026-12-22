@@ -501,12 +501,21 @@ const Core = {
    * 生成时由用户自选支持该时长的模型（生成前页面按所选模型校验提示） */
   SHOT_DUR_MIN: 4,
   SHOT_DUR_MAX: 120,
-  /* 镜头内分镜编排段数硬上限：AI 拆分与手动加段都不得超过，具体段数由内容节拍决定（1-5 段） */
+  /* 镜头内分镜编排段数：项目级可配置（doc.basics.segMax，范围 1-20，默认 4），AI 拆分与手动加段都不得超过；
+   * 具体段数由内容节拍决定，下限固定 SEG_MIN=1。SEG_MIN/SEG_MAX 保留为旧引用兼容常量（SEG_MAX 仅作默认回退）。 */
   SEG_MIN: 1,
-  SEG_MAX: 5,
-  /* 段数钳制：超过上限截断到 SEG_MAX，少于下限补到 SEG_MIN；返回新数组并重排 Gxx 编号 */
-  clampSegments(segs) {
-    const list = Array.isArray(segs) ? segs.slice(0, this.SEG_MAX) : [];
+  SEG_MAX: 4,
+  segMaxRange() { return { min: 1, max: 20, def: 4 }; },
+  /* 取项目配置的每镜最多分镜段数：无配置/非法值回退默认 4，钳制到 1-20 */
+  segMax(doc) {
+    const r = this.segMaxRange();
+    const n = Math.round(Number(doc && doc.basics && doc.basics.segMax) || r.def);
+    return this.clamp(n, r.min, r.max);
+  },
+  /* 段数钳制：超过项目上限截断到 segMax(doc)，少于下限补到 SEG_MIN；返回新数组并重排 Gxx 编号 */
+  clampSegments(segs, doc) {
+    const max = this.segMax(doc);
+    const list = Array.isArray(segs) ? segs.slice(0, max) : [];
     while (list.length < this.SEG_MIN) list.push(this.newSegment(list.length + 1, { start: 0, end: 5 }));
     return list.map((g, i) => Object.assign({}, g, { id: 'G' + String(i + 1).padStart(2, '0') }));
   },
@@ -766,7 +775,7 @@ const Core = {
     return {
       schemaVersion: 1, id: this.newId(), name: basics.name || '未命名项目',
       status: 'draft', archived: false, createdAt: now, updatedAt: now,
-      basics: { ratio: basics.ratio || '9:16', platform: basics.platform || '视频号', style: basics.style || '写实', videoMode: ['process', 'knowledge'].includes(basics.videoMode) ? basics.videoMode : 'character', sellingPoints: basics.sellingPoints || '', durationTarget: Number(basics.durationTarget) || 30, productName: basics.productName || '', topic: basics.topic || '', audience: basics.audience || '', positioning: basics.positioning || '', ideaCount: Math.min(20, Math.max(1, Math.round(Number(basics.ideaCount) || 5))), shotCount: scn >= scr.min && scn <= scr.max ? scn : scr.def },
+      basics: { ratio: basics.ratio || '9:16', platform: basics.platform || '视频号', style: basics.style || '写实', videoMode: ['process', 'knowledge'].includes(basics.videoMode) ? basics.videoMode : 'character', sellingPoints: basics.sellingPoints || '', durationTarget: Number(basics.durationTarget) || 30, productName: basics.productName || '', topic: basics.topic || '', audience: basics.audience || '', positioning: basics.positioning || '', ideaCount: Math.min(20, Math.max(1, Math.round(Number(basics.ideaCount) || 5))), shotCount: scn >= scr.min && scn <= scr.max ? scn : scr.def, segMax: this.segMax({ basics: { segMax: basics.segMax } }) },
       idea: null, ideas: [],
       charRecos: [],
       operation: null, audit: null,
@@ -1210,6 +1219,16 @@ const Core = {
     }
     return items;
   },
+  /* 视频生成参考图口径（第八步）：只带本镜分镜图。
+   * 分镜图已把角色长相 / 产品外观画进去，视频阶段不再重复下发角色定妆图 / 产品主参考 / 阶段图，
+   * 既避免超模型图片上限，也让 @图片N 编号只对应分镜图。无分镜图时返回空数组（由 modelIssue 提示先生成分镜图）。 */
+  videoRefPlan(doc, s) {
+    const items = [];
+    const urls = this.storyboardUrls(s);
+    if (urls.length > 1) urls.forEach((u, i) => items.push({ url: u, label: '第' + (i + 1) + '段分镜构图参考' }));
+    else if (urls.length === 1) items.push({ url: urls[0], label: '分镜构图参考' });
+    return items;
+  },
   /* 评审检查项：过程展示无角色，characterMatch 项改为「无真人出镜」检查；
    * 科普流量无产品，productMatch 项改为「科普主体与讲解一致」检查（key 均不变，数据兼容） */
   checklistFor(doc) {
@@ -1570,9 +1589,9 @@ const Core = {
     const stage = shot.stage != null ? (PRODUCT_STAGES.some(x => x.key === shot.stage) ? shot.stage : '') : (old.stage || '');
     // 分镜编排（镜头内分段）：传入则替换，否则沿用；镜头层台词/画面由分段派生
     const hasSeg = Array.isArray(shot.segments);
-    // 段数统一硬上限：任何入口写入的段（AI 拆分/手动/导入）都不得超过 SEG_MAX，超过截断并重排编号
+    // 段数统一上限：任何入口写入的段（AI 拆分/手动/导入）都不得超过项目配置的 segMax，超过截断并重排编号
     let segments = hasSeg ? shot.segments.map((g, gi) => this.newSegment(gi + 1, g)) : (old.segments || []).slice();
-    if (segments.length > this.SEG_MAX) segments = this.clampSegments(segments);
+    if (segments.length > this.segMax(doc)) segments = this.clampSegments(segments, doc);
     const segChanged = hasSeg && JSON.stringify(old.segments || []) !== JSON.stringify(segments);
     const durChanged = old.duration !== shot.duration;
     const changed = durChanged || segChanged || old.note !== shot.note

@@ -68,9 +68,9 @@ const V_META = {
   success: { label: '已生成', cls: 'bg-emerald-50 text-emerald-700' },
   failed: { label: '失败', cls: 'bg-rose-50 text-rose-700' }
 };
-/* 参考图下发唯一口径 Core.shotRefPlan：角色定妆图(按出场顺序) + 过程阶段参考图 + 产品主参考 + 本镜分镜图，与提示词 @图片N 编号严格一致 */
+/* 视频阶段参考图下发唯一口径 Core.videoRefPlan：只带本镜分镜图（分镜图已含角色长相/产品外观），与提示词 @图片N 编号严格一致 */
 function refsFor(s) {
-  return Core.shotRefPlan(doc, s, true).map(it => it.url).filter(u => /^https?:\/\//.test(u || ''));
+  return Core.videoRefPlan(doc, s).map(it => it.url).filter(u => /^https?:\/\//.test(u || ''));
 }
 function promptFor(s) {
   const v2 = (Core.activeVideoProfile() || {}).videoMode === 'v2';
@@ -82,7 +82,7 @@ function promptFor(s) {
     : (s.prompt.text || '').trim();
   if (!base) return API.shotVideoPrompt(doc, s, v2);
   if (v2 && !base.includes('@图片')) {
-    const head = Core.shotRefPlan(doc, s, true).map((it, i) => '@图片' + (i + 1) + ' 是' + it.label).join('，') + '。\n';
+    const head = Core.videoRefPlan(doc, s).map((it, i) => '@图片' + (i + 1) + ' 是' + it.label).join('，') + '。\n';
     return head + base;
   }
   return base;
