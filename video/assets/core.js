@@ -519,7 +519,15 @@ const Core = {
   newId() { const d = new Date(); const p = n => String(n).padStart(2, '0'); const day = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`; let id; do { id = `PRJ-${day}-${String(Math.floor(Math.random() * 900) + 100)}`; } while (localStorage.getItem('alien:project:' + id)); return id; },
   download(filename, text, mime) { const blob = new Blob([text], { type: mime || 'application/octet-stream' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
   downloadBlob(filename, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
-  speechChars(s) { return String(s || '').replace(/[\s，。！？、；：""''（）,.!?;:'"()\-—…·]/g, '').length; },
+  speechChars(s) { return String(s || '').replace(/[\s，。！？、；：""''（）,.!?;:'"()\-—…·｜|]/g, '').length; },
+  /* 从剧本正文提取真正口播的台词：先去掉（）/() 舞台提示与语气标注，优先取「」内台词；
+   * 无引号时去掉行首说话人标注（角色A：/旁白：/姓名：）。供口播字数与语速估算，排除画面/动作/说话人描述 */
+  spokenText(s) {
+    const t = String(s || '').replace(/（[^）]*）|\([^)]*\)/g, '');
+    const quoted = t.match(/「[^」]*」/g);
+    if (quoted && quoted.length) return quoted.map(x => x.slice(1, -1)).join(' ');
+    return t.split(/\r?\n/).map(line => line.replace(/^\s*(角色[A-Za-z一二三四五六七八九十\d]+|旁白|主播|[\u4e00-\u9fa5A-Za-z·]{1,8})\s*[：:]\s*/, '')).join('\n');
+  },
   /* 错误日志：alien:errlog（上限 50 条），便于排查 AI / 生成接口报错；启用云端后随写穿透同步到 D1 */
   logError(scope, message, extra) {
     try {
