@@ -225,16 +225,29 @@ async function handleMediaTransfer(request, env) {
       return mediaJson({ error: '源地址返回的不是媒体文件（' + contentType + '），链接可能已过期' }, 502);
     }
     if (!contentType || contentType === 'application/octet-stream') contentType = mediaTypeFromUrl(src, kind);
-    // 无 content-length 时流式计数兜底，超限中断，避免超大文件占满内存
-    let total = 0;
-    const counter = new TransformStream({
-      transform(chunk, controller) {
-        total += chunk.byteLength;
-        if (total > MEDIA_MAX_BYTES) throw new Error('源文件超过 150MB 上限');
-        controller.enqueue(chunk);
+    if (len > 0) {
+      payload = upstream.body; // 上游带 Content-Length：已知长度，直接流式写入 R2（大文件不占内存）
+    } else {
+      // 上游分块传输无 Content-Length：R2 put 要求已知长度，先读入内存再传；设内存安全上限防 Worker 超限
+      const BUF_MAX = 64 * 1024 * 1024;
+      const reader = upstream.body.getReader();
+      const chunks = [];
+      let total = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > MEDIA_MAX_BYTES || total > BUF_MAX) {
+          try { await reader.cancel(); } catch (e) { /* 忽略取消异常 */ }
+          return mediaJson({ error: total > MEDIA_MAX_BYTES ? '源文件超过 150MB 上限' : '源文件过大且上游未提供长度（分块传输），无法转存；请使用带 Content-Length 的直链' }, 413);
+        }
+        chunks.push(value);
       }
-    });
-    payload = upstream.body.pipeThrough(counter);
+      const arr = new Uint8Array(total);
+      let off = 0;
+      for (const c of chunks) { arr.set(c, off); off += c.byteLength; }
+      payload = arr;
+    }
   } else {
     return mediaJson({ error: '请提供 url（http(s) 媒体直链）或 dataUrl（base64）' }, 400);
   }

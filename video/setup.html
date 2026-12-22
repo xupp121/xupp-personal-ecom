@@ -180,10 +180,6 @@ function collect() {
   const r = Core.shotCountRange(durationTarget, Core.videoMaxDur(doc));
   const rawN = Math.round(Number(document.getElementById('f-shotcount').value) || r.def);
   const shotCount = Core.clamp(rawN, r.min, r.max);
-  if (rawN !== shotCount) UI.toast('镜头数量须在 1–20 之间，已调整为 ' + shotCount, 'error');
-  const perShot = durationTarget / shotCount;
-  const cap = Core.videoMaxDur(doc);
-  if (perShot > cap) UI.toast('已按你设定的 ' + shotCount + ' 个镜头保存；单镜约 ' + Math.round(perShot) + ' 秒，超过当前模型单镜上限 ' + cap + ' 秒，生成时可能失败或被截断，请自行斟酌', 'error');
   document.getElementById('f-shotcount').value = shotCount;
   return {
     name, productName: document.getElementById('f-product').value.trim(),
@@ -204,9 +200,7 @@ function shotCountHint() {
   el.min = r.min; el.max = r.max;
   const n = Core.clamp(Math.round(Number(el.value) || r.def), r.min, r.max);
   const per = Math.round(t / n);
-  let txt = '数量由你决定（1-20）· 按 ' + cap + ' 秒/镜上限推荐 ' + r.def + ' 个 · 当前单镜约 ' + per + ' 秒';
-  if (per > cap) txt += ' · ⚠ 超过模型单镜上限 ' + cap + ' 秒，生成可能失败或被截断';
-  document.getElementById('shotcount-hint').textContent = txt;
+  document.getElementById('shotcount-hint').textContent = '数量由你决定（1-20）· 按 ' + cap + ' 秒/镜上限推荐 ' + r.def + ' 个 · 当前单镜约 ' + per + ' 秒';
 }
 /* 视觉风格明细提示：展示所选风格的明细提示词（超长截断，完整见 title）；未填明细时引导去设置页补充 */
 function styleHint() {
