@@ -344,6 +344,36 @@ function cloudBoot() {
   }
 }
 
+/* 自动继承驾驶舱登录态：驾驶舱与视频工坊同源，驾驶舱登录口令存于 ai-workbench-v1-token。
+ * 检测到口令即视为已登录：自动启用云端连接（Worker 地址取当前同源 origin，口令复用驾驶舱口令），
+ * 随后 cloudBoot() 全量拉取 D1，实现「登录一次，打开视频工坊即默认从云端拉取最新数据」。
+ * - 已启用且口令一致：零改动，尊重现有配置（含自定义 Worker 地址）。
+ * - 口令变更（驾驶舱改过密码）：用最新口令重配，避免 401。
+ * - 无口令（未登录驾驶舱）：不动本机配置，保持本机存储模式。
+ * - file:// 本地打开：无合法 origin，不自动配置（本就连不上云端）。 */
+function autoLoginFromCockpit() {
+  let token = '';
+  try { token = String(localStorage.getItem('ai-workbench-v1-token') || ''); } catch (e) {}
+  if (!token) return false;
+  const c = cloudCfg();
+  if (c.enabled && c.workerUrl && c.token === token) return true; // 已同步，零改动
+  const origin = (typeof location !== 'undefined' && location.protocol && /^https?:$/.test(location.protocol) && location.origin)
+    ? String(location.origin).replace(/\/+$/, '') : '';
+  const workerUrl = c.workerUrl || origin;
+  if (!workerUrl) return false;
+  saveCloudCfg({
+    enabled: true,
+    workerUrl: workerUrl,
+    token: token,
+    lastSyncAt: c.lastSyncAt || 0,
+    mediaBase: c.mediaBase || '',
+    mediaTrash: c.mediaTrash || [],
+    mediaUsage: c.mediaUsage || null,
+    dirty: c.dirty || {}
+  });
+  return true;
+}
+
 const Core = {
   /* ---------- 偏好 ---------- */
   prefs() {
@@ -1499,7 +1529,9 @@ const Core = {
 };
 
 /* 启动引导：先于一切页面逻辑执行（core.js 是首个加载的脚本）。
- * 云端启用时同步补推 + 全量拉取，保证页面读到的缓存与 D1 一致；未启用时零开销。 */
+ * 1) 先继承驾驶舱登录态（同源口令）自动启用云端连接；
+ * 2) 云端启用时同步补推 + 全量拉取，保证页面读到的缓存与 D1 一致；未登录驾驶舱时零开销。 */
+autoLoginFromCockpit();
 cloudBoot();
 if (typeof window !== 'undefined' && window.addEventListener) {
   window.addEventListener('pagehide', () => { try { Store.flushSync(); } catch (e) { /* 兜底失败留 dirty，下次启动补推 */ } });
