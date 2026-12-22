@@ -1185,7 +1185,9 @@ const Core = {
     if (!doc || this.isKnowledge(doc)) return false;
     if (shot && shot.stage === 'product') return true; // 过程展示的「成品展示」阶段天然要产品
     const g = seg || {};
-    const text = [g.scene, g.dialogue, shot && shot.scene, shot && shot.dialogue].filter(Boolean).join(' ');
+    // 只判断「当前段自己」的画面/台词：绝不能纳入 shot.scene/shot.dialogue——
+    // 那是所有段拼接的汇总文本，只要任意一段提到产品，就会把纯场景段也误判成需要产品。
+    const text = [g.scene, g.dialogue].filter(Boolean).join(' ');
     if (!text.trim()) return false;
     const pname = String((doc.product && doc.product.name) || (doc.basics && doc.basics.productName) || '').trim();
     if (pname && text.indexOf(pname) >= 0) return true;

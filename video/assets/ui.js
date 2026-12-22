@@ -127,3 +127,26 @@ const UI = {
   imgFail(el) { el.onerror = null; el.src = 'https://placehold.co/400x300/fef2f2/b91c1c?text=Link+Expired'; },
   busy(btn, on, text) { if (!btn) return; if (on) { btn.dataset.old = btn.innerHTML; btn.disabled = true; btn.innerHTML = `<i data-lucide="loader-2" class="h-4 w-4 animate-spin" data-name="busy-icon"></i>${text || '处理中…'}`; } else { btn.disabled = false; btn.innerHTML = btn.dataset.old || btn.innerHTML; } this.icons(); }
 };
+
+/* 全局按钮防重复点击（11 个页面共用 ui.js，一处生效）：
+ * 捕获阶段拦截 <button> 点击，同一按钮 GAP 毫秒内只响应一次，挡住连点/双击导致的重复生成、重复提交、重复写入。
+ * 用事件委托而非逐个改按钮：动态生成的按钮也自动覆盖；且不修改 disabled / innerHTML，
+ * 完全兼容 UI.busy 的异步禁用与恢复，也不影响跳页链接与确认弹窗按钮。
+ * 个别需要连点的按钮可加 data-noguard 属性豁免。 */
+(function () {
+  const GAP = 600;
+  const last = new WeakMap();
+  document.addEventListener('click', function (e) {
+    const t = e.target;
+    const btn = t && t.closest ? t.closest('button') : null;
+    if (!btn || btn.disabled || (btn.hasAttribute && btn.hasAttribute('data-noguard'))) return;
+    const now = Date.now();
+    const prev = last.get(btn) || 0;
+    if (now - prev < GAP) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    last.set(btn, now);
+  }, true);
+})();
