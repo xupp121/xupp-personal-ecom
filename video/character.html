@@ -30,7 +30,12 @@
     <div class="min-w-0 flex-1" data-name="process-banner-text">
       <p class="text-xs font-bold text-emerald-800" data-name="process-banner-title">当前项目为「过程展示」模式：无人出镜，无需角色档案与定妆图</p>
       <p class="mt-0.5 text-[11px] leading-4 text-emerald-700" data-name="process-banner-desc">本步已自动跳过。直接前往产品资产，按「原材料 / 制作过程 / 成品展示」三阶段准备产品图即可；如需角色出镜，请回第 1 步切换视频模式。</p>
+      <details id="mode-diag" class="mt-1.5 text-[11px] leading-4 text-emerald-700" data-name="mode-diag">
+        <summary class="cursor-pointer font-medium text-emerald-800" data-name="mode-diag-summary">诊断详情：模式为何是「过程展示」（点开截图反馈）</summary>
+        <pre id="mode-diag-body" class="mt-1 whitespace-pre-wrap break-all rounded-lg bg-white/70 p-2 text-[10px] leading-4 text-slate-600" data-name="mode-diag-body"></pre>
+      </details>
     </div>
+    <button id="btn-force-character" type="button" class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-emerald-600 bg-white px-3.5 py-2 text-xs font-medium text-emerald-700 hover:bg-emerald-100" data-name="force-character-btn">改为角色出镜并保存</button>
     <a id="link-skip-product" href="product.html" class="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-emerald-700" data-name="skip-product-link">前往产品资产<i data-lucide="arrow-right" class="h-3.5 w-3.5" data-name="skip-product-icon"></i></a>
   </div>
   <div class="grid gap-4 lg:grid-cols-3" data-name="character-grid">
@@ -590,7 +595,31 @@ if (doc) {
     document.getElementById('process-banner').classList.remove('hidden');
     document.getElementById('lock-label').textContent = '跳过角色，前往产品资产';
     document.getElementById('link-skip-product').href = 'product.html?id=' + encodeURIComponent(doc.id);
+    // 诊断：展示当前存储的真实模式 / 更新时间 / 云同步状态 / 模式变更轨迹，便于定位「选了角色出镜却显示过程展示」
+    try {
+      const fmt = t => t ? new Date(Number(t)).toLocaleString('zh-CN', { hour12: false }) : '—';
+      const cfg = cloudCfg();
+      const log = JSON.parse(localStorage.getItem('alien:modelog') || '[]').filter(x => x.id === doc.id).slice(-10);
+      const lines = [
+        '项目 ID：' + doc.id,
+        '当前存储模式：' + (doc.basics.videoMode || '(空)') + ' · 记录更新时间：' + fmt(doc.updatedAt),
+        '云端同步：' + (cfg.enabled ? '已启用' : '未启用') + ' · 待补传 ' + Store.pendingCount() + ' 条 · 上次同步 ' + fmt(cfg.lastSyncAt) + (window.__cloudOffline ? ' · 当前离线' : ''),
+        '模式变更轨迹（最近 10 条，source=save 为本机保存 / cloud-merge 为云端覆盖）：'
+      ];
+      if (!log.length) lines.push('  （暂无记录：说明本项目从未发生过模式改写，当前过程展示为初始创建值）');
+      log.forEach(x => lines.push('  ' + fmt(x.at) + ' [' + x.page + '] ' + x.source + '：' + (x.from || '?') + ' → ' + (x.to || '?') + (x.source === 'cloud-merge' ? '（本机ts ' + x.localTs + ' / 云端ts ' + x.cloudTs + '）' : '')));
+      document.getElementById('mode-diag-body').textContent = lines.join('\n');
+    } catch (e) { document.getElementById('mode-diag-body').textContent = '诊断读取失败：' + e.message; }
   }
+  // 一键强制改为角色出镜：在出错现场直接落盘 + 立即写云端 + 刷新；若刷新后仍变回过程展示，诊断轨迹会显示 cloud-merge（云端/他设备覆盖）
+  document.getElementById('btn-force-character').onclick = async () => {
+    try {
+      doc = Core.setVideoMode(doc, 'character');
+      try { await Store.flush(); } catch (e) { /* 失败留待补传 */ }
+      UI.toast('已改为角色出镜并保存，正在刷新…', 'success');
+      location.reload();
+    } catch (e) { UI.toast(e.message, 'error'); }
+  };
   if (Core.isKnowledge(doc)) document.getElementById('lock-label').textContent = '锁定角色，下一步：分镜编排';
   UI.header(); UI.stepper(doc, 3); render();
 }

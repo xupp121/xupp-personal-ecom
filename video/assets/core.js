@@ -148,16 +148,16 @@ function collectLocalItems() {
   const items = [];
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
-    if (k && k.startsWith('alien:') && k !== CLOUD_KEY) items.push({ key: k, value: localStorage.getItem(k) });
+    if (k && k.startsWith('alien:') && k !== CLOUD_KEY && k !== 'alien:modelog') items.push({ key: k, value: localStorage.getItem(k) });
   }
   return items;
 }
-/* 用云端数据覆盖本地缓存（裸写，不触发写穿透回推） */
+/* 用云端数据覆盖本地缓存（裸写，不触发写穿透回推）；alien:modelog 为本机诊断日志，不上传也不被云端覆盖清除 */
 function applyCloudItems(items) {
   const keys = [];
-  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('alien:') && k !== CLOUD_KEY) keys.push(k); }
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('alien:') && k !== CLOUD_KEY && k !== 'alien:modelog') keys.push(k); }
   keys.forEach(k => localStorage.removeItem(k));
-  (items || []).forEach(it => { if (it && it.key && it.key.startsWith('alien:') && it.key !== CLOUD_KEY && typeof it.value === 'string') localStorage.setItem(it.key, it.value); });
+  (items || []).forEach(it => { if (it && it.key && it.key.startsWith('alien:') && it.key !== CLOUD_KEY && it.key !== 'alien:modelog' && typeof it.value === 'string') localStorage.setItem(it.key, it.value); });
 }
 /* 云端故障留痕：直接写 errlog 并标记待补传，不再调度新推送（避免 失败→记日志→再推送 的死循环） */
 function cloudNoteError(scope, message, extra) {
@@ -277,6 +277,16 @@ function cloudSyncRequest(method, path, body) {
 }
 /* 项目记录时间戳：启动合并时判断本机 / 云端哪份更新 */
 function projUpdatedAt(raw) { try { return Number(JSON.parse(raw).updatedAt) || 0; } catch (e) { return 0; } }
+/* 视频模式变更审计（诊断「选了角色出镜却变回过程展示」）：记录每次模式被改写的来源 / 时间 / 前后值，存本机环形日志 */
+function rawMode(raw) { try { const b = JSON.parse(raw).basics; return b ? b.videoMode : undefined; } catch (e) { return undefined; } }
+function modeLog(entry) {
+  try {
+    const list = JSON.parse(localStorage.getItem('alien:modelog') || '[]');
+    const page = (typeof location !== 'undefined' && location.pathname || '').split('/').pop() || '';
+    list.push(Object.assign({ at: Date.now(), page }, entry));
+    localStorage.setItem('alien:modelog', JSON.stringify(list.slice(-30)));
+  } catch (e) { /* 诊断日志失败不影响主流程 */ }
+}
 /* 启动引导（core.js 加载即执行，先于页面逻辑读缓存）：补推 dirty → 拉云端与本地按项目 updatedAt 合并；失败降级本机缓存 */
 function cloudBoot() {
   const cfg = cloudCfg();
@@ -308,7 +318,12 @@ function cloudBoot() {
       const pushBack = [];
       items.forEach(it => {
         if (!it.key.startsWith('alien:project:') || !(it.key in localMap)) return;
-        if (projUpdatedAt(localMap[it.key]) > projUpdatedAt(it.value)) { it.value = localMap[it.key]; pushBack.push({ key: it.key, value: it.value }); }
+        const lt = projUpdatedAt(localMap[it.key]), ct = projUpdatedAt(it.value);
+        if (lt > ct) { it.value = localMap[it.key]; pushBack.push({ key: it.key, value: it.value }); }
+        else if (rawMode(localMap[it.key]) !== rawMode(it.value)) {
+          // 云端将覆盖本机且模式不同：留痕（含双方时间戳），便于定位是否云端旧版回滚了本机模式
+          modeLog({ id: it.key.slice(14), from: rawMode(localMap[it.key]), to: rawMode(it.value), source: 'cloud-merge', localTs: lt, cloudTs: ct });
+        }
       });
       applyCloudItems(items);
       if (pushBack.length) {
@@ -969,6 +984,9 @@ const Core = {
       try { persisted = JSON.parse(localStorage.getItem('alien:project:' + doc.id) || 'null'); } catch (e) { /* 解析失败按无记录处理 */ }
       if (persisted && Number(persisted.updatedAt) > seen) throw new Error('项目已在其他页面更新，请刷新本页后再操作，避免覆盖新数据');
     }
+    const prevMode = rawMode(localStorage.getItem('alien:project:' + doc.id));
+    const newMode = doc.basics ? doc.basics.videoMode : undefined;
+    if (prevMode !== undefined && newMode !== undefined && prevMode !== newMode) modeLog({ id: doc.id, from: prevMode, to: newMode, source: 'save' });
     doc.updatedAt = Date.now();
     this.syncLegacyCharacter(doc);
     const text = JSON.stringify(doc);
