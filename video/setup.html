@@ -170,9 +170,16 @@ function modeHint() {
   document.getElementById('f-points').setAttribute('placeholder', kn ? '如：为什么起床后不宜马上喝水 / XX 的真实原理，写清 1-2 个知识点' : '如：便携 / 长续航 / 易清洗，主打办公室与差旅场景');
   document.getElementById('points-ai-text').textContent = kn ? 'AI 生成知识点' : 'AI 生成卖点';
 }
-document.getElementById('f-mode-character').addEventListener('change', modeHint);
-document.getElementById('f-mode-process').addEventListener('change', modeHint);
-document.getElementById('f-mode-knowledge').addEventListener('change', modeHint);
+/* 模式选择即时生效：切换 radio 立即落盘（含破坏性切换确认），不再依赖用户点「保存 / 下一步 / 本页步骤条」。
+ * 修复反复出现的「第 1 步选了角色出镜，第 3 步仍显示过程展示」：旧逻辑里 radio 只改 UI，若用户改完模式后
+ * 从页头「我的项目 / 设置」、浏览器后退或其他页步骤条离开（这些路径不经过本页保存），选择被静默丢弃，项目仍是旧模式。 */
+function onModeChange() {
+  modeHint();
+  if (doc && modeValue() !== doc.basics.videoMode) persist(false); // 已有项目：立即保存（取消确认时 persist 内部回滚 radio）；新建项目随首次保存生效
+}
+document.getElementById('f-mode-character').addEventListener('change', onModeChange);
+document.getElementById('f-mode-process').addEventListener('change', onModeChange);
+document.getElementById('f-mode-knowledge').addEventListener('change', onModeChange);
 function collect() {
   const name = document.getElementById('f-name').value.trim();
   if (!name) throw new Error('请填写项目名称');
