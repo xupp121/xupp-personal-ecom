@@ -64,7 +64,7 @@
       <label class="block" data-name="style-label"><span class="mb-1 flex items-center justify-between text-xs font-medium text-slate-600" data-name="style-label-text">视觉风格<a href="settings.html#prefs" class="font-normal text-sky-600 hover:underline" data-name="style-manage-link">管理风格</a></span><select id="f-style" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="style-select"></select><span id="style-hint" class="mt-1 block text-[11px] leading-4 text-slate-400" data-name="style-hint"></span></label>
       <label class="block" data-name="duration-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="duration-label-text">目标总时长（秒）</span><input id="f-duration" type="number" min="10" max="120" value="30" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="duration-input"></label>
       <label class="block" data-name="shotcount-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="shotcount-label-text">目标镜头数量（AI 拆分镜头数）</span><input id="f-shotcount" type="number" min="1" max="20" value="2" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="shotcount-input"><span id="shotcount-hint" class="mt-1 block text-[11px] text-slate-400" data-name="shotcount-hint"></span></label>
-      <label class="block md:col-span-2" data-name="points-label"><span id="points-label-selling" class="mb-1 block text-xs font-medium text-slate-600" data-name="points-label-text">核心卖点（供 AI 脚本使用）</span><span id="points-label-knowledge" class="mb-1 hidden text-xs font-medium text-slate-600" data-name="points-label-knowledge">核心知识点（供 AI 科普脚本使用，如：误区纠正 / 原理拆解 / 冷知识）</span><textarea id="f-points" rows="3" placeholder="如：便携 / 长续航 / 易清洗，主打办公室与差旅场景" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="points-input"></textarea></label>
+      <label class="block md:col-span-2" data-name="points-label"><span class="mb-1 flex items-center justify-between gap-2 text-xs font-medium text-slate-600"><span id="points-label-selling" data-name="points-label-text">核心卖点（供 AI 脚本使用）</span><span id="points-label-knowledge" class="hidden" data-name="points-label-knowledge">核心知识点（供 AI 科普脚本使用，如：误区纠正 / 原理拆解 / 冷知识）</span><button id="btn-points-ai" type="button" class="inline-flex shrink-0 items-center gap-1 rounded-md border border-violet-200 bg-violet-50 px-2 py-1 text-[11px] font-normal text-violet-600 hover:bg-violet-100" data-name="points-ai-btn"><i data-lucide="sparkles" class="h-3 w-3" data-name="points-ai-icon"></i><span id="points-ai-text" data-name="points-ai-text">AI 生成卖点</span></button></span><textarea id="f-points" rows="3" placeholder="如：便携 / 长续航 / 易清洗，主打办公室与差旅场景" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="points-input"></textarea></label>
       <div class="md:col-span-2 rounded-xl border border-slate-100 bg-slate-50/60 p-4" data-name="plan-block">
         <div class="mb-3 flex flex-wrap items-center gap-2" data-name="plan-header">
           <h3 class="flex items-center gap-1.5 text-xs font-bold text-slate-700" data-name="plan-title"><i data-lucide="lightbulb" class="h-4 w-4 text-amber-500" data-name="plan-title-icon"></i>内容策划（可选，供 AI 选题与专业剧本使用）</h3>
@@ -167,6 +167,7 @@ function modeHint() {
   document.getElementById('points-label-knowledge').classList.toggle('hidden', !kn);
   document.getElementById('points-label-knowledge').classList.toggle('block', kn);
   document.getElementById('f-points').setAttribute('placeholder', kn ? '如：为什么起床后不宜马上喝水 / XX 的真实原理，写清 1-2 个知识点' : '如：便携 / 长续航 / 易清洗，主打办公室与差旅场景');
+  document.getElementById('points-ai-text').textContent = kn ? 'AI 生成知识点' : 'AI 生成卖点';
 }
 document.getElementById('f-mode-character').addEventListener('change', modeHint);
 document.getElementById('f-mode-process').addEventListener('change', modeHint);
@@ -366,6 +367,27 @@ document.getElementById('btn-ideas').onclick = async (ev) => {
     UI.toast(ideas.length < count
       ? '已生成 ' + ideas.length + '/' + count + ' 个选题（上游输出长度受限），可减小数量后重试'
       : '已生成 ' + ideas.length + ' 个选题，前 ' + Math.min(3, ideas.length) + ' 为推荐', ideas.length < count ? 'error' : 'success');
+  } catch (e) { UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
+};
+/* AI 生成核心卖点 / 知识点：按产品名称（科普模式按题材）生成，填入文本框，随表单保存生效 */
+document.getElementById('btn-points-ai').onclick = async (ev) => {
+  const btn = ev.currentTarget;
+  const kn = modeValue() === 'knowledge';
+  const productName = document.getElementById('f-product').value.trim();
+  const topic = document.getElementById('f-topic').value.trim();
+  if (kn ? (!topic && !productName) : !productName) { UI.toast(kn ? '请先填写「内容方向 / 题材」或产品名称' : '请先填写「产品名称」', 'error'); return; }
+  const cur = document.getElementById('f-points').value.trim();
+  if (cur) {
+    const ok = await UI.confirm({ title: '覆盖已填写的内容？', body: '当前已填写' + (kn ? '知识点' : '卖点') + '，AI 生成将覆盖现有内容。', ok: '覆盖生成' });
+    if (!ok) return;
+  }
+  try {
+    UI.busy(btn, true, 'AI 生成中…');
+    const raw = await API.aiChat([{ role: 'user', content: API.sellingPointsPrompt({ productName, topic, audience: document.getElementById('f-audience').value.trim(), videoMode: modeValue() }) }], { maxTokens: 300 });
+    const text = String(raw || '').trim().replace(/^["「『]+|["」』]+$/g, '');
+    if (!text) throw new Error('AI 未返回内容，请重试');
+    document.getElementById('f-points').value = text;
+    UI.toast('已生成' + (kn ? '核心知识点' : '核心卖点') + '，可手动修改；点「保存」或进入下一步后生效', 'success');
   } catch (e) { UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
 };
 document.getElementById('btn-idea-open').onclick = () => { renderIdeas(); document.getElementById('idea-panel').classList.remove('hidden'); };
