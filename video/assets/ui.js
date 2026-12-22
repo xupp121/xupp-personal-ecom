@@ -11,21 +11,19 @@ const UI = {
     return d;
   },
   icons() { if (window.lucide) lucide.createIcons(); },
-  usageKB() { let n = 0; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('alien:')) n += (localStorage.getItem(k) || '').length; } return Math.round(n / 1024); },
+  usageKB() { try { return Math.round(NB.all().reduce((s, it) => s + String(it.value || '').length, 0) / 1024); } catch (e) { return 0; } },
 
-  /* 存储状态徽章：未启用云端 → 本机存储；启用 → 云端 D1（已同步 / 同步中 / 离线缓存） */
+  /* 存储状态徽章：online-only —— 已连接=实时读写 D1；未连接/失败则提示登录或检查网络 */
   storageChipHTML() {
     const cfg = cloudCfg();
     if (cfg.enabled) {
-      const pending = Store.pendingCount();
-      if (window.__cloudOffline) return '<span class="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs text-amber-700" data-name="storage-chip"><i data-lucide="cloud-off" class="h-3.5 w-3.5" data-name="storage-chip-icon"></i>云端 D1 · 离线缓存' + (pending ? ' · ' + pending + ' 条待补传' : '') + '</span>';
-      if (pending) return '<span class="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-xs text-sky-700" data-name="storage-chip"><i data-lucide="refresh-cw" class="h-3.5 w-3.5" data-name="storage-chip-icon"></i>云端 D1 · 同步中…</span>';
-      return '<span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs text-emerald-700" data-name="storage-chip"><i data-lucide="cloud" class="h-3.5 w-3.5" data-name="storage-chip-icon"></i>云端 D1 · 已同步</span>';
+      if (window.__cloudOffline) return '<span class="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs text-amber-700" data-name="storage-chip"><i data-lucide="cloud-off" class="h-3.5 w-3.5" data-name="storage-chip-icon"></i>云端 D1 · 连接失败</span>';
+      return '<span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs text-emerald-700" data-name="storage-chip"><i data-lucide="cloud" class="h-3.5 w-3.5" data-name="storage-chip-icon"></i>云端 D1 · 实时</span>';
     }
-    return '<span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs text-emerald-700" data-name="storage-chip"><i data-lucide="hard-drive" class="h-3.5 w-3.5" data-name="storage-chip-icon"></i>本机存储 ' + this.usageKB() + ' KB</span>';
+    return '<span class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs text-slate-500" data-name="storage-chip"><i data-lucide="cloud-off" class="h-3.5 w-3.5" data-name="storage-chip-icon"></i>未连接云端</span>';
   },
   refreshStorageChip() { const el = document.querySelector('[data-name="storage-chip"]'); if (el) { el.outerHTML = this.storageChipHTML(); this.icons(); } },
-  cloudOfflineToast() { if (this._offlineToasted) return; this._offlineToasted = true; this.toast('云端同步暂不可用：修改已存本机缓存，恢复后自动补传', 'error'); },
+  cloudOfflineToast() { if (this._offlineToasted) return; this._offlineToasted = true; this.toast('云端连接失败：请检查网络或重新登录驾驶舱，数据未保存', 'error'); },
 
   header() {
     const el = document.getElementById('app-header'); if (!el) return;

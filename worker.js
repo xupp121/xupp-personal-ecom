@@ -387,6 +387,14 @@ async function kvReadBody(request) {
   try { return JSON.parse(raw); } catch (e) { const err = new Error('JSON 格式错误'); err.status = 400; throw err; }
 }
 
+/* GET /api/kv?key=alien:xxx — 单键实时查询（online-only 模式，每次读都查 D1） */
+async function handleKvGet(url, env) {
+  const key = url.searchParams.get('key') || '';
+  if (!kvValidKey(key)) return kvJson({ error: 'key 不合法（须 alien: 前缀，且不能是 alien:cloud）' }, 400);
+  const res = await env.DB.prepare('SELECT key, value, updated_at FROM kv WHERE key = ?').bind(key).first();
+  return kvJson({ key, value: res ? res.value : null, updated_at: res ? res.updated_at : 0 });
+}
+
 /* GET /api/kv?prefix=alien: — 全量拉取（启动引导 / 手动重拉） */
 async function handleKvList(url, env) {
   const prefix = url.searchParams.get('prefix') || 'alien:';
@@ -498,7 +506,7 @@ export default {
         await ensureSchema(env);
         if (url.pathname === '/api/health') return kvJson({ ok: true, service: 'video-studio-d1', time: Date.now(), media: !!env.MEDIA, mediaBase: String(env.R2_PUBLIC_BASE || '') });
         if (url.pathname === '/api/kv') {
-          if (request.method === 'GET') return await handleKvList(url, env);
+          if (request.method === 'GET') return url.searchParams.has('key') ? await handleKvGet(url, env) : await handleKvList(url, env);
           if (request.method === 'PUT') return await handleKvPut(request, env);
           if (request.method === 'DELETE') return await handleKvDelete(url, env);
           return kvJson({ error: 'method not allowed' }, 405);

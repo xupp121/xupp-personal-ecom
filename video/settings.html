@@ -18,7 +18,7 @@
   <div class="mb-4 flex flex-wrap items-center gap-3" data-name="title-row">
     <span class="rounded-lg bg-slate-700 px-2.5 py-1 text-xs font-bold text-white" data-name="page-num">全局设置</span>
     <h1 class="text-lg font-bold text-slate-800" data-name="page-title">API、风格与存储设置</h1>
-    <p class="text-xs text-slate-500" data-name="page-goal">Key 默认仅存本机浏览器；启用云端存储后随设置同步到你自己的 D1 数据库（仅你的访问口令可读取）</p>
+    <p class="text-xs text-slate-500" data-name="page-goal">登录驾驶舱后自动连接云端，Key 与设置随登录态同步到你自己的 D1 数据库（仅你的访问口令可读取）</p>
   </div>
   <div class="mb-4 flex flex-wrap items-center gap-2" data-name="settings-tabs">
     <button id="tab-services" type="button" class="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-medium text-white shadow" data-name="tab-services-btn"><i data-lucide="settings" class="h-4 w-4" data-name="tab-services-icon"></i>生成服务<span id="tab-services-badge" class="hidden rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700" data-name="tab-services-badge">0 项未配置</span></button>
@@ -156,32 +156,19 @@
     </section>
   </div>
   <div id="panel-data" class="hidden space-y-4" data-name="panel-data">
-    <p class="text-xs text-slate-400" data-name="data-intro">数据默认保存在本机浏览器，可启用云端 D1 实现多设备同步与持久保存；接口报错会自动记入错误日志，便于排查与反馈。</p>
+    <p class="text-xs text-slate-400" data-name="data-intro">登录驾驶舱后自动从云端 D1 拉取最新数据，所有修改实时同步；本机浏览器作为工作缓存，接口报错会自动记入错误日志，便于排查与反馈。</p>
     <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="cloud-card">
-      <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="cloud-card-title"><i data-lucide="cloud" class="h-4 w-4 text-sky-600" data-name="cloud-title-icon"></i>云端存储（Cloudflare D1）<span id="cloud-state" class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-normal text-slate-400" data-name="cloud-state-chip">未启用</span></h2>
-      <p class="mb-4 text-xs text-slate-400" data-name="cloud-card-sub">与电商数据驾驶舱共用同一个 Worker 和 D1 数据库（独立 kv 表，互不影响）。启用后所有项目与设置实时写入云端，换设备 / 换浏览器打开同一网址即可继续创作；本机浏览器作为工作缓存，断网时修改暂存本机、恢复后自动补传。部署步骤见 video/DEPLOY.md。</p>
-      <div class="grid gap-3 sm:grid-cols-2" data-name="cloud-form-fields">
-        <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">Worker 地址 *（与电商数据驾驶舱同一个 Worker 网址，不是上游 API 地址）</span><input id="cloud-url" type="text" placeholder="https://xupppersonale.你的子域.workers.dev" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="cloud-url-input"></label>
-        <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">访问口令 *（与驾驶舱共用同一个 ACCESS_TOKEN Secret）</span><input id="cloud-token" type="password" placeholder="与 Worker Secret 值一致" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="cloud-token-input"></label>
-      </div>
-      <div class="mt-3 flex flex-wrap items-center gap-2" data-name="cloud-conn-row">
-        <button id="btn-cloud-save" type="button" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="cloud-save-btn">保存地址</button>
-        <button id="btn-cloud-test" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs text-emerald-600 hover:bg-emerald-50" data-name="cloud-test-btn"><i data-lucide="plug-zap" class="h-3.5 w-3.5" data-name="cloud-test-icon"></i>测试连接</button>
-        <span id="cloud-test-badge" data-name="cloud-test-badge"><span class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] text-slate-400">未测试</span></span>
-      </div>
+      <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="cloud-card-title"><i data-lucide="cloud" class="h-4 w-4 text-sky-600" data-name="cloud-title-icon"></i>云端存储（Cloudflare D1）<span id="cloud-state" class="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-normal text-emerald-600" data-name="cloud-state-chip">自动同步</span></h2>
+      <p class="text-xs leading-5 text-slate-400" data-name="cloud-card-sub">登录驾驶舱后自动连接云端：启动时拉取最新数据，所有修改实时同步到云端 D1，换设备 / 换浏览器打开同一网址即可继续创作。本机浏览器作为工作缓存，断网时修改暂存本机、恢复后自动补传。无需在此配置。</p>
       <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4" data-name="cloud-action-row">
-        <button id="btn-cloud-enable" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-4 py-2 text-xs font-medium text-white hover:bg-sky-700" data-name="cloud-enable-btn"><i data-lucide="cloud-upload" class="h-4 w-4" data-name="cloud-enable-icon"></i>启用并上传本机数据</button>
-        <button id="btn-cloud-connect" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-white px-4 py-2 text-xs text-sky-600 hover:bg-sky-50" data-name="cloud-connect-btn"><i data-lucide="cloud-download" class="h-4 w-4" data-name="cloud-connect-icon"></i>连接已有云端数据</button>
-        <button id="btn-cloud-pull" type="button" class="hidden inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-white px-4 py-2 text-xs text-sky-600 hover:bg-sky-50" data-name="cloud-pull-btn"><i data-lucide="refresh-cw" class="h-4 w-4" data-name="cloud-pull-icon"></i>从云端重新拉取</button>
-        <button id="btn-cloud-disable" type="button" class="hidden inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600 hover:border-rose-300 hover:text-rose-600" data-name="cloud-disable-btn"><i data-lucide="cloud-off" class="h-4 w-4" data-name="cloud-disable-icon"></i>停用云端</button>
+        <button id="btn-cloud-pull" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-white px-4 py-2 text-xs text-sky-600 hover:bg-sky-50" data-name="cloud-pull-btn"><i data-lucide="refresh-cw" class="h-4 w-4" data-name="cloud-pull-icon"></i>立即重新拉取</button>
         <button id="btn-cloud-dump" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="cloud-dump-btn"><i data-lucide="download" class="h-3.5 w-3.5" data-name="cloud-dump-icon"></i>导出全量备份 (KV)</button>
-        <span id="cloud-sync-info" class="text-xs text-slate-400" data-name="cloud-sync-info">启用后每次修改实时写入云端</span>
+        <span id="cloud-sync-info" class="text-xs text-slate-400" data-name="cloud-sync-info"></span>
       </div>
-      <p class="mt-3 text-[11px] leading-4 text-slate-400" data-name="cloud-note">首次上线：代码推 GitHub 后现有 Worker 自动部署（无需新建），填入驾驶舱同款网址与口令后点「启用并上传本机数据」，现有项目 / 设置 / 错误日志一次性初始化进 D1；换设备 / 换浏览器用「连接已有云端数据」。多设备同时修改同一条数据按最后写入为准。图片/视频生成后自动转存 R2（见下方媒体转存卡片）。「清空本机数据」不会删除云端数据。已有 JSON 备份也可用 video/tools/d1-import.mjs 直接灌库。</p>
     </section>
     <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="media-card">
       <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="media-card-title"><i data-lucide="images" class="h-4 w-4 text-violet-600" data-name="media-title-icon"></i>媒体转存（Cloudflare R2）<span id="media-state" class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-normal text-slate-400" data-name="media-state-chip">未启用</span></h2>
-      <p class="mb-4 text-xs text-slate-400" data-name="media-card-sub">图片 / 视频生成成功后自动转存到你自己的 R2 桶（video-studio），D1 只存永久 URL，不再受生成接口临时链接过期影响。需先启用上方云端存储；转存失败会保留原链接并记入错误日志，可在此一键补转存。</p>
+      <p class="mb-4 text-xs text-slate-400" data-name="media-card-sub">图片 / 视频生成成功后自动转存到你自己的 R2 桶（video-studio），D1 只存永久 URL，不再受生成接口临时链接过期影响。需先登录驾驶舱连接云端；转存失败会保留原链接并记入错误日志，可在此一键补转存。</p>
       <div class="flex flex-wrap items-center gap-3" data-name="media-row">
         <span id="media-stats" class="inline-flex items-center gap-1.5 rounded-full border border-violet-200 bg-violet-50 px-3 py-1 text-xs text-violet-700" data-name="media-stats-chip">已转存 — · 待转存 —</span>
         <button id="btn-media-retry" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-4 py-2 text-xs font-medium text-white hover:bg-violet-700" data-name="media-retry-btn"><i data-lucide="cloud-upload" class="h-4 w-4" data-name="media-retry-icon"></i>一键补转存</button>
@@ -198,7 +185,7 @@
         </div>
         <p id="media-usage-detail" class="mt-2 text-[11px] leading-4 text-slate-400" data-name="media-usage-detail">免费额度 10GB / 月 · 用量为桶内全部文件（图片 + 视频）实时汇总，走 Worker 绑定统计，无需创建 Cloudflare API 密钥。</p>
       </div>
-      <p class="mt-3 text-[11px] leading-4 text-slate-400" data-name="media-note">历史项目的旧链接若未过期也可补转存救回；已过期的链接无法恢复，需重新生成。本机上传的产品图在启用云端后也会自动上传 R2，变为可参与生成的公网图。重新生成 / 删除图片 / 删除项目时旧 R2 文件自动物理删除（被复制项目共享的文件除外），删除失败会留待清理队列下次启动重试。「清理异常文件」可删除 R2 中已不被任何云端记录引用的残留文件：先扫描预览数量与体积、确认后删除，上传未满 24 小时的新文件自动跳过。R2 免费额度：10GB 存储 / 月，出口流量永久免费。</p>
+      <p class="mt-3 text-[11px] leading-4 text-slate-400" data-name="media-note">历史项目的旧链接若未过期也可补转存救回；已过期的链接无法恢复，需重新生成。本机上传的产品图在连接云端后也会自动上传 R2，变为可参与生成的公网图。重新生成 / 删除图片 / 删除项目时旧 R2 文件自动物理删除（被复制项目共享的文件除外），删除失败会留待清理队列下次启动重试。「清理异常文件」可删除 R2 中已不被任何云端记录引用的残留文件：先扫描预览数量与体积、确认后删除，上传未满 24 小时的新文件自动跳过。R2 免费额度：10GB 存储 / 月，出口流量永久免费。</p>
     </section>
     <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="storage-card">
       <h2 class="mb-3 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="storage-card-title"><i data-lucide="hard-drive" class="h-4 w-4 text-emerald-600" data-name="storage-title-icon"></i>本机缓存 & 备份</h2>
@@ -206,7 +193,7 @@
         <span id="storage-usage" class="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs text-emerald-700" data-name="storage-usage-chip">占用 — KB</span>
         <button id="btn-export-all" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="export-all-btn"><i data-lucide="download" class="h-4 w-4" data-name="export-all-icon"></i>导出全部项目包</button>
         <button id="btn-clear" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs text-rose-600 hover:bg-rose-50" data-name="clear-btn"><i data-lucide="trash-2" class="h-4 w-4" data-name="clear-icon"></i>清空本机数据</button>
-        <p class="text-xs text-slate-400" data-name="storage-note">本机浏览器作为工作缓存；启用云端后数据以 D1 为准，清空本机不会删除云端。图片/视频自动转存 R2 后为永久链接；未启用云端时仅存临时 URL，链接过期请重新生成。产品图必须使用公网 URL 才能被生成接口引用。</p>
+        <p class="text-xs text-slate-400" data-name="storage-note">本机浏览器作为工作缓存，登录后数据以 D1 为准，清空本机不会删除云端。图片/视频自动转存 R2 后为永久链接；未连接云端时仅存临时 URL，链接过期请重新生成。产品图必须使用公网 URL 才能被生成接口引用。</p>
       </div>
     </section>
     <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="errlog-card">
@@ -223,10 +210,10 @@
   </div>
   <footer class="mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-sky-100 bg-white px-5 py-4 shadow-sm" data-name="action-bar">
     <a href="list.html" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm text-slate-600 hover:border-sky-300" data-name="back-link"><i data-lucide="arrow-left" class="h-4 w-4" data-name="back-icon"></i>返回我的项目</a>
-    <p class="ml-auto inline-flex items-center gap-1.5 text-xs text-slate-400" data-name="autosave-note"><i data-lucide="check-circle-2" class="h-4 w-4 text-emerald-500" data-name="autosave-icon"></i>所有修改即时自动保存（启用云端后实时写入 D1），无需手动保存</p>
+    <p class="ml-auto inline-flex items-center gap-1.5 text-xs text-slate-400" data-name="autosave-note"><i data-lucide="check-circle-2" class="h-4 w-4 text-emerald-500" data-name="autosave-icon"></i>所有修改即时自动保存并同步到云端 D1，无需手动保存</p>
   </footer>
 </main>
-<p class="mt-6 text-center text-xs text-slate-400" data-name="boundary-footnote">本系统只产出分镜视频片段素材包 · 成片合成 / 配音 / 字幕请在剪映完成 · 数据存本机缓存，可启用云端 D1 同步</p>
+<p class="mt-6 text-center text-xs text-slate-400" data-name="boundary-footnote">本系统只产出分镜视频片段素材包 · 成片合成 / 配音 / 字幕请在剪映完成 · 登录后数据自动同步至云端 D1</p>
 </div>
 <div id="ui-modal-root" data-name="modal-root"></div>
 <div id="ui-toast-root" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2" data-name="toast-root"></div>
@@ -497,7 +484,7 @@ document.getElementById('pf-cancel').onclick = () => { document.getElementById('
 /* 一键填入 Worker 中转：复用云端存储的 Worker 地址与访问口令，绕开中转站不允许浏览器直连（CORS）的问题 */
 document.getElementById('pf-fill-worker').onclick = () => {
   const c = cloudCfg();
-  if (!c.workerUrl || !c.token) { UI.toast('请先在下方「云端存储」填写 Worker 地址与访问口令，再点本按钮', 'error'); return; }
+  if (!c.workerUrl || !c.token) { UI.toast('请先登录驾驶舱，本页会自动继承云端连接，再点本按钮', 'error'); return; }
   /* 若当前请求地址是直连的公网 API，先移入「中转上游地址」保留原供应商；/responses 端点自动换成 chat/completions */
   const cur = document.getElementById('pf-baseUrl').value.trim().replace(/\/+$/, '');
   let note = '';
@@ -593,75 +580,18 @@ document.getElementById('btn-ai-style').onclick = async () => {
   UI.busy(btn, false);
 };
 
-/* ========== 云端存储（D1） ========== */
-function cloudInputs() {
-  return { workerUrl: document.getElementById('cloud-url').value.trim().replace(/\/+$/, ''), token: document.getElementById('cloud-token').value.trim() };
-}
-function fillCloudInputs() {
-  const st = Core.cloudState();
-  document.getElementById('cloud-url').value = st.workerUrl;
-  document.getElementById('cloud-token').value = st.token;
-}
-/* 只渲染状态区，不回写输入框（避免测试/保存后把用户正在编辑的地址冲掉） */
+/* ========== 云端存储（D1）：自动连接，无手动配置 ========== */
+/* 只渲染状态区：连接由登录态自动完成，这里仅展示当前同步状态 */
 function renderCloud() {
   const st = Core.cloudState();
   const chip = document.getElementById('cloud-state');
-  if (!st.enabled) { chip.textContent = '未启用'; chip.className = 'rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-normal text-slate-400'; }
-  else if (st.offline) { chip.textContent = '已启用 · 离线缓存' + (st.pending ? '（' + st.pending + ' 条待补传）' : ''); chip.className = 'rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-normal text-amber-700'; }
-  else if (st.pending) { chip.textContent = '已启用 · 同步中…'; chip.className = 'rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-normal text-sky-600'; }
-  else { chip.textContent = '已启用 · 已同步'; chip.className = 'rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-normal text-emerald-600'; }
-  document.getElementById('cloud-test-badge').innerHTML = statusBadge('cloud');
-  document.getElementById('btn-cloud-enable').classList.toggle('hidden', st.enabled);
-  document.getElementById('btn-cloud-connect').classList.toggle('hidden', st.enabled);
-  document.getElementById('btn-cloud-pull').classList.toggle('hidden', !st.enabled);
-  document.getElementById('btn-cloud-disable').classList.toggle('hidden', !st.enabled);
-  document.getElementById('cloud-sync-info').textContent = st.enabled ? (st.lastSyncAt ? '最近同步 ' + Core.fmt(st.lastSyncAt) : '尚未同步') : '启用后每次修改实时写入云端';
+  if (!st.enabled) { chip.textContent = '未连接云端'; chip.className = 'rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-normal text-slate-400'; }
+  else if (st.offline) { chip.textContent = '离线缓存' + (st.pending ? '（' + st.pending + ' 条待补传）' : ''); chip.className = 'rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-normal text-amber-700'; }
+  else if (st.pending) { chip.textContent = '同步中…'; chip.className = 'rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-normal text-sky-600'; }
+  else { chip.textContent = '自动同步 · 已连接'; chip.className = 'rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-normal text-emerald-600'; }
+  document.getElementById('cloud-sync-info').textContent = st.enabled ? (st.lastSyncAt ? '最近同步 ' + Core.fmt(st.lastSyncAt) : '等待首次同步') : '登录驾驶舱后自动连接';
   renderMedia();
 }
-document.getElementById('btn-cloud-save').onclick = () => {
-  const c = cloudInputs();
-  if (!c.workerUrl) { UI.toast('请填写 Worker 地址', 'error'); return; }
-  Core.saveCloudConn(c); clearTestStatus('cloud'); renderCloud(); UI.toast('云端连接地址已保存', 'success');
-};
-document.getElementById('btn-cloud-test').onclick = async () => {
-  const c = cloudInputs();
-  if (!c.workerUrl || !c.token) { UI.toast('请先填写 Worker 地址与访问口令', 'error'); return; }
-  const btn = document.getElementById('btn-cloud-test');
-  UI.busy(btn, true, '测试中…');
-  try { await Core.testCloud(c); setTestStatus('cloud', 'ok'); UI.toast('连接成功：云端 D1 可用', 'success'); }
-  catch (e) { setTestStatus('cloud', 'fail', e.message); UI.toast('连接失败：' + e.message, 'error'); }
-  UI.busy(btn, false); renderCloud();
-};
-document.getElementById('btn-cloud-enable').onclick = async () => {
-  const c = cloudInputs();
-  if (!c.workerUrl || !c.token) { UI.toast('请先填写 Worker 地址与访问口令', 'error'); return; }
-  const n = Core.list().length;
-  const ok = await UI.confirm({ title: '启用云端存储？', body: '将把本机全部数据（' + n + ' 个项目 + 设置）上传初始化到 D1；若云端已有同键数据会被本机覆盖。启用后每次修改实时写入云端。', ok: '启用并上传' });
-  if (!ok) return;
-  const btn = document.getElementById('btn-cloud-enable');
-  UI.busy(btn, true, '迁移中…');
-  try {
-    const count = await Core.migrateToCloud(c);
-    setTestStatus('cloud', 'ok');
-    UI.toast('已启用云端存储：' + count + ' 条数据已初始化到 D1', 'success');
-    fill(); UI.header();
-  } catch (e) { setTestStatus('cloud', 'fail', e.message); UI.toast('启用失败：' + e.message, 'error'); renderCloud(); }
-  UI.busy(btn, false);
-};
-document.getElementById('btn-cloud-connect').onclick = async () => {
-  const c = cloudInputs();
-  if (!c.workerUrl || !c.token) { UI.toast('请先填写 Worker 地址与访问口令', 'error'); return; }
-  const ok = await UI.confirm({ title: '连接已有云端数据？', body: '将拉取云端全部数据并<b>覆盖本机浏览器数据</b>（本机独有内容会丢失），适合换设备 / 换浏览器 / 清空缓存后恢复。', ok: '拉取并覆盖', danger: true });
-  if (!ok) return;
-  const btn = document.getElementById('btn-cloud-connect');
-  UI.busy(btn, true, '拉取中…');
-  try {
-    const count = await Core.connectCloud(c);
-    setTestStatus('cloud', 'ok');
-    UI.toast('已连接云端：拉取 ' + count + ' 条数据', 'success');
-    setTimeout(() => location.reload(), 600);
-  } catch (e) { setTestStatus('cloud', 'fail', e.message); UI.toast('连接失败：' + e.message, 'error'); UI.busy(btn, false); renderCloud(); }
-};
 document.getElementById('btn-cloud-pull').onclick = async () => {
   const ok = await UI.confirm({ title: '从云端重新拉取？', body: '以云端数据为准覆盖本机缓存，本机未同步的修改会被丢弃。', ok: '重新拉取', danger: true });
   if (!ok) return;
@@ -672,11 +602,6 @@ document.getElementById('btn-cloud-pull').onclick = async () => {
     UI.toast('已拉取 ' + count + ' 条云端数据', 'success');
     setTimeout(() => location.reload(), 600);
   } catch (e) { UI.toast('拉取失败：' + e.message, 'error'); UI.busy(btn, false); renderCloud(); }
-};
-document.getElementById('btn-cloud-disable').onclick = async () => {
-  const ok = await UI.confirm({ title: '停用云端存储？', body: '停用后修改只保存本机、不再写入云端；云端已有数据保留，可随时重新启用。', ok: '停用' });
-  if (!ok) return;
-  Core.disableCloud(); fill(); UI.header(); UI.toast('已停用云端存储，数据仅保存本机', 'success');
 };
 document.getElementById('btn-cloud-dump').onclick = () => {
   const dump = Core.cloudDump();
@@ -689,8 +614,8 @@ document.getElementById('btn-cloud-dump').onclick = () => {
 function renderMedia() {
   const st = Core.cloudState();
   const chip = document.getElementById('media-state');
-  if (!st.enabled) { chip.textContent = '未启用（需先启用云端存储）'; chip.className = 'rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-normal text-slate-400'; }
-  else { chip.textContent = '已启用 · 生成后自动转存'; chip.className = 'rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-normal text-emerald-600'; }
+  if (!st.enabled) { chip.textContent = '未连接云端（需先登录驾驶舱）'; chip.className = 'rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-normal text-slate-400'; }
+  else { chip.textContent = '已连接 · 生成后自动转存'; chip.className = 'rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-normal text-emerald-600'; }
   const stats = Core.mediaStats();
   document.getElementById('media-stats').textContent = '已转存 ' + stats.done + ' · 待转存 ' + stats.pending + (st.trash ? ' · 待清理 ' + st.trash : '');
   const btn = document.getElementById('btn-media-retry');
@@ -719,7 +644,7 @@ function renderMedia() {
     bar.className = 'h-2 rounded-full transition-all ' + (pct >= 90 ? 'bg-rose-500' : pct >= 70 ? 'bg-amber-500' : 'bg-violet-500');
     udet.textContent = (pct >= 90 ? '免费额度即将用满：建议导出素材包后删除不再使用的项目释放空间。' : pct >= 70 ? '免费额度已用超 70%，注意及时清理旧项目。' : '空间充裕。') + '查询于 ' + Core.fmt(u.at) + (u.truncated ? ' · 文件数超统计上限，用量为部分统计' : '') + ' · 点「查询总存储」可刷新';
   } else {
-    utxt.textContent = st.enabled ? '未查询 · 点击实时统计 R2 桶已用 / 剩余空间' : '未查询 · 启用云端存储后可查询';
+    utxt.textContent = st.enabled ? '未查询 · 点击实时统计 R2 桶已用 / 剩余空间' : '未查询 · 连接云端后可查询';
     bar.style.width = '0%';
     bar.className = 'h-2 rounded-full bg-violet-500 transition-all';
     udet.textContent = '免费额度 10GB / 月 · 用量为桶内全部文件（图片 + 视频）实时汇总，走 Worker 绑定统计，无需创建 Cloudflare API 密钥。';
@@ -742,7 +667,7 @@ document.getElementById('btn-media-retry').onclick = async () => {
   UI.busy(btn, false); renderMedia();
 };
 document.getElementById('btn-media-usage').onclick = async () => {
-  if (!Core.cloudState().enabled) { UI.toast('请先启用上方云端存储', 'error'); return; }
+  if (!Core.cloudState().enabled) { UI.toast('请先登录驾驶舱以连接云端', 'error'); return; }
   const btn = document.getElementById('btn-media-usage');
   UI.busy(btn, true, '查询中…');
   try {
@@ -753,7 +678,7 @@ document.getElementById('btn-media-usage').onclick = async () => {
   UI.busy(btn, false); renderMedia();
 };
 document.getElementById('btn-media-orphan').onclick = async () => {
-  if (!Core.cloudState().enabled) { UI.toast('请先启用上方云端存储', 'error'); return; }
+  if (!Core.cloudState().enabled) { UI.toast('请先登录驾驶舱以连接云端', 'error'); return; }
   const btn = document.getElementById('btn-media-orphan');
   UI.busy(btn, true, '扫描中…');
   let scan;
@@ -781,20 +706,18 @@ document.getElementById('btn-export-all').onclick = () => {
   UI.toast('已导出 ' + list.length + ' 个项目', 'success');
 };
 document.getElementById('btn-clear').onclick = async () => {
-  const cloudOn = Core.cloudState().enabled;
-  const ok = await UI.confirm({ title: cloudOn ? '清空本机缓存？' : '清空全部本机数据？', body: cloudOn ? '将删除本机缓存的项目与设置（含 API Key）。<b>云端 D1 数据保留</b>，页面会立即从云端重新拉取；云端连接配置保留。' : '将删除所有项目、索引与设置（含 API Key），<b>不可恢复</b>。建议先「导出全部项目包」。云端连接配置保留。', ok: '确认清空', danger: true });
+  if (!Core.cloudState().enabled) { UI.toast('未连接云端，无需清空', 'error'); return; }
+  const ok = await UI.confirm({ title: '清空云端全部数据？', body: '将删除云端 D1 中所有项目、设置与索引（含 API Key），<b>不可恢复</b>，所有设备同步生效。建议先「导出全部项目包」。登录连接配置保留。', ok: '确认清空', danger: true });
   if (!ok) return;
-  const keys = [];
-  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('alien:') && k !== 'alien:cloud') keys.push(k); }
-  keys.forEach(k => localStorage.removeItem(k));
-  Store._pending.clear();
-  if (cloudOn) {
-    // 云端模式：清空后立即重拉，避免中间态把空索引写回云端
-    UI.toast('本机缓存已清空，正在从云端重新拉取…', 'success');
+  const btn = document.getElementById('btn-clear');
+  UI.busy(btn, true, '清空中…');
+  try {
+    const n = NB.clear();
+    // 本机诊断日志一并清掉；连接配置保留
+    ['alien:errlog', 'alien:modelog'].forEach(k => localStorage.removeItem(k));
+    UI.toast('已清空云端 ' + n + ' 条数据', 'success');
     setTimeout(() => location.reload(), 600);
-    return;
-  }
-  UI.toast('已清空', 'success'); fill(); UI.header();
+  } catch (e) { UI.busy(btn, false); UI.toast('清空失败：' + e.message, 'error'); }
 };
 /* ========== 错误日志 ========== */
 function renderErrLogs() {
@@ -821,7 +744,6 @@ document.getElementById('btn-errlog-copy').onclick = async () => {
 document.getElementById('btn-errlog-clear').onclick = () => { Core.clearErrLogs(); renderErrLogs(); UI.icons(); UI.toast('错误日志已清空', 'success'); };
 
 UI.header();
-fillCloudInputs();
 fill();
 /* 按 URL hash 定位标签：#services / #prefs / #data；#models 直达模型目录；#errlog 直达错误日志 */
 (function initTab() {

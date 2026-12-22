@@ -525,9 +525,12 @@ ${charReq}
 【声音设计要求】每段有台词的分镜给出 emotion：从 愤怒/哭泣委屈/惊恐慌张/冷笑不屑/疲惫绝望/激昂热血 中选 1 个最贴合剧情的核心情绪，平静台词给空字符串，不要堆砌多个情绪；ambient 给环境音描述（如：轻微室内环境底噪），可留空由系统按画面自动匹配。
 只输出 JSON 数组，格式 [{"duration":镜头总秒数,"characters":["出场角色名"],"speaker":"说话人角色名"${stageField},"segments":[{"start":0,"end":10,"dialogue":"口播台词","scene":"${sceneDesc}","shotSize":"景别中文全名（英文缩写），如：中景（MS）","camera":"机位与运镜：中文名称（英文）+起幅→运动路径速度→落幅；固定镜头写主体与观察目的，30-60字","lighting":"光影设计（真实光源/位置方向/色温/硬柔/氛围，灯位随空间固定）","transition":"上一段末态→本段开场的承接与切点","emotion":"台词情绪","ambient":"环境音描述"}]}]，不要其他文字。剧本：\n${doc.script.text}`;
   },
-  characterPrompt(doc, char) {
+  characterPrompt(doc, char, hasRefs) {
     const c = char || (doc.characters && doc.characters[0]) || doc.character;
-    return `${Core.stylePrompt(doc.basics.style)}风格角色定妆图，全身正面：${c.profile.appearance || (Core.isKnowledge(doc) ? '亲和专业的科普讲解人' : '活泼亲切的带货主播')}。气质：${c.profile.personality || '活泼亲切'}。纯色背景，角色完整清晰，无文字水印。`;
+    const base = `${Core.stylePrompt(doc.basics.style)}风格角色定妆图，全身正面：${c.profile.appearance || (Core.isKnowledge(doc) ? '亲和专业的科普讲解人' : '活泼亲切的带货主播')}。气质：${c.profile.personality || '活泼亲切'}。纯色背景，角色完整清晰，无文字水印。`;
+    return hasRefs
+      ? base + '\n【参考图约束】随附参考图为该角色的真实形象：严格保留其五官、脸型、发型、发色、肤色与整体气质，只按上文风格与视角重绘为干净背景的定妆图，不得更换人物身份、不得改变其显著外貌特征。'
+      : base;
   },
   /* AI 产品图提示词：融入项目选题 / 卖点 / 文案摘录 / 视觉风格
    * 有参考图 → 严格保留产品外观只优化光影构图；无参考图 → 按名称 + 卖点设计
@@ -582,7 +585,7 @@ ${charReq}
   },
   /* 专业三视图设定图模板（影视角色资产规范）：正面/侧面/背面并列，作为角色视觉参考基准
    * 非写实风格自动适配措辞，避免与非人类 / 萌系角色冲突；空字段不发送占位符 */
-  characterSheetPrompt(doc, char) {
+  characterSheetPrompt(doc, char, hasRefs) {
     const c = char || (doc.characters && doc.characters[0]) || doc.character;
     const p = (c && c.profile) || {};
     const style = doc.basics.style || '写实';
@@ -627,6 +630,7 @@ ${charReq}
       '你是一名国际电影工业级角色概念设计师、影视人物造型师和 AI 角色一致性设计专家。根据我提供的人物资产资料，为该人物制作专业的影视角色标准资产设定图。',
       '二、人物基础信息',
       info.join('\n'),
+      ...(hasRefs ? ['【参考图约束（最高优先级）】随附的参考图为该人物的真实形象：三个视图的五官、脸型、骨相、发型、发色、肤色、年龄感、身材比例与气质必须与参考图保持同一人，只做机位角度转换（正面/侧面/背面），不得更换人物身份、不得美化或改变其显著外貌特征；当文字设定与参考图冲突时，以参考图为准。'] : []),
       '三、生成任务',
       '生成一张专业影视角色三视图设定图。画面包含同一个人物的三个完整视角：1.正面全身站立视图。2.侧面全身站立视图。3.背面全身站立视图。三个视图必须严格保持同一个人物的身份、面部、发型、身材比例、服装、鞋子及配饰一致。',
       '四、角色视觉要求',
