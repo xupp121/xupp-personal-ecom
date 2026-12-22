@@ -27,6 +27,13 @@ const CINE_RULES = `【镜头写作铁律】
 /* JSON 输出防解析失败约束：模型常在字符串值内写未转义英文双引号导致 JSON.parse 失败 */
 const JSON_SAFE = '所有字符串值内如需引用词语一律用中文引号「」，禁止出现未转义的英文双引号；字符串内不要换行。';
 
+/* 带货口播密度引导：目标时长×3~4 字的实际台词量（不含舞台提示），避免口播过稀疏；用「建议」保留电影感留白弹性，科普不强制 */
+function spokenDensityReq(t, noun) {
+  const dur = Math.max(4, Number(t) || 30);
+  const lo = Math.round(dur * 3), hi = Math.round(dur * 4);
+  return `真正${noun}的台词正文（不含（）舞台提示、画面/动作描述与说话人名字）建议 ${lo}-${hi} 字（约3-4字/秒，把卖点讲充实），画面留白服务节奏但口播不宜过稀疏；`;
+}
+
 const API = {
   imgHeaders() { const p = Core.activeImgProfile(); return { 'Authorization': 'Bearer ' + (p ? p.apiKey : ''), 'Content-Type': 'application/json' }; },
   videoHeaders() { const p = Core.activeVideoProfile(); return { 'Authorization': 'Bearer ' + (p ? p.apiKey : ''), 'Content-Type': 'application/json' }; },
@@ -309,7 +316,7 @@ const API = {
     const formReq = people > 1
       ? `形式：${people} 人对话带货，角色用 ${people === 2 ? '角色A、角色B' : '角色A、角色B、角色C'} 指代，每句台词前标注说话人（如「角色A：」），对话自然口语化、有来有回，共同推进卖点，不要写成独白。`
       : '形式：单人口播。';
-    return `你是带货短视频编剧。为产品「${productName || '待定产品'}」写一条 ${basics.durationTarget || 30} 秒带货脚本。${formReq}卖点：${basics.sellingPoints || '未提供，请合理发挥'}。投放平台：${basics.platform}；风格：${Core.stylePrompt(basics.style)}；画幅：${basics.ratio}。要求：口语化、前 3 秒有钩子、卖点清晰、结尾引导行动；全文口播字数不超过 ${maxChars} 字（语速≤4.5字/秒）；避免广告法极限词与医疗功效宣称。直接输出脚本正文，不要标题和解释。`;
+    return `你是带货短视频编剧。为产品「${productName || '待定产品'}」写一条 ${basics.durationTarget || 30} 秒带货脚本。${formReq}卖点：${basics.sellingPoints || '未提供，请合理发挥'}。投放平台：${basics.platform}；风格：${Core.stylePrompt(basics.style)}；画幅：${basics.ratio}。要求：口语化、前 3 秒有钩子、卖点清晰、结尾引导行动；${spokenDensityReq(basics.durationTarget, '口播')}全文口播字数不超过 ${maxChars} 字（语速≤4.5字/秒）；避免广告法极限词与医疗功效宣称。直接输出脚本正文，不要标题和解释。`;
   },
   /* 核心卖点 / 核心知识点 AI 生成：按产品名称（科普模式按题材）扩写，输出可直接填入表单的纯文本 */
   sellingPointsPrompt(b) {
@@ -401,7 +408,7 @@ ${ideaReq}
 三、高潮设计：设计最重要的情绪爆发点，可使用反转、揭露真相、人物对抗或意外事件；高潮必须有前面的剧情铺垫。
 四、结尾设计：给观众明确的情绪回报；可以留下悬念或设置下一集的故事引子；不允许毫无意义地强行断尾。
 ${shortReq}
-口播形式：${formReq}全文口播字数不超过 ${maxChars} 字（语速≤4.5字/秒）；避免广告法极限词与医疗功效宣称。
+口播形式：${formReq}${spokenDensityReq(b.durationTarget, '口播')}全文口播字数不超过 ${maxChars} 字（语速≤4.5字/秒）；避免广告法极限词与医疗功效宣称。
 只输出 JSON 对象，格式 {"title":"剧本名称","theme":"故事核心主题","logline":"故事一句话简介","characters":[{"name":"角色名","desc":"人物设定"}],"scenes":["场景设定"],"script":"完整口播/对白正文，对话形式每句前标注说话人，只含可口播的台词与必要动作提示","actions":["关键动作"],"sound":["音效和背景音乐建议"],"endingHook":"结尾悬念或互动设计"}，${JSON_SAFE}不要其他文字。`;
   },
   /* 商品过程模式剧本（源头工厂 / 工艺揭秘 skill）：无人出镜、纯旁白，原材料→制作过程→成品全流程叙事
@@ -427,7 +434,7 @@ ${ideaReq}
 五、成品展示：成品外观与产品参考图一致，呼应核心卖点。
 六、结尾：情绪回报 + 行动引导（关注 / 评论 / 下单提示），可留系列悬念。
 ${shortReq}
-旁白要求：口语化、自然、像懂行的朋友在介绍，不是念广告；全文旁白字数不超过 ${maxChars} 字（语速≤4.5字/秒）；避免广告法极限词与医疗功效宣称。
+旁白要求：口语化、自然、像懂行的朋友在介绍，不是念广告；${spokenDensityReq(b.durationTarget, '旁白')}全文旁白字数不超过 ${maxChars} 字（语速≤4.5字/秒）；避免广告法极限词与医疗功效宣称。
 只输出 JSON 对象，格式 {"title":"剧本名称","theme":"核心主题","logline":"一句话简介","characters":[],"scenes":["原材料场景","制作过程场景","成品展示场景"],"script":"完整旁白正文（无说话人标注，只含旁白台词）","actions":["关键工艺动作"],"sound":["音效和背景音乐建议"],"endingHook":"结尾悬念或互动设计"}，characters 必须为空数组，${JSON_SAFE}不要其他文字。`;
   },
   /* 科普流量模式剧本（知识博主 / 科普讲解 skill）：角色出镜讲科普做流量，不卖货
@@ -485,7 +492,7 @@ ${shortReq}
 【基本信息】时长 ${b.durationTarget || 30} 秒；画幅 ${b.ratio}；风格 ${Core.stylePrompt(b.style)}；口播形式 ${formReq}；${knowledge ? '科普主题 ' + (b.topic || '待定') : '产品 ' + (b.productName || doc.product.name || '待定')}。${ideaReq}
 【审查维度】一、故事逻辑：完整性/行为合理/因果成立/逻辑漏洞/反转铺垫。${dim2}三、节奏设计：开头吸引力/拖沓情节/无效对白/冲突升级/高潮突出。四、视觉表达：无法视觉化的文字/用动作代替对白/值得记忆的画面/适合AI视频制作。${dim5}
 【特别要求】${specialReq}
-优化后剧本要求：${formReq}；全文口播字数不超过 ${maxChars} 字（语速≤4.5字/秒）；前3秒钩子、冲突升级、结尾情绪回报；避免广告法极限词与医疗功效宣称；只含可口播台词与必要动作提示。
+优化后剧本要求：${formReq}；${knowledge ? '' : spokenDensityReq(b.durationTarget, process ? '旁白' : '口播')}全文口播字数不超过 ${maxChars} 字（语速≤4.5字/秒）；前3秒钩子、冲突升级、结尾情绪回报；避免广告法极限词与医疗功效宣称；只含可口播台词与必要动作提示。
 只输出 JSON 对象，格式 {"problems":[{"issue":"问题","reason":"原因","suggestion":"优化建议"}],"optimizedScript":"优化后的完整剧本正文","changes":["原版与优化版的主要差异"],"majorChanges":["重大剧情修改（无则空数组）"],"opinion":"导演最终审核意见"}，${JSON_SAFE}不要其他文字。
 原剧本：\n${doc.script.text}`;
   },

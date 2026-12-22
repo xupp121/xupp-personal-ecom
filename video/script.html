@@ -59,6 +59,7 @@
         <span id="dirty-hint" class="hidden text-xs text-amber-600" data-name="dirty-hint">内容已修改，请重新「保存并扫描」</span>
         <button id="btn-save" type="button" class="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-4 py-2 text-xs font-medium text-sky-700 hover:bg-sky-100" data-name="save-btn"><i data-lucide="shield-check" class="h-4 w-4" data-name="save-btn-icon"></i>保存并合规扫描</button>
       </div>
+      <p id="density-hint" class="mt-2 hidden text-[11px] leading-4 text-amber-600" data-name="density-hint"></p>
       <div id="snap-list" class="mt-4" data-name="snap-list"></div>
       <details id="brief-wrap" class="mt-4 hidden rounded-xl border border-slate-100 bg-slate-50/60 p-4" data-name="brief-wrap">
         <summary class="cursor-pointer text-xs font-bold text-slate-700" data-name="brief-summary">剧本设定附录（AI 生成：主题 / 人物 / 场景 / 动作 / 音效 / 结尾设计）</summary>
@@ -150,6 +151,11 @@ function renderMeta() {
   const se = document.getElementById('speech-est');
   se.textContent = '按目标 ' + doc.basics.durationTarget + 's 估算语速 ' + rate.toFixed(2) + ' 字/秒' + (rate > 4.5 ? '（超速 ⚠）' : '');
   se.className = 'text-xs ' + (rate > 4.5 ? 'text-amber-600' : 'text-slate-500');
+  const dh = document.getElementById('density-hint');
+  const t = Number(doc.basics.durationTarget) || 30;
+  const lowDensity = !Core.isKnowledge(doc) && chars > 0 && rate < 2.5; // 带货口播低于 2.5 字/秒视为偏留白；科普不提醒
+  dh.classList.toggle('hidden', !lowDensity);
+  if (lowDensity) dh.textContent = '口播偏少：' + chars + ' 字 ≈ ' + rate.toFixed(2) + ' 字/秒，画面留白较多。带货建议把口播补到 ' + Math.round(t * 3) + '-' + Math.round(t * 4) + ' 字（约3-4字/秒）讲清卖点；若刻意做电影感留白可忽略。';
   document.getElementById('script-source').textContent = doc.script.source === 'ai' ? 'AI 生成' : '手动撰写';
   document.getElementById('dirty-hint').classList.toggle('hidden', ta.value === doc.script.text);
   document.getElementById('proj-chip').textContent = doc.name + '（' + doc.id + '）';
