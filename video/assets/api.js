@@ -470,24 +470,22 @@ ${shortReq}
     const r = Core.shotCountRange(t, cap);
     const n = Core.clamp(Math.round(Number(doc.basics.shotCount) || r.def), r.min, r.max);
     const per = t / n;
-    const countReq = `目标镜头数：${n} 个（用户设定，必须严格输出 ${n} 个镜头，不多不少）。单镜头时长在 4-${cap} 秒内按叙事需要分配（API 硬限），平均约 ${Math.round(per)} 秒，各镜头 duration 之和应接近 ${Math.min(t, n * cap)} 秒。` + (per > cap
+    const countReq = `目标镜头数：${n} 个（用户设定，必须严格输出 ${n} 个镜头，不多不少）。这里「镜头」=最终单独调用一次视频模型生成的连续视频片段。每个镜头时长在 4-${cap} 秒内由你按文案叙事需要分配（API 硬限），各镜头 duration 之和应接近 ${Math.min(t, n * cap)} 秒。` + (per > cap
       ? `用户指定的镜头数较少：单镜按上限 ${cap} 秒打满即可，总时长以 ${n}×${cap} 秒为上限，严禁为凑总时长突破单镜上限。`
-      : '') + (per >= 10
-      ? '每个镜头都要单独调用一次视频生成，镜头越少费用越低：相邻台词与同一场景的连续动作必须并入同一长镜头，用镜头内连续动作序列与运镜（推拉摇移跟）推进叙事、制造画面变化，只有场景转换或情绪高潮必须强特写时才拆新镜头。'
-      : per <= 5.5 ? '快节奏短镜头，多景别切换。' : '节奏均衡，景别搭配有变化。');
-    const actionReq = per >= 10 ? '复杂动作用同一长镜头内的连续动作序列表达（起点→过程→结束），不要为拆而拆' : '复杂动作拆成多个可控镜头';
+      : '') + `每个镜头内部再按文案拆成若干「分镜编排」分段（segments）：分段数量由你按内容节拍定（通常 2-5 段，内容简单可 1 段），各段带相对本镜头的时间轴 start/end（秒），从 0 起连续覆盖到镜头时长、不留缝不重叠；分段是同一连续视频内的调度节拍，用镜头内运镜/人物调度/焦点转移衔接，除非场景转换必要不硬切。`;
+    const actionReq = '复杂动作用同一镜头内连续动作序列表达（起点→过程→结束），分镜编排按叙事节拍切分时间轴而非为拆而拆';
     const contReq = process ? '注意工艺动作的连续性、手部与工具/道具的空间关系' : '注意人物视线方向与轴线关系、走位和动作连续性';
     const sceneDesc = process ? '画面描述（含工艺动作/手部操作/动作起点与过程/前中背景与道具，无人出镜）' : '画面描述（含人物位置/动作起点与过程/表情/前中背景与道具）';
     const stageField = process ? ',"stage":"material|process|product"' : '';
-    return `你现在是一名专业影视导演、摄影指导和分镜师。请把以下${knowledge ? '科普' : '带货'}短视频剧本转换成专业导演分镜脚本，用摄影机语言讲述故事，而不是简单把文字切成镜头。
+    return `你现在是一名专业影视导演、摄影指导和分镜师。请把以下${knowledge ? '科普' : '带货'}短视频剧本转换成两层导演分镜脚本：先按用户设定的镜头数把剧本分成若干「镜头」（每个镜头=一次视频生成产出的连续片段，时长由你按文案分配），再在每个镜头内按文案节拍拆成若干「分镜编排」分段（数量由你按内容定），用摄影机语言讲述故事，而不是简单把文字切成镜头。
 总时长约 ${t} 秒，画幅 ${doc.basics.ratio}，视觉风格 ${Core.stylePrompt(doc.basics.style)}。${countReq}
 ${CINE_TERMS}
-【分镜设计要求】每个镜头必须有叙事目的，先定观众此刻要看懂什么（哪项动作/证据/关系变化）再选景别机位，不按说话人逐句正反打；景别要有变化，重要情绪给特写，重要动作保证空间关系清晰；固定与运动并重：固定镜头须写明观察对象与观看目的，运动镜头写明起幅→运动→落幅，不要把所有运动缩水成一个慢推，不为凑技法加无意义晃动环绕；${actionReq}；${contReq}。
-【时长预算（先算后拆）】台词时长=可发音字数（不含标点）÷语速：标准3.5-5字/秒，慢速重音（宣言/强情绪）<3.5，快速争吵>5但连续不超过3秒；另加句读停顿（逗号顿号每处0.1-0.3秒、句号问号叹号每处0.3-0.6秒）与必要情绪余韵，同一停顿不重复计。必须依次发生的动作/对白顺序相加；确能同时发生的动作、对白与运镜取最长轨不叠加。每镜 duration ≥ 台词+停顿+必要动作时间，不为凑时长快放台词。
-【首尾承接】严禁把镜头边界切在半句台词或未完成动作（起手/接触/受力）中段；transition 写明上镜末态（人物位置/朝向/持物/动作阶段/持续声音）如何接入本镜开场，下一镜不重复起手、不复位位置、不重说台词；切点落在信息足够辨认或动作需承接的具体时刻。
+【分镜设计要求】每段分镜编排必须有叙事目的，先定观众此刻要看懂什么（哪项动作/证据/关系变化）再选景别机位，不按说话人逐句正反打；景别要有变化，重要情绪给特写，重要动作保证空间关系清晰；固定与运动并重：固定镜头须写明观察对象与观看目的，运动镜头写明起幅→运动→落幅，不要把所有运动缩水成一个慢推，不为凑技法加无意义晃动环绕；${actionReq}；${contReq}。
+【时长预算（先算后拆）】台词时长=可发音字数（不含标点）÷语速：标准3.5-5字/秒，慢速重音（宣言/强情绪）<3.5，快速争吵>5但连续不超过3秒；另加句读停顿（逗号顿号每处0.1-0.3秒、句号问号叹号每处0.3-0.6秒）与必要情绪余韵，同一停顿不重复计。必须依次发生的动作/对白顺序相加；确能同时发生的动作、对白与运镜取最长轨不叠加。每段分镜时长（end-start）≥ 该段台词+停顿+必要动作时间，镜头 duration 等于其下各段时长之和，不为凑时长快放台词。
+【首尾承接】段间与镜头间严禁切在半句台词或未完成动作（起手/接触/受力）中段；每段 transition 写明上一段末态（人物位置/朝向/持物/动作阶段/持续声音）如何接入本段开场，下一段不重复起手、不复位位置、不重说台词；切点落在信息足够辨认或动作需承接的具体时刻。
 ${charReq}
-【声音设计要求】每个有台词的镜头给出 emotion：从 愤怒/哭泣委屈/惊恐慌张/冷笑不屑/疲惫绝望/激昂热血 中选 1 个最贴合剧情的核心情绪，平静台词给空字符串，不要堆砌多个情绪；ambient 给环境音描述（如：轻微室内环境底噪），可留空由系统按画面自动匹配。
-只输出 JSON 数组，格式 [{"duration":秒数,"dialogue":"口播台词","scene":"${sceneDesc}","shotSize":"景别中文全名（英文缩写），如：中景（MS）","camera":"机位与运镜：中文名称（英文）+起幅→运动路径速度→落幅；固定镜头写主体与观察目的，30-60字","lighting":"光影设计（真实光源/位置方向/色温/硬柔/氛围，灯位随空间固定）","transition":"上镜末态→本镜开场的承接与切点","speaker":"说话人角色名","characters":["出场角色名"],"emotion":"台词情绪","ambient":"环境音描述"${stageField}}]，不要其他文字。剧本：\n${doc.script.text}`;
+【声音设计要求】每段有台词的分镜给出 emotion：从 愤怒/哭泣委屈/惊恐慌张/冷笑不屑/疲惫绝望/激昂热血 中选 1 个最贴合剧情的核心情绪，平静台词给空字符串，不要堆砌多个情绪；ambient 给环境音描述（如：轻微室内环境底噪），可留空由系统按画面自动匹配。
+只输出 JSON 数组，格式 [{"duration":镜头总秒数,"characters":["出场角色名"],"speaker":"说话人角色名"${stageField},"segments":[{"start":0,"end":10,"dialogue":"口播台词","scene":"${sceneDesc}","shotSize":"景别中文全名（英文缩写），如：中景（MS）","camera":"机位与运镜：中文名称（英文）+起幅→运动路径速度→落幅；固定镜头写主体与观察目的，30-60字","lighting":"光影设计（真实光源/位置方向/色温/硬柔/氛围，灯位随空间固定）","transition":"上一段末态→本段开场的承接与切点","emotion":"台词情绪","ambient":"环境音描述"}]}]，不要其他文字。剧本：\n${doc.script.text}`;
   },
   characterPrompt(doc, char) {
     const c = char || (doc.characters && doc.characters[0]) || doc.character;
@@ -672,15 +670,41 @@ ${charReq}
         ? names.map((nm, i) => `角色「${nm}」形象与 @图片${i + 1} 定妆图保持一致`).join('，')
         : `本镜无角色出镜（${knowledge ? '科普主体/演示空镜画面' : '产品/空镜画面'}）`;
     const castReq = n > 1 ? `本镜仅出场角色：${names.join('、')}，其他角色不要入画。` : n === 1 ? `本镜仅角色「${names[0]}」出镜。` : '';
-    const speakReq = shot.dialogue
-      ? (cast.length ? `口播台词由「${Core.speakerName(doc, shot)}」说出：${shot.dialogue}。` : `旁白口播：${shot.dialogue}。`)
-      : '本镜无口播。';
-    const dir = [];
-    if (shot.shotSize) dir.push('景别：' + shot.shotSize);
-    if (shot.camera) dir.push('机位与运镜：' + shot.camera);
-    if (shot.lighting) dir.push('光影：' + shot.lighting);
-    const dirLine = dir.length ? dir.join('；') + '。' : '景别与运镜：中景平视，镜头稳定，缓慢推近主体。';
-    const transLine = shot.transition ? '转场衔接：' + shot.transition + '，结尾画面为下一镜头预留衔接状态。' : '结尾画面保持稳定构图，为下一镜头预留衔接状态。';
+    const segs = Array.isArray(shot.segments) ? shot.segments.filter(g => g) : [];
+    const speakerNm = Core.speakerName(doc, shot);
+    const segSpeak = dlg => cast.length ? `台词由「${speakerNm}」说出：${dlg}` : `旁白：${dlg}`;
+    /* 有分镜编排→按时间轴汇总成一条连续片段提示词；无→退化为单镜头（兼容旧数据） */
+    let contentSection, dirSection, transLine;
+    if (segs.length) {
+      const segLines = segs.map((g, i) => {
+        const dlg = String(g.dialogue || '').trim();
+        const speak = dlg ? segSpeak(dlg) : '无口播';
+        const dir = [];
+        if (g.shotSize) dir.push('景别：' + g.shotSize);
+        if (g.camera) dir.push('运镜：' + g.camera);
+        if (g.lighting) dir.push('光影：' + g.lighting);
+        const dirTxt = dir.length ? dir.join('；') : '中景平视，镜头稳定';
+        const emo = g.emotion ? '；台词情绪：' + g.emotion : '';
+        const amb = g.ambient ? '；环境音：' + g.ambient + '（音量低于人声）' : '';
+        const trans = g.transition ? '；承接：' + g.transition : '';
+        return `第${i + 1}段（${g.start}–${g.end}秒）：${String(g.scene || '').trim() || dlg || '—'}。${speak}。${dirTxt}${emo}${amb}${trans}。`;
+      }).join('\n');
+      contentSection = `【分镜序列】本镜头是一段连续生成的视频（一镜到底内的多段调度），共 ${segs.length} 段分镜编排，按以下时间轴连续推进，段间用镜头内运镜/人物调度/焦点转移自然衔接，除非必要不硬切、不重置机位与灯位：\n${segLines}\n${castReq}情绪写成可见动作（眼神落点/呼吸起伏/停顿/姿态变化/物件交互），不用抽象心理描写。`;
+      dirSection = '【镜头设计】术语用中文名称（英文）+具体执行；运镜写明起幅、运动路径与速度、落幅，固定镜头写明主体与观察目的。整段保持人物/产品/空间/光线连续一致，动作有起点、方向、过程与结束状态，段间不重复起手、不复位。';
+      transLine = '结尾画面保持稳定构图，为下一镜头预留衔接状态。';
+    } else {
+      const speakReq = shot.dialogue
+        ? (cast.length ? `口播台词由「${speakerNm}」说出：${shot.dialogue}。` : `旁白口播：${shot.dialogue}。`)
+        : '本镜无口播。';
+      const dir = [];
+      if (shot.shotSize) dir.push('景别：' + shot.shotSize);
+      if (shot.camera) dir.push('机位与运镜：' + shot.camera);
+      if (shot.lighting) dir.push('光影：' + shot.lighting);
+      const dirLine = dir.length ? dir.join('；') + '。' : '景别与运镜：中景平视，镜头稳定，缓慢推近主体。';
+      contentSection = `【画面内容】${shot.scene || shot.dialogue}。${speakReq}${castReq}情绪写成可见动作（眼神落点/呼吸起伏/停顿/姿态变化/物件交互），不用抽象心理描写。`;
+      dirSection = `【镜头设计】${dirLine}术语用中文名称（英文）+具体执行；运镜写明起幅、运动路径与速度、落幅，固定镜头写明主体与观察目的。一个镜头只表达一个核心动作，动作有起点、方向、过程与结束状态。`;
+      transLine = shot.transition ? '转场衔接：' + shot.transition + '，结尾画面为下一镜头预留衔接状态。' : '结尾画面保持稳定构图，为下一镜头预留衔接状态。';
+    }
     const consLine = process
       ? charDesc + '，成品「' + pname + '」外观与产品参考图一致' + (hasStageRef ? '，本镜工艺主体与阶段参考图一致' : '') + '。'
       : knowledge
@@ -691,7 +715,7 @@ ${charReq}
       : '负面约束：禁止人物变脸、五官漂移、年龄/发型/服装变化；禁止肢体畸形、多余手指、动作瞬移断裂、穿模、物体无故消失；';
     const neg = negHead + '禁止背景闪烁、空间结构变化、道具位置无故改变、光线方向突变；禁止无意义镜头抖动、突然变焦、无目的环绕；' + (process ? '手部/工具与物体接触合理' : '人物与物体接触合理') + '，运动符合重力与惯性。音频负面约束：禁止' + VOICE_NEG + '。';
     const chars = Core.speechChars(shot.dialogue);
-    const paceLine = chars ? `本镜台词 ${chars} 字，按≤4.5字/秒含句读停顿至少需 ${(chars / 4.5).toFixed(1)} 秒，剩余时间完成动作与落幅，不为凑时长快放台词。` : '';
+    const paceLine = chars ? `本镜台词共 ${chars} 字，按≤4.5字/秒含句读停顿至少需 ${(chars / 4.5).toFixed(1)} 秒，剩余时间完成动作与落幅，不为凑时长快放台词。` : '';
     const sidx = doc.shots.findIndex(x => x.id === shot.id);
     const prev = sidx > 0 ? doc.shots[sidx - 1] : null;
     const prevLine = prev ? '开场承接上一镜末态（位置/朝向/持物/动作阶段/持续声音），不重复已完成动作、不复位；' : '';
@@ -700,9 +724,9 @@ ${charReq}
       ? '【声音设计】' + voice
       : '【声音设计】本镜无口播：仅保留环境音（' + Core.ambientFor(shot) + '），音量低，不盖过画面主体，无额外音乐，无人声。';
     return `${prefix}${Core.stylePrompt(doc.basics.style)}风格${process ? '过程展示带货' : knowledge ? '科普流量' : '带货'}短视频镜头，时长 ${shot.duration} 秒，画幅 ${doc.basics.ratio}。
-【画面内容】${shot.scene || shot.dialogue}。${speakReq}${castReq}情绪写成可见动作（眼神落点/呼吸起伏/停顿/姿态变化/物件交互），不用抽象心理描写。${paceLine}
+${contentSection}${paceLine}
 ${process ? '【产品与过程一致性】' : knowledge ? '【人物与科普画面一致性】' : '【人物与产品一致性】'}${consLine}
-【镜头设计】${dirLine}术语用中文名称（英文）+具体执行；运镜写明起幅、运动路径与速度、落幅，固定镜头写明主体与观察目的。一个镜头只表达一个核心动作，动作有起点、方向、过程与结束状态。
+${dirSection}
 【起始与结束】${prevLine}${process ? '起始画面主体位置与状态明确' : '起始画面人物位置与姿势明确'}；${transLine}
 ${soundLine}
 【画面质感】光源位置/方向/色温随空间固定，切换机位不重置灯位与影子，低照度写明真实光源与可见范围、不凭空补光；材质细节真实，景深自然，底部留出字幕安全区，画面无文字水印。

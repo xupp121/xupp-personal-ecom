@@ -797,11 +797,72 @@ const Core = {
       id: 'S' + String(seq).padStart(2, '0'), seq, duration: 5, dialogue: '', scene: '', note: '',
       shotSize: '', camera: '', lighting: '', transition: '',
       characterIds: [], speaker: '', emotion: '', ambient: '', stage: '',
+      segments: [],
       prompt: { text: '', status: 'draft', snapshots: [] },
       storyboard: { status: 'pending', url: '', attempts: 0, confirmed: false },
       video: { status: 'pending', url: '', version: 0, taskId: '', attempts: 0, model: '' },
       review: { result: 'pending', checklist: { characterMatch: false, productMatch: false, actionMatch: false, subtitleSafe: false, noViolation: false }, failReason: '', note: '' }
     }, fields || {});
+  },
+  /* 分镜编排（镜头内分段）：带时间轴 start/end（相对本镜头 0 起），台词/画面/导演字段落在分段上；
+   * 出场角色 / 说话人 / 阶段沿用镜头层，保证同一视频片段内人物与产品一致 */
+  newSegment(seq, fields) {
+    return Object.assign({
+      id: 'G' + String(seq).padStart(2, '0'), start: 0, end: 5,
+      dialogue: '', scene: '', shotSize: '', camera: '', lighting: '', transition: '', emotion: '', ambient: ''
+    }, fields || {});
+  },
+  /* 由分镜编排派生镜头层台词 / 画面 / 情绪 / 环境音（供语速检查、摘要、提示词信息面板、配音清单与导出复用） */
+  syncShotFromSegments(shot) {
+    if (!shot || !Array.isArray(shot.segments) || !shot.segments.length) return shot;
+    shot.segments.forEach((g, i) => { g.id = 'G' + String(i + 1).padStart(2, '0'); });
+    shot.dialogue = shot.segments.map(g => String(g.dialogue || '').trim()).filter(Boolean).join(' ');
+    shot.scene = shot.segments.map(g => String(g.scene || '').trim()).filter(Boolean).join('；');
+    shot.emotion = (shot.segments.find(g => String(g.emotion || '').trim()) || {}).emotion || '';
+    shot.ambient = Array.from(new Set(shot.segments.map(g => String(g.ambient || '').trim()).filter(Boolean))).join('；');
+    return shot;
+  },
+  /* 镜头时长调整后按比例缩放分镜时间轴，保持各段相对占比；末段对齐到镜头时长 */
+  rescaleSegments(shot, newDur) {
+    if (!shot || !Array.isArray(shot.segments) || !shot.segments.length) return shot;
+    const old = Number(shot.duration) || 0;
+    const dur = Math.max(1, Number(newDur) || old || 1);
+    const ratio = old > 0 ? dur / old : 1;
+    let acc = 0;
+    shot.segments.forEach((g, i) => {
+      const s = Math.round(acc);
+      acc += (Number(g.end) - Number(g.start)) * ratio;
+      g.start = s;
+      g.end = i === shot.segments.length - 1 ? dur : Math.round(acc);
+      if (g.end <= g.start) g.end = g.start + 1;
+    });
+    shot.duration = dur;
+    return shot;
+  },
+  /* 把分镜时间轴归一化到镜头时长：末段对齐且段间仅 ≤1 秒标注缝（AI 常用 0-10/11-20 含端点写法）时直接闭缝保留原边界；
+   * 否则（增删分段 / 改时长）保留各段相对占比，从 0 起连续覆盖、末段对齐到镜头时长 */
+  normalizeSegmentTimes(shot) {
+    if (!shot || !Array.isArray(shot.segments) || !shot.segments.length) return shot;
+    const segs = shot.segments;
+    const totalSpan = segs.reduce((a, g) => a + Math.max(1, Number(g.end) - Number(g.start)), 0);
+    const dur = Math.max(1, Number(shot.duration) || totalSpan);
+    const snapOk = Number(segs[0].start) === 0 && Number(segs[segs.length - 1].end) === dur
+      && segs.every(g => Number(g.end) > Number(g.start))
+      && segs.every((g, i) => { if (!i) return true; const gap = Number(g.start) - Number(segs[i - 1].end); return gap >= 0 && gap <= 1; });
+    if (snapOk) {
+      segs.forEach((g, i) => { g.start = i === 0 ? 0 : Number(segs[i - 1].end); g.end = i === segs.length - 1 ? dur : Number(g.end); });
+      return shot;
+    }
+    let acc = 0;
+    segs.forEach((g, i) => {
+      const span = Math.max(1, Number(g.end) - Number(g.start));
+      const s = Math.round(acc);
+      acc += span / totalSpan * dur;
+      g.start = s;
+      g.end = i === segs.length - 1 ? dur : Math.round(acc);
+      if (g.end <= g.start) g.end = g.start + 1;
+    });
+    return shot;
   },
   load(id) {
     try {
@@ -878,6 +939,17 @@ const Core = {
       // 镜头级生成模型覆盖：空 = 跟随项目默认模型
       if (!s.video) s.video = { status: 'pending', url: '', version: 0, taskId: '', attempts: 0, model: '' };
       s.video.model = s.video.model || '';
+      // 两层结构兼容：旧项目每个镜头视为含 1 段分镜编排（时间轴 0→时长），保留原台词/画面/导演字段
+      if (!Array.isArray(s.segments) || !s.segments.length) {
+        s.segments = [this.newSegment(1, { start: 0, end: Number(s.duration) || 5, dialogue: s.dialogue || '', scene: s.scene || '', shotSize: s.shotSize || '', camera: s.camera || '', lighting: s.lighting || '', transition: s.transition || '', emotion: s.emotion || '', ambient: s.ambient || '' })];
+      } else {
+        s.segments.forEach((g, i) => {
+          g.id = 'G' + String(i + 1).padStart(2, '0');
+          g.start = Number(g.start) || 0; g.end = Number(g.end) || (g.start + 5);
+          ['dialogue', 'scene', 'shotSize', 'camera', 'lighting', 'transition', 'emotion', 'ambient'].forEach(k => { g[k] = g[k] || ''; });
+        });
+        this.syncShotFromSegments(s);
+      }
     });
     return d;
   },
@@ -1334,14 +1406,18 @@ const Core = {
     const ids = Array.isArray(shot.characterIds) ? shot.characterIds.slice() : (old.characterIds || []).slice();
     const speaker = shot.speaker != null ? shot.speaker : (old.speaker || '');
     if (speaker && !ids.includes(speaker)) ids.push(speaker); // 说话人必须出镜
-    const dirChanged = ['shotSize', 'camera', 'lighting', 'transition'].some(k => (old[k] || '') !== (shot[k] || ''));
-    const soundChanged = (old.emotion || '') !== (shot.emotion || '') || (old.ambient || '') !== (shot.ambient || '');
     const stage = shot.stage != null ? (PRODUCT_STAGES.some(x => x.key === shot.stage) ? shot.stage : '') : (old.stage || '');
-    const stageChanged = (old.stage || '') !== stage;
-    const changed = old.duration !== shot.duration || old.dialogue !== shot.dialogue || old.scene !== shot.scene
-      || JSON.stringify(old.characterIds || []) !== JSON.stringify(ids) || (old.speaker || '') !== speaker || dirChanged || soundChanged || stageChanged;
+    // 分镜编排（镜头内分段）：传入则替换，否则沿用；镜头层台词/画面由分段派生
+    const hasSeg = Array.isArray(shot.segments);
+    const segments = hasSeg ? shot.segments.map((g, gi) => this.newSegment(gi + 1, g)) : (old.segments || []).slice();
+    const segChanged = hasSeg && JSON.stringify(old.segments || []) !== JSON.stringify(segments);
+    const durChanged = old.duration !== shot.duration;
+    const changed = durChanged || segChanged || old.note !== shot.note
+      || JSON.stringify(old.characterIds || []) !== JSON.stringify(ids) || (old.speaker || '') !== speaker || (old.stage || '') !== stage;
     if (changed && (old.storyboard.url || old.video.url)) this.invalidateShot(old);
-    Object.assign(old, { duration: shot.duration, dialogue: shot.dialogue, scene: shot.scene, note: shot.note, characterIds: ids, speaker, shotSize: shot.shotSize || '', camera: shot.camera || '', lighting: shot.lighting || '', transition: shot.transition || '', emotion: shot.emotion || '', ambient: shot.ambient || '', stage });
+    Object.assign(old, { duration: shot.duration, note: shot.note, characterIds: ids, speaker, stage, segments });
+    if (durChanged || segChanged) this.normalizeSegmentTimes(old); // 时长微调 / 分段变化后归一化时间轴到镜头时长
+    this.syncShotFromSegments(old); // 派生镜头层台词/画面
     this.speechCheck(doc);
     return this.save(doc);
   },
