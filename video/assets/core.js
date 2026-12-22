@@ -497,9 +497,11 @@ const Core = {
     return p.videoModels;
   },
   videoModelMeta(id) { return this.videoModels().find(m => m.id === id) || null; },
-  /* 项目当前视频模型的单镜时长上限：目录模型按其约束，未选目录模型默认 15 秒 */
+  /* 项目当前生效视频模型的单镜时长上限：项目指定模型 → 启用视频配置的模型（与实际生成同口径）；目录无记录默认 15 秒 */
   videoMaxDur(doc) {
-    const meta = this.videoModelMeta(doc && doc.generation && doc.generation.videoModel);
+    const vp = this.activeVideoProfile();
+    const id = (doc && doc.generation && doc.generation.videoModel) || (vp ? (vp.videoMode === 'v1' ? vp.v1Model : vp.videoModel) : '') || '';
+    const meta = this.videoModelMeta(id);
     return meta ? meta.maxDuration : 15;
   },
 
@@ -756,17 +758,16 @@ const Core = {
   },
 
   /* ---------- 项目文档 ---------- */
-  /* 目标镜头数量范围：默认按单镜时长上限打满（最少镜头数），上限 4 秒/镜且不超过 20 镜 */
+  /* 目标镜头数量：完全由用户决定（1-20）；def 仅为按单镜上限打满的推荐默认值，供未手动设置时使用，不再强制下限 */
   shotCountRange(t, maxDur) {
     const dur = Math.max(4, Number(t) || 30);
     const cap = Math.max(4, Number(maxDur) || 15);
-    const min = Math.max(1, Math.ceil(dur / cap));
-    const max = Math.max(min, Math.min(20, Math.floor(dur / 4)));
-    return { min, max, def: min };
+    const def = Math.max(1, Math.min(20, Math.ceil(dur / cap)));
+    return { min: 1, max: 20, def };
   },
   newDoc(basics) {
     const now = Date.now();
-    const scr = this.shotCountRange(basics.durationTarget);
+    const scr = this.shotCountRange(basics.durationTarget, this.videoMaxDur(null)); // 默认镜头数按启用配置的单镜上限计算
     const scn = Math.round(Number(basics.shotCount));
     return {
       schemaVersion: 1, id: this.newId(), name: basics.name || '未命名项目',
@@ -840,7 +841,7 @@ const Core = {
       d.basics.topic = d.basics.topic || ''; d.basics.audience = d.basics.audience || ''; d.basics.positioning = d.basics.positioning || '';
       d.basics.videoMode = ['process', 'knowledge'].includes(d.basics.videoMode) ? d.basics.videoMode : 'character';
       d.basics.ideaCount = Math.min(20, Math.max(1, Math.round(Number(d.basics.ideaCount) || 5)));
-      // 目标镜头数量：默认按所选视频模型的单镜上限打满；旧版三档粒度（shotPace）折算为镜头数后移除
+      // 目标镜头数量：用户自主决定（1-20），加载不再强制改值；仅非法值 / 旧版三档粒度（shotPace）折算兜底
       const r = this.shotCountRange(d.basics.durationTarget, this.videoMaxDur(d));
       let n = Math.round(Number(d.basics.shotCount));
       if (!(n >= r.min && n <= r.max)) {
@@ -875,14 +876,25 @@ const Core = {
     return d;
   },
   save(doc) {
+    // 陈旧页面写回守卫：本页加载后若记录已被其他页面 / 标签页更新（updatedAt 更新），拒绝整份覆盖，避免旧内存数据把新设置（如视频模式）悄悄改回去
+    const seen = this._seen[doc.id];
+    if (seen != null) {
+      let persisted = null;
+      try { persisted = JSON.parse(localStorage.getItem('alien:project:' + doc.id) || 'null'); } catch (e) { /* 解析失败按无记录处理 */ }
+      if (persisted && Number(persisted.updatedAt) > seen) throw new Error('项目已在其他页面更新，请刷新本页后再操作，避免覆盖新数据');
+    }
     doc.updatedAt = Date.now();
     this.syncLegacyCharacter(doc);
     const text = JSON.stringify(doc);
     if (text.length > 1500000) throw new Error('项目数据过大（>1.5MB），请精简快照或拆分项目');
     Store.set('alien:project:' + doc.id, text);
+    this._seen[doc.id] = doc.updatedAt;
     this.reindex();
     return doc;
   },
+  /* 页面级"已见版本"登记：UI.doc() / setup 初始加载时调用，配合 save 的陈旧写回守卫 */
+  _seen: {},
+  markSeen(doc) { if (doc && doc.id) this._seen[doc.id] = Number(doc.updatedAt) || 0; return doc; },
   /* 同步第一个角色到旧字段 character，保证老代码兼容 */
   syncLegacyCharacter(doc) {
     if (!doc || !Array.isArray(doc.characters) || !doc.characters.length) return doc;

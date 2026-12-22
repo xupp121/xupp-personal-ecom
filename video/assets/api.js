@@ -470,7 +470,9 @@ ${shortReq}
     const r = Core.shotCountRange(t, cap);
     const n = Core.clamp(Math.round(Number(doc.basics.shotCount) || r.def), r.min, r.max);
     const per = t / n;
-    const countReq = `目标镜头数：${n} 个（用户设定，必须严格输出 ${n} 个镜头，不多不少）。单镜头时长在 4-${cap} 秒内按叙事需要分配（API 硬限），平均约 ${Math.round(per)} 秒，各镜头 duration 之和应接近 ${t} 秒。` + (per >= 10
+    const countReq = `目标镜头数：${n} 个（用户设定，必须严格输出 ${n} 个镜头，不多不少）。单镜头时长在 4-${cap} 秒内按叙事需要分配（API 硬限），平均约 ${Math.round(per)} 秒，各镜头 duration 之和应接近 ${Math.min(t, n * cap)} 秒。` + (per > cap
+      ? `用户指定的镜头数较少：单镜按上限 ${cap} 秒打满即可，总时长以 ${n}×${cap} 秒为上限，严禁为凑总时长突破单镜上限。`
+      : '') + (per >= 10
       ? '每个镜头都要单独调用一次视频生成，镜头越少费用越低：相邻台词与同一场景的连续动作必须并入同一长镜头，用镜头内连续动作序列与运镜（推拉摇移跟）推进叙事、制造画面变化，只有场景转换或情绪高潮必须强特写时才拆新镜头。'
       : per <= 5.5 ? '快节奏短镜头，多景别切换。' : '节奏均衡，景别搭配有变化。');
     const actionReq = per >= 10 ? '复杂动作用同一长镜头内的连续动作序列表达（起点→过程→结束），不要为拆而拆' : '复杂动作拆成多个可控镜头';

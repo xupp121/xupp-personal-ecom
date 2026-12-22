@@ -113,6 +113,7 @@
 <script data-name="page-logic">
 const editId = new URLSearchParams(location.search).get('id');
 let doc = editId ? Core.load(editId) : null;
+if (doc) Core.markSeen(doc); // 登记本页加载版本，配合 Core.save 的陈旧写回守卫
 let ideas = [];
 let editingIdea = -1;
 let shotCountTouched = false;
@@ -177,7 +178,12 @@ function collect() {
   if (!name) throw new Error('请填写项目名称');
   const durationTarget = Core.clamp(Number(document.getElementById('f-duration').value) || 30, 10, 120);
   const r = Core.shotCountRange(durationTarget, Core.videoMaxDur(doc));
-  const shotCount = Core.clamp(Math.round(Number(document.getElementById('f-shotcount').value) || r.def), r.min, r.max);
+  const rawN = Math.round(Number(document.getElementById('f-shotcount').value) || r.def);
+  const shotCount = Core.clamp(rawN, r.min, r.max);
+  if (rawN !== shotCount) UI.toast('镜头数量须在 1–20 之间，已调整为 ' + shotCount, 'error');
+  const perShot = durationTarget / shotCount;
+  const cap = Core.videoMaxDur(doc);
+  if (perShot > cap) UI.toast('已按你设定的 ' + shotCount + ' 个镜头保存；单镜约 ' + Math.round(perShot) + ' 秒，超过当前模型单镜上限 ' + cap + ' 秒，生成时可能失败或被截断，请自行斟酌', 'error');
   document.getElementById('f-shotcount').value = shotCount;
   return {
     name, productName: document.getElementById('f-product').value.trim(),
@@ -197,7 +203,10 @@ function shotCountHint() {
   const el = document.getElementById('f-shotcount');
   el.min = r.min; el.max = r.max;
   const n = Core.clamp(Math.round(Number(el.value) || r.def), r.min, r.max);
-  document.getElementById('shotcount-hint').textContent = '默认按 ' + cap + ' 秒/镜计算 · 单镜约 ' + Math.round(t / n) + ' 秒 · 可选 ' + r.min + '-' + r.max + ' 个';
+  const per = Math.round(t / n);
+  let txt = '数量由你决定（1-20）· 按 ' + cap + ' 秒/镜上限推荐 ' + r.def + ' 个 · 当前单镜约 ' + per + ' 秒';
+  if (per > cap) txt += ' · ⚠ 超过模型单镜上限 ' + cap + ' 秒，生成可能失败或被截断';
+  document.getElementById('shotcount-hint').textContent = txt;
 }
 /* 视觉风格明细提示：展示所选风格的明细提示词（超长截断，完整见 title）；未填明细时引导去设置页补充 */
 function styleHint() {
@@ -216,7 +225,7 @@ document.getElementById('f-duration').addEventListener('input', () => {
   shotCountHint();
 });
 document.getElementById('f-shotcount').addEventListener('input', () => { shotCountTouched = true; shotCountHint(); });
-async function persist(goNext) {
+async function persist(goNext, targetHref) {
   try {
     const b = collect();
     if (!doc) { doc = Core.newDoc(b); }
@@ -252,7 +261,7 @@ async function persist(goNext) {
     UI.toast('已保存到本机浏览器', 'success');
     if (goNext) {
       try { await Store.flush(); } catch (e) { /* 推送失败已留待补传队列，下一页启动会补推 */ } // 跳转前尽力写完云端，避免下一页启动拉取到旧版本
-      location.href = 'script.html?id=' + encodeURIComponent(doc.id);
+      location.href = targetHref || ('script.html?id=' + encodeURIComponent(doc.id));
     }
     else { UI.stepper(doc, 1); history.replaceState(null, '', 'setup.html?id=' + encodeURIComponent(doc.id)); }
   } catch (e) { UI.toast(e.message, 'error'); }
@@ -398,6 +407,14 @@ document.getElementById('btn-idea-close').onclick = () => document.getElementByI
 document.getElementById('btn-idea-clear').onclick = () => { if (!doc) return; doc = Core.setIdea(doc, null); renderIdeaSelected(); UI.toast('已清除选题', 'success'); };
 document.getElementById('btn-draft').onclick = () => persist(false);
 document.getElementById('btn-next').onclick = () => persist(true);
+/* 步骤条跳转也先走保存流程（含模式切换确认）：避免改了视频模式后点步骤条直接跳走，选择被静默丢弃 */
+document.getElementById('app-stepper').addEventListener('click', (ev) => {
+  const a = ev.target.closest && ev.target.closest('a');
+  if (!a || !doc) return;
+  ev.preventDefault();
+  if ((a.getAttribute('href') || '').startsWith('setup.html')) { persist(false); return; } // 点当前步：只保存不跳转
+  persist(true, a.href);
+});
 UI.header();
 init();
 </script>

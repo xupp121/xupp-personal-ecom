@@ -7,6 +7,7 @@ const UI = {
     const id = this.pid(); if (!id) return null;
     const d = Core.load(id);
     if (!d) { this.toast('项目不存在，已返回列表', 'error'); setTimeout(() => location.href = 'list.html', 900); return null; }
+    Core.markSeen(d); // 登记本页加载版本：其他页面更新后本页再保存会被拦截提示刷新，而不是整份覆盖
     return d;
   },
   icons() { if (window.lucide) lucide.createIcons(); },
