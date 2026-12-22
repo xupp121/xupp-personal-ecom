@@ -74,7 +74,12 @@ function refsFor(s) {
 }
 function promptFor(s) {
   const v2 = (Core.activeVideoProfile() || {}).videoMode === 'v2';
-  const base = (s.prompt.text || '').trim();
+  // 第六步按段编辑的提示词：优先按段序聚合成完整镜头提示词（1 镜头仍生成 1 条视频）
+  const segs = Array.isArray(s.prompt.segs) ? s.prompt.segs : [];
+  const hasSegText = segs.some(x => x && String(x.text || '').trim());
+  const base = hasSegText
+    ? API.assembleShotPrompt(doc, s, v2).trim()
+    : (s.prompt.text || '').trim();
   if (!base) return API.shotVideoPrompt(doc, s, v2);
   if (v2 && !base.includes('@图片')) {
     const head = Core.shotRefPlan(doc, s, true).map((it, i) => '@图片' + (i + 1) + ' 是' + it.label).join('，') + '。\n';

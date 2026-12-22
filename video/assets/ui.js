@@ -8,6 +8,8 @@ const UI = {
     const d = Core.load(id);
     if (!d) { this.toast('项目不存在，已返回列表', 'error'); setTimeout(() => location.href = 'list.html', 900); return null; }
     Core.markSeen(d); // 登记本页加载版本：其他页面更新后本页再保存会被拦截提示刷新，而不是整份覆盖
+    // 按分镜编排段对齐分镜图与提示词数组（旧数据自动迁移到按段结构；仅内存对齐，落库由页面操作触发）
+    (d.shots || []).forEach(s => { Core.alignStoryboards(s); Core.alignPrompts(s); });
     return d;
   },
   icons() { if (window.lucide) lucide.createIcons(); },

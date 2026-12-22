@@ -20,12 +20,12 @@
     <span class="rounded-lg bg-sky-600 px-2.5 py-1 text-xs font-bold text-white" data-name="page-num">页面 7</span>
     <h1 class="text-lg font-bold text-slate-800" data-name="page-title">分镜图生成 &amp; 逐镜确认</h1>
     <span id="proj-chip" class="text-xs text-slate-500" data-name="project-chip"></span>
-    <button id="btn-gen-all" type="button" class="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-2 text-xs font-medium text-white hover:bg-sky-700" data-name="gen-all-btn"><i data-lucide="play" class="h-4 w-4" data-name="gen-all-icon"></i>顺序生成全部待生成镜头</button>
+    <button id="btn-gen-all" type="button" class="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-2 text-xs font-medium text-white hover:bg-sky-700" data-name="gen-all-btn"><i data-lucide="play" class="h-4 w-4" data-name="gen-all-icon"></i>顺序生成全部待生成分镜</button>
     <button id="btn-stop" type="button" class="hidden inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs text-rose-600 hover:bg-rose-50" data-name="stop-btn"><i data-lucide="square" class="h-4 w-4" data-name="stop-icon"></i>停止</button>
   </div>
   <div class="mb-4 flex items-start gap-2 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3" data-name="hint-box">
     <i data-lucide="info" class="mt-0.5 h-4 w-4 shrink-0 text-sky-500" data-name="hint-icon"></i>
-    <p id="sb-hint" class="text-xs leading-5 text-sky-800" data-name="hint-text">分镜图 = 该镜头的构图参考（视频 v2 引用为 @图片N，编号只算本镜出场角色）。生成时自动携带本镜出场角色定妆图 + 产品主参考图保证一致性；提示词为空的镜头会跳过，请先回页面 6 填写。只保存返回 URL，过期可重新生成。</p>
+    <p id="sb-hint" class="text-xs leading-5 text-sky-800" data-name="hint-text">分镜图按页面 5 的「分镜编排」逐段生成：一段一张，共几段就出几张。生成时按该段的画面/景别/运镜/光影出图，并携带角色定妆图 + 产品主参考保证一致性；视频生成时该镜头全部段图会一起作为构图参考下发。空画面的段会跳过，可回页面 5 补填。只保存返回 URL，过期可重新生成。</p>
   </div>
   <div id="sb-grid" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-name="sb-grid"></div>
   <p id="sb-empty" class="hidden rounded-2xl border border-sky-100 bg-white px-4 py-10 text-center text-xs text-slate-400 shadow-sm" data-name="sb-empty">暂无镜头，请先到分镜编排添加。</p>
@@ -52,72 +52,93 @@ let doc = UI.doc();
 let stopFlag = false, running = false;
 /* 参考图下发唯一口径 Core.shotRefPlan（不含分镜图自身）：角色定妆图 + 过程阶段参考图 + 产品主参考，与提示词 @图片N 编号严格一致 */
 function refsFor(s) { return Core.shotRefPlan(doc, s, false).map(it => it.url).filter(u => /^https?:\/\//.test(u || '')); }
-function cardHtml(s) {
-  const b = s.storyboard;
+/* 把镜头展开成"段"列表：有编排段就逐段，无编排段的旧镜头退化为单段（用镜头级字段伪装） */
+function shotSegs(s) {
+  if (Array.isArray(s.segments) && s.segments.length) return s.segments;
+  return [{ id: 'G01', start: 0, end: Number(s.duration) || 5, scene: s.scene || '', dialogue: s.dialogue || '', shotSize: s.shotSize || '', camera: s.camera || '', lighting: s.lighting || '', emotion: s.emotion || '' }];
+}
+function sbItem(s, segId) { return (s.storyboards || []).find(x => x && x.segId === segId) || Core.newStoryboardItem(segId); }
+function cardKey(sid, segId) { return sid + '_' + segId; }
+function cardHtml(s, seg, idx) {
+  const b = sbItem(s, seg.id);
+  const key = cardKey(s.id, seg.id);
   const statusChip = b.confirmed
-    ? '<span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-700" data-name="sb-ok-' + s.id + '">已确认</span>'
+    ? '<span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-700">已确认</span>'
     : b.status === 'success'
-      ? '<span class="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] text-sky-700" data-name="sb-wait-' + s.id + '">待确认</span>'
-      : '<span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-500" data-name="sb-pending-' + s.id + '">待生成</span>';
+      ? '<span class="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] text-sky-700">待确认</span>'
+      : '<span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-500">待生成</span>';
   const img = b.url
-    ? `<img src="${Core.esc(b.url)}" alt="分镜图 ${s.id}" class="h-full w-full object-cover" data-img="${s.id}" data-name="sb-img-${s.id}">`
-    : '<div class="flex h-full w-full items-center justify-center text-xs text-slate-300" data-name="sb-ph-' + s.id + '">未生成</div>';
+    ? `<img src="${Core.esc(b.url)}" alt="分镜图 ${s.id} ${seg.id}" class="h-full w-full object-cover" data-img="${key}">`
+    : '<div class="flex h-full w-full items-center justify-center text-xs text-slate-300">未生成</div>';
+  const scene = String(seg.scene || seg.dialogue || s.scene || '—');
+  const dlg = String(seg.dialogue || '').trim();
   return `
-  <section class="overflow-hidden rounded-2xl border ${b.confirmed ? 'border-emerald-200' : 'border-sky-100'} bg-white shadow-sm" data-name="sb-card-${s.id}">
-    <div class="flex items-center gap-2 px-4 pt-3" data-name="sb-head-${s.id}">
-      <span class="rounded-lg bg-slate-800 px-2 py-0.5 text-xs font-bold text-white" data-name="sb-id-${s.id}">${s.id}</span>
+  <section class="overflow-hidden rounded-2xl border ${b.confirmed ? 'border-emerald-200' : 'border-sky-100'} bg-white shadow-sm" data-name="sb-card-${key}">
+    <div class="flex items-center gap-2 px-4 pt-3">
+      <span class="rounded-lg bg-slate-800 px-2 py-0.5 text-xs font-bold text-white">${s.id}</span>
+      <span class="rounded-lg bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-600">${seg.id} · 第${idx + 1}段</span>
+      <span class="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500">${seg.start}–${seg.end}s</span>
       ${statusChip}
-      <span class="ml-auto text-[10px] text-slate-400" data-name="sb-attempts-${s.id}">${b.attempts ? '已生成 ' + b.attempts + ' 次' : ''}</span>
+      <span class="ml-auto text-[10px] text-slate-400">${b.attempts ? '已生成 ' + b.attempts + ' 次' : ''}</span>
     </div>
-    <div class="relative mx-4 mt-2 aspect-video overflow-hidden rounded-xl bg-slate-100" data-name="sb-imgbox-${s.id}">${img}</div>
-    <p class="mx-4 mt-2 line-clamp-2 min-h-[2rem] text-[11px] leading-4 text-slate-500" data-name="sb-scene-${s.id}">${Core.esc(s.scene || s.dialogue || '—')}</p>
-    ${Core.isProcess(doc) ? `<p class="mx-4 mt-1 text-[10px] text-slate-400" data-name="sb-cast-${s.id}">阶段：${Core.stageLabel(s.stage) || '成品展示'} · 无人出镜 · 旁白</p>` : (doc.characters || []).length > 1 ? `<p class="mx-4 mt-1 text-[10px] text-slate-400" data-name="sb-cast-${s.id}">出场：${Core.esc(Core.shotCast(doc, s).map(c => c.name || '未命名').join('、')) || '空镜'} · 说话：${Core.esc(s.dialogue ? Core.speakerName(doc, s) : '无口播')}</p>` : ''}
-    <p class="mx-4 mt-1 text-[10px] ${s.prompt.text ? 'text-slate-400' : 'text-amber-600'}" data-name="sb-prompt-hint-${s.id}">${s.prompt.text ? '提示词 ' + s.prompt.text.length + ' 字' + (s.prompt.status === 'confirmed' ? ' · 已确认' : ' · 草稿') : '⚠ 提示词为空，请先到页面 6 填写'}</p>
-    <div class="flex items-center gap-2 px-4 py-3" data-name="sb-ops-${s.id}">
-      <button type="button" class="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-[11px] font-medium text-sky-700 hover:bg-sky-100" data-gen="${s.id}" data-name="sb-gen-${s.id}"><i data-lucide="wand-2" class="h-3.5 w-3.5" data-name="sb-gen-icon-${s.id}"></i>${b.url ? '重新生成' : '生成'}</button>
-      ${b.status === 'success' && !b.confirmed ? '<button type="button" class="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-emerald-700" data-confirm="' + s.id + '" data-name="sb-confirm-' + s.id + '"><i data-lucide="check" class="h-3.5 w-3.5" data-name="sb-confirm-icon-' + s.id + '"></i>确认此分镜</button>' : ''}
-      ${b.url ? '<a href="' + Core.esc(b.url) + '" target="_blank" rel="noopener" class="ml-auto text-[11px] text-sky-600 hover:underline" data-name="sb-open-' + s.id + '">原图</a>' : ''}
-      <span class="text-[10px] text-slate-400 ${b.url ? 'hidden' : 'ml-auto'}" id="sb-msg-${s.id}" data-name="sb-msg-${s.id}"></span>
+    <div class="relative mx-4 mt-2 aspect-video overflow-hidden rounded-xl bg-slate-100">${img}</div>
+    <p class="mx-4 mt-2 line-clamp-2 min-h-[2rem] text-[11px] leading-4 text-slate-500">${Core.esc(scene)}</p>
+    ${dlg ? '<p class="mx-4 mt-1 line-clamp-1 text-[10px] text-slate-400">台词：' + Core.esc(dlg) + '</p>' : ''}
+    ${Core.isProcess(doc) ? `<p class="mx-4 mt-1 text-[10px] text-slate-400">阶段：${Core.stageLabel(s.stage) || '成品展示'} · 无人出镜 · 旁白</p>` : (doc.characters || []).length > 1 ? `<p class="mx-4 mt-1 text-[10px] text-slate-400">出场：${Core.esc(Core.shotCast(doc, s).map(c => c.name || '未命名').join('、')) || '空镜'} · 说话：${Core.esc(dlg ? Core.speakerName(doc, s) : '无口播')}</p>` : ''}
+    <div class="flex items-center gap-2 px-4 py-3">
+      <button type="button" class="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-[11px] font-medium text-sky-700 hover:bg-sky-100" data-gen="${s.id}" data-seg="${seg.id}"><i data-lucide="wand-2" class="h-3.5 w-3.5"></i>${b.url ? '重新生成' : '生成'}</button>
+      ${b.status === 'success' && !b.confirmed ? '<button type="button" class="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-emerald-700" data-confirm="' + s.id + '" data-seg="' + seg.id + '"><i data-lucide="check" class="h-3.5 w-3.5"></i>确认</button>' : ''}
+      ${b.url ? '<a href="' + Core.esc(b.url) + '" target="_blank" rel="noopener" class="ml-auto text-[11px] text-sky-600 hover:underline">原图</a>' : ''}
+      <span class="text-[10px] text-slate-400 ${b.url ? 'hidden' : 'ml-auto'}" id="sb-msg-${key}"></span>
     </div>
   </section>`;
 }
 function render() {
+  // 每次渲染前按当前段对齐图数组（段增删后自动补/删卡片）；UI.doc 加载时已对齐，这里兜底
+  (doc.shots || []).forEach(s => Core.alignStoryboards(s));
   document.getElementById('proj-chip').textContent = doc.name + '（' + doc.id + '）';
   const grid = document.getElementById('sb-grid');
-  document.getElementById('sb-empty').classList.toggle('hidden', doc.shots.length > 0);
-  grid.innerHTML = doc.shots.map(cardHtml).join('');
+  const total = doc.shots.reduce((a, s) => a + shotSegs(s).length, 0);
+  document.getElementById('sb-empty').classList.toggle('hidden', total > 0);
+  grid.innerHTML = doc.shots.map(s => shotSegs(s).map((seg, i) => cardHtml(s, seg, i)).join('')).join('');
   grid.querySelectorAll('[data-img]').forEach(el => el.onerror = () => UI.imgFail(el));
-  grid.querySelectorAll('[data-gen]').forEach(b => b.onclick = () => genOne(b.dataset.gen, b));
+  grid.querySelectorAll('[data-gen]').forEach(b => b.onclick = () => genOne(b.dataset.gen, b.dataset.seg, b));
   grid.querySelectorAll('[data-confirm]').forEach(b => b.onclick = () => {
-    try { doc = Core.confirmStoryboard(doc, b.dataset.confirm); render(); UI.stepper(doc, 7); UI.toast(b.dataset.confirm + ' 分镜已确认', 'success'); } catch (e) { UI.toast(e.message, 'error'); }
+    try { doc = Core.confirmSegStoryboard(doc, b.dataset.confirm, b.dataset.seg); render(); UI.stepper(doc, 7); UI.toast(b.dataset.confirm + ' ' + b.dataset.seg + ' 分镜已确认', 'success'); } catch (e) { UI.toast(e.message, 'error'); }
   });
-  const ok = doc.shots.filter(s => s.storyboard.confirmed).length;
-  document.getElementById('sb-progress').textContent = '已确认 ' + ok + ' / ' + doc.shots.length + ' 张分镜图';
-  const all = doc.shots.length > 0 && ok === doc.shots.length;
+  const ok = doc.shots.reduce((a, s) => a + (Array.isArray(s.storyboards) ? s.storyboards.filter(x => x && x.confirmed && x.url).length : 0), 0);
+  document.getElementById('sb-progress').textContent = '已确认 ' + ok + ' / ' + total + ' 张分镜图（按分镜编排段数）';
+  const all = total > 0 && ok === total;
   const banner = document.getElementById('ready-banner');
   banner.classList.toggle('hidden', !all); banner.classList.toggle('flex', all);
   UI.icons();
 }
-async function genOne(sid, btn) {
+async function genOne(sid, segId, btn) {
   if (!UI.needFdaiKey()) return;
   const s = Core.shotById(doc, sid);
   if (!s) return;
-  if (!s.prompt.text.trim()) { UI.toast(sid + ' 提示词为空，请先到页面 6 填写', 'error'); return; }
-  const msg = document.getElementById('sb-msg-' + sid);
+  const seg = shotSegs(s).find(g => g.id === segId);
+  if (!seg) return;
+  if (!String(seg.scene || seg.dialogue || s.scene || s.dialogue || '').trim()) { UI.toast(sid + ' ' + segId + ' 画面/台词为空，请先到页面 5 补填', 'error'); return; }
+  const key = cardKey(sid, segId);
+  const msg = document.getElementById('sb-msg-' + key);
   if (btn) UI.busy(btn, true, '生成中…');
   if (msg) msg.textContent = '生成中（约 10-60 秒）…';
   try {
-    const url = await API.genImage(s.prompt.text, refsFor(s), doc.basics.ratio);
+    const b = sbItem(s, segId);
+    const refs = refsFor(s);
+    const prompt = API.segmentStoryboardPrompt(doc, s, seg, refs.length > 0);
+    const url = await API.genImage(prompt, refs, doc.basics.ratio);
     if (msg) msg.textContent = '转存 R2 中…';
     const m = await Core.transferMedia(url, { projectId: doc.id, kind: 'storyboard' });
-    doc = Core.setStoryboard(doc, sid, m.url, { transferred: m.ok, srcUrl: m.srcUrl || '' });
+    doc = Core.setSegStoryboard(doc, sid, segId, m.url, { transferred: m.ok, srcUrl: m.srcUrl || '' });
     render(); UI.stepper(doc, 7);
-    if (!m.ok && !m.skipped) UI.toast(sid + ' 转存 R2 失败，已保留原链接：' + m.error + '（可在设置→数据与诊断补转存）', 'error');
+    if (!m.ok && !m.skipped) UI.toast(sid + ' ' + segId + ' 转存 R2 失败，已保留原链接：' + m.error + '（可在设置→数据与诊断补转存）', 'error');
     return true;
   } catch (e) {
-    s.storyboard.attempts++; Core.save(doc);
+    const s2 = Core.shotById(doc, sid); const b2 = sbItem(s2, segId); b2.attempts++; Core.save(doc);
     if (msg) msg.textContent = '失败：' + e.message.slice(0, 60);
-    UI.toast(sid + ' 生成失败：' + e.message, 'error');
+    UI.toast(sid + ' ' + segId + ' 生成失败：' + e.message, 'error');
     if (btn) UI.busy(btn, false);
     return false;
   }
@@ -125,28 +146,32 @@ async function genOne(sid, btn) {
 document.getElementById('btn-gen-all').onclick = async () => {
   if (running) return;
   if (!UI.needFdaiKey()) return;
-  const queue = doc.shots.filter(s => !s.storyboard.confirmed && s.prompt.text.trim());
-  if (!queue.length) { UI.toast('没有待生成的镜头（提示词为空会跳过）', 'error'); return; }
+  const queue = [];
+  doc.shots.forEach(s => shotSegs(s).forEach(g => {
+    const b = sbItem(s, g.id);
+    if (!b.confirmed && String(g.scene || g.dialogue || s.scene || s.dialogue || '').trim()) queue.push({ sid: s.id, segId: g.id });
+  }));
+  if (!queue.length) { UI.toast('没有待生成的分镜段（画面/台词为空会跳过）', 'error'); return; }
   running = true; stopFlag = false;
   document.getElementById('btn-stop').classList.remove('hidden');
   UI.toast('开始顺序生成 ' + queue.length + ' 张分镜图', 'success');
-  for (const s of queue) {
+  for (const it of queue) {
     if (stopFlag) break;
-    await genOne(s.id, null);
+    await genOne(it.sid, it.segId, null);
   }
   running = false;
   document.getElementById('btn-stop').classList.add('hidden');
   render();
   UI.toast(stopFlag ? '已停止' : '本轮生成结束，请逐张确认', 'success');
 };
-document.getElementById('btn-stop').onclick = () => { stopFlag = true; UI.toast('将在当前镜头完成后停止', 'success'); };
+document.getElementById('btn-stop').onclick = () => { stopFlag = true; UI.toast('将在当前分镜完成后停止', 'success'); };
 if (doc) {
   const q = '?id=' + encodeURIComponent(doc.id);
   document.getElementById('link-back').href = 'prompt.html' + q;
   document.getElementById('link-video').href = 'video.html' + q;
   document.getElementById('link-video-top').href = 'video.html' + q;
-  if (Core.isProcess(doc)) document.getElementById('sb-hint').textContent = '分镜图 = 该镜头的构图参考（视频 v2 引用为 @图片N）。过程展示模式自动携带本镜阶段参考图（原材料 / 制作过程）+ 成品主参考图保证产品与工艺一致性；提示词为空的镜头会跳过，请先回页面 6 填写。只保存返回 URL，过期可重新生成。';
-  if (Core.isKnowledge(doc)) document.getElementById('sb-hint').textContent = '分镜图 = 该镜头的构图参考（视频 v2 引用为 @图片N，编号只算本镜出场角色）。科普流量模式自动携带本镜出场角色定妆图保证人物一致，无产品参考图；提示词为空的镜头会跳过，请先回页面 6 填写。只保存返回 URL，过期可重新生成。';
+  if (Core.isProcess(doc)) document.getElementById('sb-hint').textContent = '分镜图按页面 5 的分镜编排逐段生成：一段一张。过程展示模式自动携带本镜阶段参考图（原材料/制作过程）+ 成品主参考图保证产品与工艺一致性；视频生成时该镜头全部段图一起作为构图参考下发。空画面的段会跳过。';
+  if (Core.isKnowledge(doc)) document.getElementById('sb-hint').textContent = '分镜图按页面 5 的分镜编排逐段生成：一段一张。科普流量模式自动携带本镜出场角色定妆图保证人物一致，无产品参考图；视频生成时该镜头全部段图一起作为构图参考下发。空画面的段会跳过。';
   UI.header(); UI.stepper(doc, 7); render();
 }
 </script>

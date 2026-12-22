@@ -21,7 +21,7 @@
     <h1 class="text-lg font-bold text-slate-800" data-name="page-title">分镜编排</h1>
     <span id="proj-chip" class="text-xs text-slate-500" data-name="project-chip"></span>
     <label class="ml-auto inline-flex items-center gap-1.5 text-xs text-slate-500" data-name="count-label">目标镜头数
-      <input id="f-count" type="number" min="1" max="20" value="2" title="每个镜头 = 一次视频生成产出的连续片段；镜头内分镜编排段数由 AI 按文案定，汇总成一条提示词；镜头越少越省生成费用；与页面 1 的目标镜头数量同步" class="w-16 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-600 focus:border-sky-400 focus:outline-none" data-name="count-input">
+      <input id="f-count" type="number" min="1" max="20" value="2" title="每个镜头 = 一次视频生成产出的连续片段；镜头内分镜编排段数由 AI 按文案定（每镜最多 5 段），汇总成一条提示词；镜头越少越省生成费用；与页面 1 的目标镜头数量同步" class="w-16 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-600 focus:border-sky-400 focus:outline-none" data-name="count-input">
       <span id="count-hint" class="text-[11px] text-slate-400" data-name="count-hint"></span>
     </label>
     <button id="btn-split" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-medium text-white hover:bg-violet-700" data-name="split-btn"><i data-lucide="sparkles" class="h-4 w-4" data-name="split-btn-icon"></i>AI 导演分镜</button>
@@ -112,8 +112,8 @@ function rowHtml(s) {
     <div class="mt-3 rounded-xl border border-sky-100 bg-sky-50/30 p-3" data-name="segs-wrap-${s.id}">
       <div class="mb-2 flex flex-wrap items-center gap-2" data-name="segs-head-${s.id}">
         <span class="text-[11px] font-bold text-slate-600" data-name="segs-title-${s.id}">分镜编排（本镜头内连续分段，汇总成一条提示词生成这段视频）</span>
-        <span class="text-[10px] text-slate-400" data-name="segs-count-${s.id}">${(s.segments || []).length} 段</span>
-        <button type="button" class="ml-auto inline-flex items-center gap-1 rounded border border-sky-200 bg-white px-2 py-1 text-[10px] text-sky-600 hover:bg-sky-50" data-addseg="${s.id}" data-name="seg-add-${s.id}"><i data-lucide="plus" class="h-3 w-3"></i>加分镜编排</button>
+        <span class="text-[10px] text-slate-400" data-name="segs-count-${s.id}">${(s.segments || []).length} / ${Core.SEG_MAX} 段</span>
+        <button type="button" class="ml-auto inline-flex items-center gap-1 rounded border ${(s.segments || []).length >= Core.SEG_MAX ? 'border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed' : 'border-sky-200 bg-white text-sky-600 hover:bg-sky-50'}" data-addseg="${s.id}" data-name="seg-add-${s.id}" ${(s.segments || []).length >= Core.SEG_MAX ? 'disabled title="每镜最多 ' + Core.SEG_MAX + ' 段"' : ''}><i data-lucide="plus" class="h-3 w-3"></i>加分镜编排</button>
       </div>
       <div class="grid gap-2" data-name="seg-list-${s.id}">${segs || '<p class="text-[11px] text-slate-400" data-name="seg-empty-' + s.id + '">暂无分镜编排，点「加分镜编排」或「AI 导演分镜」。</p>'}</div>
     </div>
@@ -152,6 +152,7 @@ function render() {
       const shot = doc.shots.find(s => s.id === b.dataset.addseg);
       if (!shot) return;
       const segs = JSON.parse(JSON.stringify(shot.segments || []));
+      if (segs.length >= Core.SEG_MAX) { UI.toast('每个镜头最多 ' + Core.SEG_MAX + ' 段分镜编排', 'error'); return; }
       const lastEnd = segs.length ? Number(segs[segs.length - 1].end) || 0 : 0;
       segs.push(Core.newSegment(segs.length + 1, { start: lastEnd, end: lastEnd + 5 }));
       doc = Core.saveShot(doc, { id: shot.id, duration: shot.duration, note: shot.note, segments: segs });
@@ -249,6 +250,7 @@ document.getElementById('btn-split').onclick = async (ev) => {
     const nameToId = {}; (doc.characters || []).forEach(c => { if (c.name) nameToId[c.name] = c.id; });
     const allIds = (doc.characters || []).map(c => c.id);
     const process = Core.isProcess(doc);
+    let overSeg = 0; // AI 返回的超额段数（超过每镜头 Core.SEG_MAX 段被截断）
     const shots = arr.slice(0, 20).map((x, i) => {
       let ids = process ? [] : (Array.isArray(x.characters) ? x.characters : []).map(nm => nameToId[String(nm).trim()]).filter(Boolean);
       if (!process && !ids.length && !Array.isArray(x.characters)) ids = allIds.slice(); // AI 未给出场角色时默认全部
@@ -266,13 +268,17 @@ document.getElementById('btn-split').onclick = async (ev) => {
         });
       });
       if (!segs.length) segs = [Core.newSegment(1, { start: 0, end: dur, dialogue: String(x.dialogue || '').trim(), scene: String(x.scene || '').trim() })]; // AI 未给分段时退化为单段
+      if (segs.length > Core.SEG_MAX) overSeg += segs.length - Core.SEG_MAX; // 统计被截断的段数供提示
+      segs = Core.clampSegments(segs); // 每镜头最多 Core.SEG_MAX 段（AI 超额时兜底截断，重排编号）
       const shot = Core.newShot(i + 1, { duration: dur, characterIds: ids, speaker, stage, segments: segs });
       Core.normalizeSegmentTimes(shot); // 时间轴归一化到镜头时长（0 起连续覆盖）
       Core.syncShotFromSegments(shot); // 派生镜头层台词/画面供语速检查与摘要
       return shot;
     });
     doc = Core.setShots(doc, shots);
-    render(); UI.stepper(doc, 5); UI.toast('已生成 ' + shots.length + ' 个镜头（每个镜头 = 1 段视频），共 ' + shots.reduce((a, s) => a + s.segments.length, 0) + ' 段分镜编排，请核对时长与内容', 'success');
+    render(); UI.stepper(doc, 5);
+    UI.toast('已生成 ' + shots.length + ' 个镜头（每个镜头 = 1 段视频），共 ' + shots.reduce((a, s) => a + s.segments.length, 0) + ' 段分镜编排（每镜最多 ' + Core.SEG_MAX + ' 段），请核对时长与内容', 'success');
+    if (overSeg) UI.toast('AI 有 ' + overSeg + ' 段超出每镜头 ' + Core.SEG_MAX + ' 段上限，已自动截断，请核对镜头内容是否完整', 'error');
   } catch (e) { UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
 };
 document.getElementById('btn-next').onclick = () => {

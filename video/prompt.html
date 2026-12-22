@@ -31,19 +31,13 @@
   <div id="prompt-grid" class="grid gap-4 lg:grid-cols-3" data-name="prompt-grid">
     <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm lg:col-span-2" data-name="editor-card">
       <div class="mb-3 flex flex-wrap items-center gap-2" data-name="editor-toolbar">
-        <h2 class="flex items-center gap-2 text-sm font-bold text-slate-800" data-name="editor-title"><i data-lucide="pen-line" class="h-4 w-4 text-sky-600" data-name="editor-title-icon"></i>提示词 <span id="cur-shot-id" class="rounded-lg bg-slate-800 px-2 py-0.5 text-xs text-white" data-name="cur-shot-id"></span></h2>
+        <h2 class="flex items-center gap-2 text-sm font-bold text-slate-800" data-name="editor-title"><i data-lucide="pen-line" class="h-4 w-4 text-sky-600" data-name="editor-title-icon"></i>分镜提示词 <span id="cur-shot-id" class="rounded-lg bg-slate-800 px-2 py-0.5 text-xs text-white" data-name="cur-shot-id"></span></h2>
         <span id="prompt-status" data-name="prompt-status"></span>
-        <button id="btn-template" type="button" class="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="template-btn"><i data-lucide="file-code-2" class="h-4 w-4" data-name="template-btn-icon"></i>模板填充</button>
-        <button id="btn-ai" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-medium text-white hover:bg-violet-700" data-name="ai-btn"><i data-lucide="sparkles" class="h-4 w-4" data-name="ai-btn-icon"></i>AI 优化</button>
-        <button id="btn-snap" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="snap-btn"><i data-lucide="bookmark-plus" class="h-4 w-4" data-name="snap-btn-icon"></i>存快照</button>
+        <button id="btn-aggregate" type="button" class="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-700 hover:bg-indigo-100" data-name="aggregate-btn"><i data-lucide="eye" class="h-4 w-4" data-name="aggregate-btn-icon"></i>查看聚合提示词</button>
+        <button id="btn-fill-all" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="fill-all-btn"><i data-lucide="wand-2" class="h-4 w-4" data-name="fill-all-btn-icon"></i>一键填充全部段</button>
       </div>
-      <textarea id="f-prompt" rows="12" placeholder="描述画面主体、动作、运镜、氛围；模板已含起始/结束画面、一致性锚点与负面约束。v2 接口用 @图片N 引用参考图（顺序见右侧「参考图口径」）。可先点「模板填充」再修改。" class="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm leading-6 focus:border-sky-400 focus:outline-none" data-name="prompt-textarea"></textarea>
-      <div class="mt-3 flex flex-wrap items-center gap-3" data-name="editor-meta">
-        <span id="dirty-hint" class="hidden text-xs text-amber-600" data-name="dirty-hint">内容已修改，请保存</span>
-        <button id="btn-save" type="button" class="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-4 py-2 text-xs font-medium text-sky-700 hover:bg-sky-100" data-name="save-btn"><i data-lucide="save" class="h-4 w-4" data-name="save-btn-icon"></i>保存草稿</button>
-        <button id="btn-confirm" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-4 py-2 text-xs font-medium text-white hover:bg-sky-700" data-name="confirm-btn"><i data-lucide="check" class="h-4 w-4" data-name="confirm-btn-icon"></i>确认提示词</button>
-      </div>
-      <div id="snap-list" class="mt-4" data-name="snap-list"></div>
+      <p id="seg-hint" class="mb-3 text-[11px] leading-5 text-slate-500" data-name="seg-hint">提示词按第五步的分镜编排逐段编辑，与第七步分镜图、第八步视频一一对应。每段独立保存与确认；视频生成时自动按段序聚合成一条完整镜头提示词。改了提示词会使本镜已生成的分镜图与视频失效，需重新生成。</p>
+      <div id="seg-list" class="grid gap-3" data-name="seg-list"></div>
     </section>
     <aside class="grid content-start gap-4" data-name="side-col">
       <section class="rounded-2xl border border-sky-100 bg-white p-5 shadow-sm" data-name="shot-info-card">
@@ -75,19 +69,126 @@
 let doc = UI.doc();
 const params = new URLSearchParams(location.search);
 let sid = params.get('shot') || (doc && doc.shots.length ? doc.shots[0].id : '');
-const ta = document.getElementById('f-prompt');
 function shot() { return Core.shotById(doc, sid); }
 function pageUrl(id) { return 'prompt.html?id=' + encodeURIComponent(doc.id) + '&shot=' + id; }
+const v2 = () => (Core.activeVideoProfile() || {}).videoMode !== 'v1'; // 与生成接口默认一致：未设 v1 即 v2
+/* 当前镜头的段列表：有编排段用 segments；无编排段的旧镜头退化为单段（用镜头级字段伪装），保证每段都有卡片 */
+function segsOf(s) {
+  const segs = Array.isArray(s.segments) && s.segments.length ? s.segments
+    : [{ id: 'G01', start: 0, end: Number(s.duration) || 5, dialogue: s.dialogue || '', scene: s.scene || '', shotSize: s.shotSize || '', camera: s.camera || '', lighting: s.lighting || '', transition: s.transition || '', emotion: s.emotion || '', ambient: s.ambient || '' }];
+  return segs;
+}
+function segText(g, i) { return API.segmentVideoPrompt(doc, shot(), g, i); }
+/* 把 DOM 中所有段 textarea 的值收集回数据（切换镜头 / 点下一步 / 保存前调用） */
+function collectSegTexts() {
+  const s = shot(); if (!s) return false;
+  const segs = segsOf(s); const edits = [];
+  segs.forEach((g, i) => {
+    const el = document.getElementById('seg-ta-' + i); if (!el) return;
+    const it = Core.promptSegById(s, g.id);
+    if (it && it.text !== el.value.trim()) edits.push({ id: g.id, text: el.value.trim() });
+  });
+  edits.forEach(e => { doc = Core.setPromptSegText(doc, sid, e.id, e.text); });
+  return edits.length > 0;
+}
+function renderSegs() {
+  const s = shot(); const box = document.getElementById('seg-list'); if (!s || !box) return;
+  const segs = segsOf(s);
+  box.innerHTML = segs.map((g, i) => {
+    const it = Core.promptSegById(s, g.id) || { text: '', status: 'draft', snapshots: [] };
+    const ok = it.status === 'confirmed' && String(it.text || '').trim();
+    const dlg = String(g.dialogue || '').trim();
+    const detail = [g.shotSize, g.camera, g.lighting, g.transition].filter(Boolean).join(' ｜ ') || '默认中景平视';
+    const snaps = (it.snapshots || []).length
+      ? '<div class="mt-1.5 flex flex-wrap items-center gap-1.5" data-name="seg-snaps-' + i + '">' + it.snapshots.map(sn => '<span class="inline-flex items-center gap-1 rounded-md bg-slate-50 px-1.5 py-0.5 text-[10px] text-slate-500">' + Core.esc(sn.id.replace('SEG-SNAP-', '快照')) + ' · ' + Core.fmt(sn.savedAt) + '<button type="button" class="text-sky-600 hover:underline" data-seg-restore="' + i + '" data-snap="' + Core.esc(sn.id) + '">恢复</button><button type="button" class="text-rose-500 hover:underline" data-seg-snapdel="' + i + '" data-snap="' + Core.esc(sn.id) + '">删</button></span>').join('') + '</div>'
+      : '';
+    return `
+    <section class="rounded-xl border ${ok ? 'border-emerald-200 bg-emerald-50/30' : 'border-slate-200 bg-white'} p-3 shadow-sm" data-name="seg-card-${i}">
+      <div class="mb-2 flex flex-wrap items-center gap-2">
+        <span class="rounded-lg bg-slate-800 px-2 py-0.5 text-[11px] font-bold text-white" data-name="seg-id-${i}">${Core.esc(g.id || ('第' + (i + 1) + '段'))}</span>
+        <span class="text-[11px] text-slate-500" data-name="seg-time-${i}">${g.start}–${g.end}秒 · ${Number(g.end) - Number(g.start)}s</span>
+        ${ok ? '<span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] text-emerald-700" data-name="seg-ok-' + i + '">已确认</span>' : '<span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-500" data-name="seg-draft-' + i + '">草稿</span>'}
+        <span class="ml-auto text-[10px] text-slate-400" data-name="seg-msg-${i}"></span>
+      </div>
+      <p class="mb-1 text-[11px] leading-5 text-slate-600" data-name="seg-scene-${i}"><span class="font-medium text-slate-500">画面：</span>${Core.esc(String(g.scene || '').trim() || dlg || '—')}</p>
+      ${dlg ? '<p class="mb-2 text-[11px] leading-5 text-slate-600" data-name="seg-dlg-' + i + '"><span class="font-medium text-slate-500">' + (Core.isProcess(doc) ? '旁白' : '台词') + '：</span>' + Core.esc(dlg) + '</p>' : ''}
+      <p class="mb-2 text-[10px] text-slate-400" data-name="seg-dir-${i}">${Core.esc(detail)}</p>
+      <textarea id="seg-ta-${i}" rows="5" placeholder="这一段的视频叙事提示词；点「模板」生成后可修改" class="w-full rounded-lg border ${ok ? 'border-emerald-200' : 'border-slate-200'} bg-white px-3 py-2 text-xs leading-5 focus:border-sky-400 focus:outline-none" data-name="seg-textarea-${i}">${Core.esc(it.text || '')}</textarea>
+      <div class="mt-2 flex flex-wrap items-center gap-1.5" data-name="seg-ops-${i}">
+        <button type="button" class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-600 hover:border-sky-300" data-seg-tpl="${i}" data-name="seg-tpl-${i}"><i data-lucide="file-code-2" class="h-3.5 w-3.5" data-name="seg-tpl-icon-${i}"></i>模板</button>
+        <button type="button" class="inline-flex items-center gap-1 rounded-lg bg-violet-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-violet-700" data-seg-ai="${i}" data-name="seg-ai-${i}"><i data-lucide="sparkles" class="h-3.5 w-3.5" data-name="seg-ai-icon-${i}"></i>AI 优化</button>
+        <button type="button" class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-600 hover:border-sky-300" data-seg-snap="${i}" data-name="seg-snap-${i}"><i data-lucide="bookmark-plus" class="h-3.5 w-3.5" data-name="seg-snap-icon-${i}"></i>快照</button>
+        <button type="button" class="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2 py-1 text-[11px] font-medium text-sky-700 hover:bg-sky-100" data-seg-save="${i}" data-name="seg-save-${i}"><i data-lucide="save" class="h-3.5 w-3.5" data-name="seg-save-icon-${i}"></i>保存</button>
+        <button type="button" class="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-sky-700" data-seg-confirm="${i}" data-name="seg-confirm-${i}"><i data-lucide="check" class="h-3.5 w-3.5" data-name="seg-confirm-icon-${i}"></i>确认本段</button>
+      </div>
+      ${snaps}
+    </section>`;
+  }).join('');
+  bindSegEvents(segs);
+  UI.icons();
+}
+function bindSegEvents(segs) {
+  const box = document.getElementById('seg-list');
+  const taOf = i => document.getElementById('seg-ta-' + i);
+  const msg = (i, t) => { const el = document.getElementById('seg-msg-' + i); if (el) el.textContent = t; };
+  box.querySelectorAll('[data-seg-tpl]').forEach(b => b.onclick = () => { const i = +b.dataset.segTpl; taOf(i).value = segText(segs[i], i); msg(i, '模板已填入，保存后生效'); });
+  box.querySelectorAll('[data-seg-save]').forEach(b => b.onclick = () => {
+    const i = +b.dataset.segSave; const s = shot(); const it = Core.promptSegById(s, segs[i].id);
+    if (!it) return;
+    doc = Core.setPromptSegText(doc, sid, segs[i].id, taOf(i).value.trim());
+    renderSegs(); renderStatus(); UI.stepper(doc, 6); UI.toast('第 ' + (i + 1) + ' 段提示词已保存', 'success');
+  });
+  box.querySelectorAll('[data-seg-confirm]').forEach(b => b.onclick = () => {
+    const i = +b.dataset.segConfirm; const s = shot(); const it = Core.promptSegById(s, segs[i].id);
+    if (!it) return;
+    if (it.text !== taOf(i).value.trim()) doc = Core.setPromptSegText(doc, sid, segs[i].id, taOf(i).value.trim());
+    try { doc = Core.confirmPromptSeg(doc, sid, segs[i].id); renderSegs(); renderStatus(); UI.stepper(doc, 6); UI.toast('第 ' + (i + 1) + ' 段已确认', 'success'); }
+    catch (e) { UI.toast(e.message, 'error'); }
+  });
+  box.querySelectorAll('[data-seg-snap]').forEach(b => b.onclick = () => {
+    const i = +b.dataset.segSnap; const s = shot(); const it = Core.promptSegById(s, segs[i].id);
+    if (!it) return;
+    if (it.text !== taOf(i).value.trim()) doc = Core.setPromptSegText(doc, sid, segs[i].id, taOf(i).value.trim());
+    doc = Core.snapshotPromptSeg(doc, sid, segs[i].id); renderSegs(); UI.toast('第 ' + (i + 1) + ' 段快照已保存', 'success');
+  });
+  box.querySelectorAll('[data-seg-restore]').forEach(b => b.onclick = () => {
+    const i = +b.dataset.segRestore;
+    doc = Core.restorePromptSegSnapshot(doc, sid, segs[i].id, b.dataset.snap); renderSegs(); UI.stepper(doc, 6); UI.toast('已恢复快照', 'success');
+  });
+  box.querySelectorAll('[data-seg-snapdel]').forEach(b => b.onclick = async () => {
+    const i = +b.dataset.segSnapdel;
+    const ok = await UI.confirm({ title: '删除该段快照？', body: '删除后不可恢复', ok: '删除', danger: true }); if (!ok) return;
+    doc = Core.deletePromptSegSnapshot(doc, sid, segs[i].id, b.dataset.snap); renderSegs(); UI.toast('快照已删除', 'success');
+  });
+  box.querySelectorAll('[data-seg-ai]').forEach(b => b.onclick = async () => {
+    const i = +b.dataset.segAi; if (!UI.needFdaiKey()) return;
+    const base = taOf(i).value.trim() || segText(segs[i], i);
+    UI.busy(b, true, 'AI 优化中…');
+    try {
+      const out = await API.aiChat([{ role: 'user', content: API.segmentPromptOptimizePrompt(doc, shot(), segs[i], i, base) }]);
+      taOf(i).value = String(out || '').trim(); msg(i, 'AI 已优化，保存后生效');
+    } catch (e) { UI.toast(e.message, 'error'); } finally { UI.busy(b, false); }
+  });
+}
+function renderStatus() {
+  const s = shot(); if (!s) return;
+  const segs = segsOf(s);
+  const okSegs = segs.filter(g => { const it = Core.promptSegById(s, g.id); return it && it.status === 'confirmed' && String(it.text || '').trim(); }).length;
+  document.getElementById('prompt-status').innerHTML = Core.promptDone(s)
+    ? '<span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-700" data-name="prompt-ok-badge">全部段已确认</span>'
+    : '<span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-500" data-name="prompt-draft-badge">已确认 ' + okSegs + ' / ' + segs.length + ' 段</span>';
+  const totalSegs = doc.shots.reduce((a, x) => a + segsOf(x).length, 0);
+  const doneSegs = doc.shots.reduce((a, x) => { const ss = segsOf(x); return a + ss.filter(g => { const it = Core.promptSegById(x, g.id); return it && it.status === 'confirmed' && String(it.text || '').trim(); }).length; }, 0);
+  document.getElementById('confirm-progress').textContent = '已确认 ' + doneSegs + ' / ' + totalSegs + ' 段提示词（' + doc.shots.filter(x => Core.promptDone(x)).length + '/' + doc.shots.length + ' 镜头完成）';
+}
 function render() {
   const s = shot();
   if (!s) { document.getElementById('shot-info').innerHTML = '<p class="text-slate-400" data-name="no-shot">暂无镜头，请先到分镜编排添加。</p>'; return; }
   document.getElementById('proj-chip').textContent = doc.name + '（' + doc.id + '）';
   document.getElementById('cur-shot-id').textContent = s.id;
-  document.getElementById('prompt-status').innerHTML = s.prompt.status === 'confirmed'
-    ? '<span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-700" data-name="prompt-ok-badge">已确认</span>'
-    : '<span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-500" data-name="prompt-draft-badge">草稿</span>';
   const castNames = Core.shotCast(doc, s).map(c => c.name || '未命名').join('、');
   const process = Core.isProcess(doc);
+  const segs = segsOf(s);
   document.getElementById('shot-info').innerHTML = `
     <div data-name="info-dur"><dt class="font-medium text-slate-500" data-name="info-dur-t">时长</dt><dd class="text-slate-700" data-name="info-dur-v">${s.duration} 秒</dd></div>
     <div data-name="info-cast"><dt class="font-medium text-slate-500" data-name="info-cast-t">出场角色</dt><dd class="text-slate-700" data-name="info-cast-v">${process ? '无人出镜（手部操作除外）' : (Core.esc(castNames) || '无（产品空镜）')}</dd></div>
@@ -96,8 +197,8 @@ function render() {
     <div data-name="info-dlg"><dt class="font-medium text-slate-500" data-name="info-dlg-t">${process ? '旁白台词' : '口播台词'}</dt><dd class="text-slate-700" data-name="info-dlg-v">${Core.esc(s.dialogue) || '—'}</dd></div>
     <div data-name="info-scene"><dt class="font-medium text-slate-500" data-name="info-scene-t">画面描述</dt><dd class="text-slate-700" data-name="info-scene-v">${Core.esc(s.scene) || '—'}</dd></div>
     <div data-name="info-note"><dt class="font-medium text-slate-500" data-name="info-note-t">备注</dt><dd class="text-slate-700" data-name="info-note-v">${Core.esc(s.note) || '—'}</dd></div>
-    <div data-name="info-dir"><dt class="font-medium text-slate-500" data-name="info-dir-t">分镜编排（${(s.segments || []).length || 1} 段，汇总生成 ${s.duration} 秒视频）</dt><dd class="text-slate-700" data-name="info-dir-v">${(s.segments || []).length ? (s.segments || []).map(g => Core.esc(g.id + ' ' + g.start + '–' + g.end + '秒：' + ([g.shotSize, g.camera, g.lighting, g.transition].filter(Boolean).join(' ｜ ') || '默认中景平视'))).join('<br>') : Core.esc([s.shotSize, s.camera, s.lighting, s.transition].filter(Boolean).join(' ｜ ') || '—（可在分镜编排填写，模板自动融入）')}</dd></div>`;
-  document.getElementById('shot-nav').innerHTML = doc.shots.map(x => `<a href="${pageUrl(x.id)}" class="rounded-full px-2.5 py-1 text-[11px] font-medium ${x.id === sid ? 'bg-sky-600 text-white' : x.prompt.status === 'confirmed' ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}" data-name="nav-${x.id}">${x.id}</a>`).join('');
+    <div data-name="info-dir"><dt class="font-medium text-slate-500" data-name="info-dir-t">分镜编排（${segs.length} 段 → ${segs.length} 条段提示词 → 1 条视频）</dt><dd class="text-slate-700" data-name="info-dir-v">${segs.map(g => Core.esc(g.id + ' ' + g.start + '–' + g.end + '秒：' + ([g.shotSize, g.camera, g.lighting, g.transition].filter(Boolean).join(' ｜ ') || '默认中景平视'))).join('<br>')}</dd></div>`;
+  document.getElementById('shot-nav').innerHTML = doc.shots.map(x => `<a href="${pageUrl(x.id)}" class="rounded-full px-2.5 py-1 text-[11px] font-medium ${x.id === sid ? 'bg-sky-600 text-white' : Core.promptDone(x) ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}" data-name="nav-${x.id}">${x.id}</a>`).join('');
   const idx = doc.shots.findIndex(x => x.id === sid);
   const prev = doc.shots[idx - 1], next = doc.shots[idx + 1];
   const lp = document.getElementById('link-prev'), ln = document.getElementById('link-next');
@@ -105,10 +206,7 @@ function render() {
   ln.href = next ? pageUrl(next.id) : 'storyboard.html?id=' + encodeURIComponent(doc.id);
   lp.innerHTML = '<i data-lucide="arrow-left" class="h-4 w-4" data-name="prev-icon"></i>' + (prev ? '上一镜头 ' + prev.id : '回分镜编排');
   ln.innerHTML = (next ? '下一镜头 ' + next.id : '去分镜图生成') + '<i data-lucide="arrow-right" class="h-4 w-4" data-name="next-link-icon"></i>';
-  const done = doc.shots.filter(x => x.prompt.status === 'confirmed').length;
-  document.getElementById('confirm-progress').textContent = '已确认 ' + done + ' / ' + doc.shots.length + ' 个镜头提示词';
-  document.getElementById('dirty-hint').classList.toggle('hidden', ta.value === s.prompt.text);
-  renderRefs(); renderSnaps(); UI.icons();
+  renderSegs(); renderStatus(); renderRefs(); UI.icons();
 }
 /* 参考图口径唯一来源 Core.shotRefPlan：角色定妆图(按出场顺序) + 过程阶段参考图 + 产品主参考 + 分镜构图，与实际下发编号严格一致 */
 function renderRefs() {
@@ -126,64 +224,36 @@ function renderRefs() {
   lines.push('· 编号与参考图实际下发顺序一致；v1（veo/omni）不支持 @引用，模板会自动去掉前缀');
   el.innerHTML = lines.map((t, i) => '<li data-name="ref-rule-' + (i + 1) + '">' + Core.esc(t) + '</li>').join('');
 }
-function renderSnaps() {
-  const s = shot(); const el = document.getElementById('snap-list');
-  if (!s || !s.prompt.snapshots.length) { el.innerHTML = ''; return; }
-  el.innerHTML = '<p class="mb-1.5 text-xs font-medium text-slate-500" data-name="snap-title">提示词快照</p><div class="flex flex-wrap gap-2" data-name="snap-chips">' + s.prompt.snapshots.map(sn => `<span class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-600" data-name="snap-${sn.id}">${sn.id} · ${Core.fmt(sn.savedAt)}<button type="button" class="text-sky-600 hover:underline" data-view="${sn.id}" data-name="snap-view-${sn.id}">查看</button><button type="button" class="text-rose-500 hover:underline" data-del="${sn.id}" data-name="snap-del-${sn.id}">删除</button></span>`).join('') + '</div>';
-  el.querySelectorAll('[data-view]').forEach(b => b.onclick = () => {
-    const sn = shot().prompt.snapshots.find(x => x.id === b.dataset.view);
-    if (!sn) return;
-    UI.modal('<h3 class="mb-2 text-sm font-bold text-slate-800" data-name="snap-modal-title">' + Core.esc(sn.id) + ' · ' + Core.fmt(sn.savedAt) + '</h3><pre class="whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-xs leading-5 text-slate-700" style="max-height:400px;overflow-y:auto" data-name="snap-modal-text">' + Core.esc(sn.text) + '</pre>');
-  });
-  el.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
-    const ok = await UI.confirm({ title: '删除该提示词快照？', body: '删除后不可恢复', ok: '删除', danger: true });
-    if (!ok) return;
-    doc = Core.deletePromptSnapshot(doc, sid, b.dataset.del);
-    renderSnaps(); UI.toast('快照已删除', 'success');
-  });
-}
-function saveDraft() {
-  const s = shot(); if (!s) throw new Error('镜头不存在');
-  doc = Core.savePromptText(doc, sid, ta.value.trim());
-  render(); UI.stepper(doc, 6);
-}
-document.getElementById('btn-template').onclick = () => {
+/* 查看聚合提示词：按段序聚合成一条完整镜头提示词（视频生成实际用的文本），只读预览 */
+document.getElementById('btn-aggregate').onclick = () => {
   const s = shot(); if (!s) return;
-  ta.value = API.shotVideoPrompt(doc, s, (Core.activeVideoProfile() || {}).videoMode === 'v2');
-  render(); UI.toast('模板已填充，可直接修改', 'success');
+  const txt = API.assembleShotPrompt(doc, s, v2());
+  UI.modal('<h3 class="mb-2 text-sm font-bold text-slate-800" data-name="agg-modal-title">' + Core.esc(s.id) + ' · 聚合提示词（视频生成实际使用，' + segsOf(s).length + ' 段合成一条视频）</h3><pre class="whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-xs leading-5 text-slate-700" style="max-height:460px;overflow-y:auto" data-name="agg-modal-text">' + Core.esc(txt) + '</pre><p class="mt-2 text-[11px] text-slate-400">此文本由各段提示词自动聚合，无需手动编辑；修改请回到对应段。</p>');
 };
-document.getElementById('btn-save').onclick = () => { try { saveDraft(); UI.toast('提示词草稿已保存', 'success'); } catch (e) { UI.toast(e.message, 'error'); } };
-document.getElementById('btn-snap').onclick = () => { try { saveDraft(); doc = Core.snapshotPrompt(doc, sid); renderSnaps(); UI.toast('快照已保存', 'success'); } catch (e) { UI.toast(e.message, 'error'); } };
-document.getElementById('btn-ai').onclick = async (ev) => {
-  const btn = ev.currentTarget; const s = shot(); if (!s) return;
-  try {
-    UI.busy(btn, true, 'AI 优化中…');
-    const base = ta.value.trim() || API.shotVideoPrompt(doc, s, (Core.activeVideoProfile() || {}).videoMode === 'v2');
-    ta.value = await API.aiChat([{ role: 'user', content: API.promptOptimizePrompt(doc, s, base) }]);
-    saveDraft(); UI.toast('AI 已优化，请核对后确认', 'success');
-  } catch (e) { UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
+/* 一键填充全部段：把当前镜头所有空段按模板填入（已填的不覆盖） */
+document.getElementById('btn-fill-all').onclick = () => {
+  const s = shot(); if (!s) return;
+  const segs = segsOf(s); let n = 0;
+  segs.forEach((g, i) => {
+    const it = Core.promptSegById(s, g.id);
+    if (it && !String(it.text || '').trim()) { doc = Core.setPromptSegText(doc, sid, g.id, segText(g, i)); n++; }
+  });
+  renderSegs(); renderStatus(); UI.stepper(doc, 6);
+  UI.toast(n ? '已按模板填充 ' + n + ' 段' : '没有空段需要填充', 'success');
 };
-document.getElementById('btn-confirm').onclick = () => {
-  try {
-    saveDraft();
-    doc = Core.confirmPrompt(doc, sid);
-    render(); UI.toast(sid + ' 提示词已确认', 'success');
-    const next = doc.shots.find(x => x.prompt.status !== 'confirmed');
-    if (next && next.id !== sid) setTimeout(() => location.href = pageUrl(next.id), 500);
-  } catch (e) { UI.toast(e.message, 'error'); }
-};
-ta.addEventListener('input', () => { const s = shot(); if (s) document.getElementById('dirty-hint').classList.toggle('hidden', ta.value === s.prompt.text); });
-/* 点「下一步：分镜图生成」时，把未填写的镜头提示词按模板自动补全为草稿：
+/* 点「下一步：分镜图生成」时，把未填写的段提示词按模板自动补全为草稿：
  * 第六步完成态如实点亮，第七步不会因提示词为空而全部跳过；已填写/已确认的不覆盖 */
 function fillEmptyPrompts() {
-  const s = shot();
-  if (s && ta.value.trim() && ta.value !== s.prompt.text) saveDraft(); // 先保住当前镜头未保存的手改
-  const v2 = (Core.activeVideoProfile() || {}).videoMode !== 'v1'; // 与生成接口默认一致：未设 v1 即 v2
+  collectSegTexts(); // 先保住当前镜头未保存的手改
   let n = 0;
   doc.shots.forEach(x => {
-    if (!x.prompt.text.trim()) { doc = Core.savePromptText(doc, x.id, API.shotVideoPrompt(doc, x, v2)); n++; }
+    const segs = segsOf(x);
+    segs.forEach((g, i) => {
+      const it = Core.promptSegById(x, g.id);
+      if (it && !String(it.text || '').trim()) { doc = Core.setPromptSegText(doc, x.id, g.id, API.segmentVideoPrompt(doc, x, g, i)); n++; }
+    });
   });
-  if (n) UI.toast('已按分镜模板自动补全 ' + n + ' 个空提示词（草稿，可回本页修改后再确认）', 'success');
+  if (n) UI.toast('已按分镜模板自动补全 ' + n + ' 段提示词（草稿，可回本页修改后再确认）', 'success');
   return n;
 }
 function goStoryboard(e) {
@@ -195,6 +265,8 @@ document.getElementById('link-storyboard').onclick = goStoryboard;
 document.getElementById('link-next').onclick = (e) => {
   if (String(document.getElementById('link-next').href).indexOf('storyboard.html') === 0) goStoryboard(e);
 };
+/* 切换镜头前先收集当前段的手改 */
+document.getElementById('shot-nav').addEventListener('click', () => { try { collectSegTexts(); } catch (e) { /* 忽略 */ } });
 if (doc) {
   UI.header(); UI.stepper(doc, 6);
   document.getElementById('proj-chip').textContent = doc.name + '（' + doc.id + '）';
@@ -210,7 +282,8 @@ if (doc) {
     if (!shot()) sid = doc.shots[0].id;
     const s = shot();
     if (s) {
-      ta.value = s.prompt.text;
+      // 首次进入若段提示词为空但聚合 text 有旧数据，alignPrompts 已在 UI.doc 迁移；这里兜底触发一次
+      Core.alignPrompts(s);
       document.getElementById('link-edit-shot').href = 'shots.html?id=' + encodeURIComponent(doc.id);
       document.getElementById('link-storyboard').href = 'storyboard.html?id=' + encodeURIComponent(doc.id);
       render();

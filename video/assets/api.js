@@ -510,7 +510,7 @@ ${shortReq}
     const t = Number(doc.basics.durationTarget) || 30;
     const r = Core.shotCountRange();
     const n = Core.clamp(Math.round(Number(doc.basics.shotCount) || r.def), r.min, r.max);
-    const countReq = `目标镜头数：${n} 个（用户设定，必须严格输出 ${n} 个镜头，不多不少）。这里「镜头」=最终单独调用一次视频模型生成的连续视频片段。每个镜头时长在 ${Core.SHOT_DUR_MIN}-${Core.SHOT_DUR_MAX} 秒内由你按文案叙事需要分配，各镜头 duration 之和应接近 ${t} 秒；镜头数少时单镜可以很长（如 30 秒、60 秒），靠镜内多分几段分镜编排把内容讲完整，严禁为缩短单镜而压缩总时长或删减剧情。每个镜头内部再按文案拆成若干「分镜编排」分段（segments）：分段数量由你按内容节拍定（每段约 3-10 秒，内容简单可 1 段，长镜头按节拍多分几段），各段带相对本镜头的时间轴 start/end（秒），从 0 起连续覆盖到镜头时长、不留缝不重叠；分段是同一连续视频内的调度节拍，用镜头内运镜/人物调度/焦点转移衔接，除非场景转换必要不硬切。`;
+    const countReq = `目标镜头数：${n} 个（用户设定，必须严格输出 ${n} 个镜头，不多不少）。这里「镜头」=最终单独调用一次视频模型生成的连续视频片段。每个镜头时长在 ${Core.SHOT_DUR_MIN}-${Core.SHOT_DUR_MAX} 秒内由你按文案叙事需要分配，各镜头 duration 之和应接近 ${t} 秒；镜头数少时单镜可以很长（如 30 秒、60 秒），靠镜内多分几段分镜编排把内容讲完整，严禁为缩短单镜而压缩总时长或删减剧情。每个镜头内部再按文案拆成若干「分镜编排」分段（segments）：**每个镜头最多 ${Core.SEG_MAX} 段、最少 ${Core.SEG_MIN} 段，具体几段由你按该镜内容节拍自己定**，内容简单可 1 段，长镜头按节拍分到上限 ${Core.SEG_MAX} 段为止、绝不超过 ${Core.SEG_MAX} 段；各段带相对本镜头的时间轴 start/end（秒），从 0 起连续覆盖到镜头时长、不留缝不重叠；分段是同一连续视频内的调度节拍，用镜头内运镜/人物调度/焦点转移衔接，除非场景转换必要不硬切。`;
     const actionReq = '复杂动作用同一镜头内连续动作序列表达（起点→过程→结束），分镜编排按叙事节拍切分时间轴而非为拆而拆';
     const contReq = process ? '注意工艺动作的连续性、手部与工具/道具的空间关系' : '注意人物视线方向与轴线关系、走位和动作连续性';
     const sceneDesc = process ? '画面描述（含工艺动作/手部操作/动作起点与过程/前中背景与道具，无人出镜）' : '画面描述（含人物位置/动作起点与过程/表情/前中背景与道具）';
@@ -523,6 +523,7 @@ ${CINE_TERMS}
 【首尾承接】段间与镜头间严禁切在半句台词或未完成动作（起手/接触/受力）中段；每段 transition 写明上一段末态（人物位置/朝向/持物/动作阶段/持续声音）如何接入本段开场，下一段不重复起手、不复位位置、不重说台词；切点落在信息足够辨认或动作需承接的具体时刻。
 ${charReq}
 【声音设计要求】每段有台词的分镜给出 emotion：从 愤怒/哭泣委屈/惊恐慌张/冷笑不屑/疲惫绝望/激昂热血 中选 1 个最贴合剧情的核心情绪，平静台词给空字符串，不要堆砌多个情绪；ambient 给环境音描述（如：轻微室内环境底噪），可留空由系统按画面自动匹配。
+【分段数量红线】每个镜头的 segments 数组长度必须在 ${Core.SEG_MIN}-${Core.SEG_MAX} 之间，绝不超过 ${Core.SEG_MAX} 段；长镜头宁可每段时长长一些，也不要多分超出上限的段。
 只输出 JSON 数组，格式 [{"duration":镜头总秒数,"characters":["出场角色名"],"speaker":"说话人角色名"${stageField},"segments":[{"start":0,"end":10,"dialogue":"口播台词","scene":"${sceneDesc}","shotSize":"景别中文全名（英文缩写），如：中景（MS）","camera":"机位与运镜：中文名称（英文）+起幅→运动路径速度→落幅；固定镜头写主体与观察目的，30-60字","lighting":"光影设计（真实光源/位置方向/色温/硬柔/氛围，灯位随空间固定）","transition":"上一段末态→本段开场的承接与切点","emotion":"台词情绪","ambient":"环境音描述"}]}]，不要其他文字。剧本：\n${doc.script.text}`;
   },
   characterPrompt(doc, char, hasRefs) {
@@ -645,6 +646,36 @@ ${charReq}
       '输出高清、清晰、结构完整的人物标准三视图资产图。该图片将作为 ' + charId + ' 后续所有 AI 视频镜头的人物视觉参考基准。不得自行改变人物原始设定。'
     ].join('\n');
   },
+  /* 单段分镜图提示词（页面7按分镜编排逐段出图）：把该段的画面/景别/运镜起幅/光影转成一张静态构图参考图。
+   * 只描述"这一段的定格画面"，不写整镜头连续叙事；带角色定妆图/产品主参考一致性约束（hasRefs 表示随图已下发）。
+   * 无编排段时由调用方传镜头级字段伪装的单段，退化为兼容旧镜头的一张图。 */
+  segmentStoryboardPrompt(doc, shot, seg, hasRefs) {
+    const process = Core.isProcess(doc);
+    const knowledge = Core.isKnowledge(doc);
+    const g = seg || {};
+    const style = Core.stylePrompt(doc.basics.style);
+    const cast = process ? [] : Core.shotCast(doc, shot);
+    const names = process ? [] : (cast || []).map(c => c.name || '角色').filter(Boolean);
+    const pname = doc.product.name || doc.basics.productName || '';
+    const scene = String(g.scene || '').trim();
+    const dlg = String(g.dialogue || '').trim();
+    const dir = [];
+    if (g.shotSize) dir.push('景别：' + g.shotSize);
+    if (g.camera) dir.push('运镜起幅构图：' + g.camera);
+    if (g.lighting) dir.push('光影：' + g.lighting);
+    if (g.emotion) dir.push('人物情绪（化为可见表情与姿态）：' + g.emotion);
+    const lines = [
+      `${style}风格视频分镜构图参考图（单张静态画面，非连续叙事）：`,
+      `画面内容：${scene || dlg || shot.scene || shot.dialogue || '主体清晰、构图稳重的场景'}。`
+    ];
+    if (dir.length) lines.push('镜头语言：' + dir.join('；') + '。');
+    if (names.length) lines.push('出镜角色：' + names.join('、') + '，形象与角色定妆参考图保持同一人（五官、发型、服装一致）。');
+    if (process) lines.push('本镜无人出镜（允许手部与工具操作特写），画面主体为' + (Core.stageLabel(shot.stage) || '产品/工艺') + '画面。');
+    if (!knowledge && pname) lines.push('产品「' + pname + '」外观、包装、配色与产品参考图一致。');
+    if (knowledge) lines.push('科普演示画面与讲解内容一致，不出现商品推销元素。');
+    lines.push('画面为这一段的定格瞬间：主体完整清晰、构图适合作为该段视频生成的画面参考，干净不杂乱，无文字、水印、Logo。');
+    return lines.join('\n');
+  },
   /* AI 选角推荐（选角导演 + 角色概念设计师 skill）：基于已选选题 + 剧本人物设定 + 口播人数推荐角色阵容
    * 推荐数量与剧本说话人数一致（solo 1 / duo 2 / trio 3）；角色A/B/C 按顺序映射为真实姓名；外貌按视觉风格适配 */
   characterRecommendPrompt(doc, excludeNames) {
@@ -690,10 +721,37 @@ ${charReq}
 只输出紧凑单行 JSON 数组（不要缩进换行、不要代码块标记），${people} 个元素，格式 [{"name":"角色姓名","slot":"A","role":"身份定位","appearance":"外貌描述","personality":"性格气质","details":"身份：…；年龄：…岁；身高体型：…；发型：…；面部特征：…；服装：…；鞋子及配饰：…","voiceType":"沉稳男声","voice":"音色明细提示词","reason":"推荐理由"}]。字段字数上限：name≤8字、role≤15字、appearance≤80字、personality≤20字、details≤120字、voiceType≤6字、voice≤80字、reason≤40字。不要其他文字。
 剧本正文：\n${(doc.script.text || '（暂无剧本正文，按选题与项目信息设计）').slice(0, 2000)}`;
   },
+  /* 第六步：单段视频叙事提示词（与第五步分镜编排段 / 第七步分镜图一一对应）
+   * 生成"第N段（x–y秒）：画面。台词。景别/运镜/光影/情绪/环境音/承接。"这一段的叙事文本；
+   * 由第六步逐段编辑，聚合时作为【分镜序列】注入 shotVideoPrompt；无编排段的旧镜头由调用方传镜头级字段伪装的单段。 */
+  segmentVideoPrompt(doc, shot, seg, idx) {
+    const g = seg || {};
+    const cast = Core.shotCast(doc, shot);
+    const speakerNm = Core.speakerName(doc, shot);
+    const dlg = String(g.dialogue || '').trim();
+    const speak = dlg ? (cast.length ? `台词由「${speakerNm}」说出：${dlg}` : `旁白：${dlg}`) : '无口播';
+    const dir = [];
+    if (g.shotSize) dir.push('景别：' + g.shotSize);
+    if (g.camera) dir.push('运镜：' + g.camera);
+    if (g.lighting) dir.push('光影：' + g.lighting);
+    const dirTxt = dir.length ? dir.join('；') : '中景平视，镜头稳定';
+    const emo = g.emotion ? '；台词情绪：' + g.emotion : '';
+    const amb = g.ambient ? '；环境音：' + g.ambient + '（音量低于人声）' : '';
+    const trans = g.transition ? '；承接：' + g.transition : '';
+    return `第${(Number(idx) || 0) + 1}段（${g.start}–${g.end}秒）：${String(g.scene || '').trim() || dlg || '—'}。${speak}。${dirTxt}${emo}${amb}${trans}。`;
+  },
+  /* 聚合视图：按段提示词组装为完整镜头提示词（视频生成仍 1 镜头 1 条）。无段或段为空时回退到模板自动生成。 */
+  assembleShotPrompt(doc, shot, useAtRefs) {
+    const segs = Array.isArray(shot.segments) ? shot.segments.filter(g => g) : [];
+    if (!segs.length) return this.shotVideoPrompt(doc, shot, useAtRefs);
+    const texts = Array.isArray(shot.prompt && shot.prompt.segs) ? shot.prompt.segs.map(x => x && String(x.text || '').trim()) : [];
+    return this.shotVideoPrompt(doc, shot, useAtRefs, texts);
+  },
   /* 模块五：AI 视频生成提示词转换（顶级 AI 视频提示词架构师 skill）
    * 参考图编号唯一口径 Core.shotRefPlan：角色定妆图(按出场顺序) + 过程阶段参考图 + 产品主参考 + 分镜构图，@图片N 与实际下发严格一致
-   * 导演分镜字段（景别/运镜/光影/转场）自动融入；一镜一核心动作；含负面约束；商品过程模式无人出镜（允许手部操作） */
-  shotVideoPrompt(doc, shot, useAtRefs) {
+   * 导演分镜字段（景别/运镜/光影/转场）自动融入；一镜一核心动作；含负面约束；商品过程模式无人出镜（允许手部操作）
+   * overrideSegTexts: 第六步按段编辑后的段提示词数组；传入时【分镜序列】用它注入（空段仍回退模板），保证用户编辑生效。 */
+  shotVideoPrompt(doc, shot, useAtRefs, overrideSegTexts) {
     const process = Core.isProcess(doc);
     const knowledge = Core.isKnowledge(doc);
     const cast = Core.shotCast(doc, shot);
@@ -719,6 +777,9 @@ ${charReq}
     let contentSection, dirSection, transLine;
     if (segs.length) {
       const segLines = segs.map((g, i) => {
+        // 第六步按段编辑的文本优先（空段回退模板自动生成的叙事）
+        const ov = Array.isArray(overrideSegTexts) ? String(overrideSegTexts[i] || '').trim() : '';
+        if (ov) return ov;
         const dlg = String(g.dialogue || '').trim();
         const speak = dlg ? segSpeak(dlg) : '无口播';
         const dir = [];
@@ -803,6 +864,28 @@ ${keepReq}
 保留【声音设计】段原文（音色/情绪/环境音/负面词），不要改写或删除其中的配音提示词。
 ${negReq}
 中文输出，直接给提示词正文不要解释。
+
+${base}`;
+  },
+  /* 第六步：单段视频叙事提示词 AI 优化（只优化这一段，保持"第N段（x–y秒）"结构、台词原文与说话人不变） */
+  segmentPromptOptimizePrompt(doc, shot, seg, idx, base) {
+    const process = Core.isProcess(doc);
+    const knowledge = Core.isKnowledge(doc);
+    const g = seg || {};
+    const dlg = String(g.dialogue || '').trim();
+    const chars = Core.speechChars(dlg);
+    const dur = (Number(g.end) || 0) - (Number(g.start) || 0);
+    const lockLine = dlg
+      ? `台词原文与说话人不得增删改写；台词 ${chars} 字按≤4.5字/秒含停顿至少需 ${(chars / 4.5).toFixed(1)} 秒，本段 ${dur} 秒，动作与运镜安排在剩余时间内，不为凑时长快放。`
+      : `本段无口播，动作与运镜在 ${dur} 秒内完成，节奏稳。`;
+    return `你是顶级AI视频提示词架构师。请优化以下短视频"单段"叙事提示词，使其更适合AI视频生成。
+要求：
+1. 严格保留开头"第${Number(idx || 0) + 1}段（${g.start}–${g.end}秒）："的段号与时间轴标记，不要改动。
+2. ${lockLine}
+3. 画面具体：主体、动作起点方向过程与结束状态、景别、运镜（起幅/路径/落幅）、光影、材质；情绪写成可见动作，不用抽象心理描写。
+4. 段间用镜头内运镜/人物调度/焦点转移自然衔接，不硬切、不重置机位灯位；结尾为下一段预留衔接状态。
+5. ${process ? '本镜无人出镜允许手部操作特写，禁止人脸特写与产品外观/配色/Logo漂移。' : knowledge ? '不加入商品推销与品牌植入，科普演示画面与讲解一致。' : '保持人物五官/发型/服装一致，产品外观与参考图一致。'}
+6. 中文输出，直接给这一段提示词正文，不要解释、不要标题、不要分点。
 
 ${base}`;
   },

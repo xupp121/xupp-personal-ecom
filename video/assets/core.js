@@ -501,6 +501,15 @@ const Core = {
    * 生成时由用户自选支持该时长的模型（生成前页面按所选模型校验提示） */
   SHOT_DUR_MIN: 4,
   SHOT_DUR_MAX: 120,
+  /* 镜头内分镜编排段数硬上限：AI 拆分与手动加段都不得超过，具体段数由内容节拍决定（1-5 段） */
+  SEG_MIN: 1,
+  SEG_MAX: 5,
+  /* 段数钳制：超过上限截断到 SEG_MAX，少于下限补到 SEG_MIN；返回新数组并重排 Gxx 编号 */
+  clampSegments(segs) {
+    const list = Array.isArray(segs) ? segs.slice(0, this.SEG_MAX) : [];
+    while (list.length < this.SEG_MIN) list.push(this.newSegment(list.length + 1, { start: 0, end: 5 }));
+    return list.map((g, i) => Object.assign({}, g, { id: 'G' + String(i + 1).padStart(2, '0') }));
+  },
   esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); },
   fmt(ts) { if (!ts) return '—'; const d = new Date(ts); const p = n => String(n).padStart(2, '0'); return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; },
   uid(prefix) { return prefix + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); },
@@ -591,7 +600,9 @@ const Core = {
     });
     ((doc.product && doc.product.assets) || []).forEach(a => { if (a && a.url) recs.push({ rec: a, kind: 'product', label: '产品图' }); });
     (doc.shots || []).forEach(s => {
-      if (s.storyboard && s.storyboard.url) recs.push({ rec: s.storyboard, kind: 'storyboard', label: s.id + ' 分镜图' });
+      const segs = (Array.isArray(s.storyboards) && s.storyboards.length) ? s.storyboards : [];
+      if (segs.length) segs.forEach((sb, i) => { if (sb && sb.url) recs.push({ rec: sb, kind: 'storyboard', label: s.id + ' 第' + (i + 1) + '段分镜图' }); });
+      else if (s.storyboard && s.storyboard.url) recs.push({ rec: s.storyboard, kind: 'storyboard', label: s.id + ' 分镜图' });
       if (s.video && s.video.url) recs.push({ rec: s.video, kind: 'video', label: s.id + ' 视频' });
     });
     return recs;
@@ -674,6 +685,7 @@ const Core = {
       const d = this.load(x.id); if (!d) return;
       this.mediaRecords(d).forEach(({ rec }) => { if (rec.url) urls.add(rec.url); });
       (d.shots || []).forEach(s => {
+        (Array.isArray(s.storyboards) ? s.storyboards : []).forEach(sb => { if (sb && sb.prevUrl) urls.add(sb.prevUrl); });
         if (s.storyboard && s.storyboard.prevUrl) urls.add(s.storyboard.prevUrl);
         if (s.video && s.video.prevUrl) urls.add(s.video.prevUrl);
       });
@@ -774,8 +786,9 @@ const Core = {
       shotSize: '', camera: '', lighting: '', transition: '',
       characterIds: [], speaker: '', emotion: '', ambient: '', stage: '',
       segments: [],
-      prompt: { text: '', status: 'draft', snapshots: [] },
-      storyboard: { status: 'pending', url: '', attempts: 0, confirmed: false },
+      prompt: { text: '', status: 'draft', snapshots: [], segs: [] },  // segs: 按分镜编排段逐条存提示词；每项 { segId, text, status, snapshots }；text 为聚合视图兼容旧链路
+      storyboards: [],  // 按分镜编排段逐张存图；每项 { segId, status, url, attempts, confirmed, transferred, srcUrl, prevUrl }
+      storyboard: { status: 'pending', url: '', attempts: 0, confirmed: false },  // 兼容位：聚合视图，url=首段图，confirmed=全部段确认
       video: { status: 'pending', url: '', version: 0, taskId: '', attempts: 0, model: '' },
       review: { result: 'pending', checklist: { characterMatch: false, productMatch: false, actionMatch: false, subtitleSafe: false, noViolation: false }, failReason: '', note: '' }
     }, fields || {});
@@ -787,6 +800,135 @@ const Core = {
       id: 'G' + String(seq).padStart(2, '0'), start: 0, end: 5,
       dialogue: '', scene: '', shotSize: '', camera: '', lighting: '', transition: '', emotion: '', ambient: ''
     }, fields || {});
+  },
+  newStoryboardItem(segId, fields) {
+    return Object.assign({ segId, status: 'pending', url: '', attempts: 0, confirmed: false, transferred: false, srcUrl: '', prevUrl: '' }, fields || {});
+  },
+  /* 按当前 segments 对齐分镜图数组：保留同 segId 已有图，删除已不存在的段，新增段补空。
+   * 兼容旧数据：无 storyboards 但 storyboard.url 有值时，把该图迁移到第一段作为起点。 */
+  alignStoryboards(shot) {
+    if (!shot) return;
+    if (!Array.isArray(shot.storyboards)) shot.storyboards = [];
+    const segs = Array.isArray(shot.segments) && shot.segments.length
+      ? shot.segments
+      : [{ id: 'G01', start: 0, end: Number(shot.duration) || 5 }]; // 无编排段的旧镜头：退化为单段
+    // 按位置对齐（段 ID 会被重新编号，按 segId 匹配会错配）：第 i 张图对应第 i 段
+    const prev = shot.storyboards.slice();
+    shot.storyboards = segs.map((g, i) => {
+      const it = this.newStoryboardItem(g.id, prev[i] || {});
+      it.segId = g.id; // segId 始终跟随当前段的实际编号
+      return it;
+    });
+    // 旧数据迁移：单张 storyboard.url → 第一段
+    if (shot.storyboard && shot.storyboard.url && !shot.storyboards[0].url) {
+      Object.assign(shot.storyboards[0], {
+        status: shot.storyboard.status || 'success', url: shot.storyboard.url,
+        attempts: shot.storyboard.attempts || 0, confirmed: !!shot.storyboard.confirmed,
+        transferred: !!shot.storyboard.transferred, srcUrl: shot.storyboard.srcUrl || '', prevUrl: shot.storyboard.prevUrl || ''
+      });
+    }
+    this.syncStoryboardMaster(shot);
+  },
+  /* 聚合视图：storyboard.url = 首张有图的段图；confirmed = 全部段均已生成且确认。
+   * 保留 storyboard 字段是为了让所有既有引用（缺图校验/失效/stepper/媒体统计）零改动继续工作。 */
+  syncStoryboardMaster(shot) {
+    const list = Array.isArray(shot.storyboards) ? shot.storyboards : [];
+    const first = list.find(x => x && x.url) || null;
+    shot.storyboard = shot.storyboard || this.newStoryboardItem('G01');
+    shot.storyboard.url = first ? first.url : '';
+    shot.storyboard.status = first ? 'success' : 'pending';
+    shot.storyboard.transferred = first ? !!first.transferred : false;
+    shot.storyboard.srcUrl = first ? (first.srcUrl || '') : '';
+    shot.storyboard.prevUrl = first ? (first.prevUrl || '') : '';
+    shot.storyboard.attempts = list.reduce((a, x) => a + (Number(x && x.attempts) || 0), 0);
+    shot.storyboard.confirmed = list.length > 0 && list.every(x => x && x.confirmed && x.url);
+  },
+  /* 本镜头所有已生成分镜图（按段顺序），供视频参考图下发；无段图时兼容回退到 storyboard.url */
+  storyboardUrls(shot) {
+    const list = Array.isArray(shot && shot.storyboards) ? shot.storyboards : [];
+    const urls = list.map(x => x && x.url).filter(u => /^https?:\/\//.test(u || ''));
+    if (!urls.length && shot && shot.storyboard && /^https?:\/\//.test(shot.storyboard.url || '')) return [shot.storyboard.url];
+    return urls;
+  },
+  /* ---------- 按段提示词（第六步，与第七步分镜图一一对应） ---------- */
+  newPromptItem(segId, fields) {
+    return Object.assign({ segId, text: '', status: 'draft', snapshots: [] }, fields || {});
+  },
+  /* 按当前 segments 对齐提示词数组：按位置对齐（段 ID 会重编号），保留已有段文本，新段补空。
+   * 兼容旧数据：无 prompt.segs 但 prompt.text 有值时，把该文本迁移到第一段作为起点。 */
+  alignPrompts(shot) {
+    if (!shot) return;
+    shot.prompt = shot.prompt || { text: '', status: 'draft', snapshots: [], segs: [] };
+    if (!Array.isArray(shot.prompt.segs)) shot.prompt.segs = [];
+    if (!Array.isArray(shot.prompt.snapshots)) shot.prompt.snapshots = [];
+    const segs = Array.isArray(shot.segments) && shot.segments.length
+      ? shot.segments
+      : [{ id: 'G01', start: 0, end: Number(shot.duration) || 5 }];
+    const prev = shot.prompt.segs.slice();
+    shot.prompt.segs = segs.map((g, i) => {
+      const it = this.newPromptItem(g.id, prev[i] || {});
+      it.segId = g.id; // segId 始终跟随当前段的实际编号
+      if (!Array.isArray(it.snapshots)) it.snapshots = [];
+      return it;
+    });
+    // 旧数据迁移：镜头级 prompt.text → 第一段
+    if (shot.prompt.text && !shot.prompt.segs[0].text) {
+      shot.prompt.segs[0].text = shot.prompt.text;
+      shot.prompt.segs[0].status = shot.prompt.status === 'confirmed' ? 'confirmed' : 'draft';
+    }
+    this.syncPromptMaster(shot);
+  },
+  /* 聚合视图：text = 各段提示词按段顺序拼接；status = 全部段确认。
+   * 保留 prompt.text/status 是为了让视频生成 / stepper / 审核 / 列表徽章零改动继续工作。 */
+  syncPromptMaster(shot) {
+    const list = Array.isArray(shot && shot.prompt && shot.prompt.segs) ? shot.prompt.segs : [];
+    if (!list.length) return;
+    const texts = list.map(x => x && String(x.text || '').trim()).filter(Boolean);
+    if (texts.length) shot.prompt.text = texts.join('\n\n');
+    shot.prompt.status = list.every(x => x && x.status === 'confirmed' && String(x.text || '').trim()) ? 'confirmed' : 'draft';
+  },
+  /* 某镜头提示词是否全部段确认（段级完成判定；无段时退化为聚合 text+status） */
+  promptDone(s) {
+    const list = (Array.isArray(s && s.prompt && s.prompt.segs) && s.prompt.segs.length) ? s.prompt.segs : [];
+    if (!list.length) return !!(s && s.prompt && s.prompt.status === 'confirmed' && String(s.prompt.text || '').trim());
+    return list.every(x => x && x.status === 'confirmed' && String(x.text || '').trim());
+  },
+  promptSegById(s, segId) {
+    const list = Array.isArray(s && s.prompt && s.prompt.segs) ? s.prompt.segs : [];
+    return list.find(x => x && x.segId === segId) || null;
+  },
+  setPromptSegText(doc, sid, segId, text) {
+    const s = this.shotById(doc, sid); if (!s) return doc;
+    const it = this.promptSegById(s, segId); if (!it) return doc;
+    const t = String(text || '').trim();
+    if (it.text !== t && (s.storyboard.url || s.video.url)) this.invalidateShot(s); // 改提示词→下游失效
+    it.text = t; it.status = 'draft';
+    this.syncPromptMaster(s);
+    return this.save(doc);
+  },
+  confirmPromptSeg(doc, sid, segId) {
+    const s = this.shotById(doc, sid); if (!s) return doc;
+    const it = this.promptSegById(s, segId); if (!it) return doc;
+    if (!String(it.text || '').trim()) throw new Error('该段提示词不能为空');
+    it.status = 'confirmed';
+    this.syncPromptMaster(s);
+    return this.save(doc);
+  },
+  snapshotPromptSeg(doc, sid, segId) {
+    const s = this.shotById(doc, sid); const it = s && this.promptSegById(s, segId);
+    if (it) { it.snapshots.push({ id: 'SEG-SNAP-' + (it.snapshots.length + 1), text: it.text, savedAt: Date.now() }); this.save(doc); }
+    return doc;
+  },
+  restorePromptSegSnapshot(doc, sid, segId, snapId) {
+    const s = this.shotById(doc, sid); const it = s && this.promptSegById(s, segId);
+    const sn = it && it.snapshots.find(x => x.id === snapId);
+    if (sn && it) { if (it.text !== sn.text && (s.storyboard.url || s.video.url)) this.invalidateShot(s); it.text = sn.text; it.status = 'draft'; this.syncPromptMaster(s); this.save(doc); }
+    return doc;
+  },
+  deletePromptSegSnapshot(doc, sid, segId, snapId) {
+    const s = this.shotById(doc, sid); const it = s && this.promptSegById(s, segId);
+    if (it) { it.snapshots = it.snapshots.filter(x => x.id !== snapId); this.save(doc); }
+    return doc;
   },
   /* 由分镜编排派生镜头层台词 / 画面 / 情绪 / 环境音（供语速检查、摘要、提示词信息面板、配音清单与导出复用） */
   syncShotFromSegments(shot) {
@@ -989,6 +1131,7 @@ const Core = {
     const d = this.load(id); if (!d) return;
     const urls = this.mediaRecords(d).map(({ rec }) => rec.url);
     (d.shots || []).forEach(s => {
+      (Array.isArray(s.storyboards) ? s.storyboards : []).forEach(sb => { if (sb && sb.prevUrl) urls.push(sb.prevUrl); });
       if (s.storyboard && s.storyboard.prevUrl) urls.push(s.storyboard.prevUrl);
       if (s.video && s.video.prevUrl) urls.push(s.video.prevUrl);
     });
@@ -1044,7 +1187,11 @@ const Core = {
     const st = this.stageRef(doc, s);
     if (st) items.push({ url: st, label: '本镜「' + this.stageLabel(s.stage) + '」阶段参考图' });
     if (!this.isKnowledge(doc)) items.push({ url: this.httpRefs(doc)[0] || '', label: '产品参考图' }); // 科普流量无产品图
-    if (includeStoryboard) items.push({ url: (s && s.storyboard && s.storyboard.url) || '', label: '分镜构图参考' });
+    if (includeStoryboard) {
+      const urls = this.storyboardUrls(s);
+      if (urls.length > 1) urls.forEach((u, i) => items.push({ url: u, label: '第' + (i + 1) + '段分镜构图参考' }));
+      else items.push({ url: urls[0] || '', label: '分镜构图参考' });
+    }
     return items;
   },
   /* 评审检查项：过程展示无角色，characterMatch 项改为「无真人出镜」检查；
@@ -1084,6 +1231,11 @@ const Core = {
 
   /* ---------- 状态机 ---------- */
   invalidateShot(s) {
+    // 段图：已生成的记入 prevUrl 供物理清理，状态重置（保留 url 便于重生成时替换）
+    (Array.isArray(s.storyboards) ? s.storyboards : []).forEach(sb => {
+      if (sb && sb.url) sb.prevUrl = sb.url;
+      if (sb) { sb.status = 'pending'; sb.confirmed = false; }
+    });
     if (s.storyboard.url) s.storyboard.prevUrl = s.storyboard.url;
     if (s.video.url) s.video.prevUrl = s.video.url;
     s.storyboard.status = 'pending'; s.storyboard.confirmed = false;
@@ -1402,41 +1554,90 @@ const Core = {
     const stage = shot.stage != null ? (PRODUCT_STAGES.some(x => x.key === shot.stage) ? shot.stage : '') : (old.stage || '');
     // 分镜编排（镜头内分段）：传入则替换，否则沿用；镜头层台词/画面由分段派生
     const hasSeg = Array.isArray(shot.segments);
-    const segments = hasSeg ? shot.segments.map((g, gi) => this.newSegment(gi + 1, g)) : (old.segments || []).slice();
+    // 段数统一硬上限：任何入口写入的段（AI 拆分/手动/导入）都不得超过 SEG_MAX，超过截断并重排编号
+    let segments = hasSeg ? shot.segments.map((g, gi) => this.newSegment(gi + 1, g)) : (old.segments || []).slice();
+    if (segments.length > this.SEG_MAX) segments = this.clampSegments(segments);
     const segChanged = hasSeg && JSON.stringify(old.segments || []) !== JSON.stringify(segments);
     const durChanged = old.duration !== shot.duration;
     const changed = durChanged || segChanged || old.note !== shot.note
       || JSON.stringify(old.characterIds || []) !== JSON.stringify(ids) || (old.speaker || '') !== speaker || (old.stage || '') !== stage;
     if (changed && (old.storyboard.url || old.video.url)) this.invalidateShot(old);
+    // 段数变化：记录被删段的分镜图 URL 供物理清理，再按新段对齐图数组
+    const removedSbUrls = [];
+    if (segChanged && Array.isArray(old.storyboards)) {
+      const keepIds = new Set(segments.map(g => g.id));
+      old.storyboards.forEach(sb => { if (sb && sb.url && !keepIds.has(sb.segId)) { removedSbUrls.push(sb.url); if (sb.prevUrl) removedSbUrls.push(sb.prevUrl); } });
+    }
     Object.assign(old, { duration: shot.duration, note: shot.note, characterIds: ids, speaker, stage, segments });
     if (durChanged || segChanged) this.normalizeSegmentTimes(old); // 时长微调 / 分段变化后归一化时间轴到镜头时长
-    this.syncShotFromSegments(old); // 派生镜头层台词/画面
+    this.syncShotFromSegments(old); // 派生镜头层台词/画面，重新编号 Gxx
+    if (segChanged) { this.alignStoryboards(old); this.alignPrompts(old); } // 段变化：分镜图与提示词都按新段对齐（按位置保留，新段补空）
     this.speechCheck(doc);
+    const d = this.save(doc);
+    if (removedSbUrls.length) this.cleanupMedia(removedSbUrls);
+    return d;
+  },
+  /* 兼容入口：有段时写第一段并同步聚合；无段（旧数据）时直接写聚合 text */
+  savePromptText(doc, sid, text) {
+    const s = this.shotById(doc, sid); if (!s) return doc;
+    const t = String(text || '').trim();
+    const segs = Array.isArray(s.prompt.segs) ? s.prompt.segs : [];
+    if (segs.length) { const it = segs[0]; if (it.text !== t && (s.storyboard.url || s.video.url)) this.invalidateShot(s); it.text = t; it.status = 'draft'; this.syncPromptMaster(s); }
+    else { if (s.prompt.text !== t && (s.storyboard.url || s.video.url)) this.invalidateShot(s); s.prompt.text = t; s.prompt.status = 'draft'; }
     return this.save(doc);
   },
-  savePromptText(doc, sid, text) { const s = this.shotById(doc, sid); if (!s) return doc; if (s.prompt.text !== text && (s.storyboard.url || s.video.url)) this.invalidateShot(s); s.prompt.text = text; s.prompt.status = 'draft'; return this.save(doc); },
-  confirmPrompt(doc, sid) { const s = this.shotById(doc, sid); if (!s) return doc; if (!s.prompt.text.trim()) throw new Error('提示词不能为空'); s.prompt.status = 'confirmed'; return this.save(doc); },
+  confirmPrompt(doc, sid) { const s = this.shotById(doc, sid); if (!s) return doc; if (!String(s.prompt.text || '').trim()) throw new Error('提示词不能为空'); const segs = Array.isArray(s.prompt.segs) ? s.prompt.segs : []; if (segs.length) segs.forEach(it => { if (String(it.text || '').trim()) it.status = 'confirmed'; }); s.prompt.status = 'confirmed'; return this.save(doc); },
   snapshotPrompt(doc, sid) { const s = this.shotById(doc, sid); if (s) { s.prompt.snapshots.push({ id: 'PROMPT-SNAP-' + (s.prompt.snapshots.length + 1), text: s.prompt.text, savedAt: Date.now() }); this.save(doc); } return doc; },
   deletePromptSnapshot(doc, sid, snapId) { const s = this.shotById(doc, sid); if (s) { s.prompt.snapshots = s.prompt.snapshots.filter(x => x.id !== snapId); this.save(doc); } return doc; },
   restorePromptSnapshot(doc, sid, snapId) { const s = this.shotById(doc, sid); const sn = s && s.prompt.snapshots.find(x => x.id === snapId); if (sn) { s.prompt.text = sn.text; this.save(doc); } return doc; },
   /* 是否本桶 R2 文件（可物理删除 / 清理历史指针） */
   isR2Url(u) { const b = cloudCfg().mediaBase; return !!(b && typeof u === 'string' && u.startsWith(b + '/media/')); },
-  setStoryboard(doc, sid, url, extra) {
+  /* 按段设置分镜图：定位 shot.storyboards 中 segId 对应项，写入后同步聚合视图 */
+  setSegStoryboard(doc, sid, segId, url, extra) {
     const s = this.shotById(doc, sid); if (!s) return doc;
-    const old = s.storyboard.url;
-    s.storyboard.status = 'success'; s.storyboard.url = url; s.storyboard.confirmed = false; s.storyboard.attempts++;
-    Object.assign(s.storyboard, { transferred: false, srcUrl: '' }, extra || {});
-    if (old && old !== url && this.isR2Url(old) && s.storyboard.prevUrl === old) s.storyboard.prevUrl = ''; // 旧文件将被物理删除，清历史指针避免死链
+    if (!Array.isArray(s.storyboards)) s.storyboards = [];
+    let sb = s.storyboards.find(x => x && x.segId === segId);
+    if (!sb) { sb = this.newStoryboardItem(segId); s.storyboards.push(sb); }
+    const old = sb.url;
+    sb.status = 'success'; sb.url = url; sb.confirmed = false; sb.attempts++;
+    Object.assign(sb, { transferred: false, srcUrl: '' }, extra || {});
+    if (old && old !== url && this.isR2Url(old) && sb.prevUrl === old) sb.prevUrl = '';
+    this.syncStoryboardMaster(s);
     const d = this.save(doc);
     if (old && old !== url) this.cleanupMedia([old]); // 重新生成：物理删除旧版本 R2 文件
     return d;
   },
-  confirmStoryboard(doc, sid) {
+  /* 兼容入口：旧调用（无 segId）落到第一段 */
+  setStoryboard(doc, sid, url, extra) {
     const s = this.shotById(doc, sid); if (!s) return doc;
-    if (s.storyboard.status !== 'success') throw new Error('请先生成分镜图');
-    s.storyboard.confirmed = true;
+    const segId = (Array.isArray(s.storyboards) && s.storyboards[0] && s.storyboards[0].segId) || 'G01';
+    return this.setSegStoryboard(doc, sid, segId, url, extra);
+  },
+  confirmSegStoryboard(doc, sid, segId) {
+    const s = this.shotById(doc, sid); if (!s) return doc;
+    const sb = (s.storyboards || []).find(x => x && x.segId === segId);
+    if (!sb || sb.status !== 'success') throw new Error('请先生成该段分镜图');
+    sb.confirmed = true;
+    this.syncStoryboardMaster(s);
     if (doc.shots.length && doc.shots.every(x => x.storyboard.confirmed)) doc.status = 'storyboard_ready';
     return this.save(doc);
+  },
+  /* 兼容入口：确认该镜头全部已生成的段 */
+  confirmStoryboard(doc, sid) {
+    const s = this.shotById(doc, sid); if (!s) return doc;
+    (s.storyboards || []).forEach(sb => { if (sb && sb.status === 'success') sb.confirmed = true; });
+    if (!(s.storyboards || []).length) {
+      if (s.storyboard.status !== 'success') throw new Error('请先生成分镜图');
+      s.storyboard.confirmed = true;
+    }
+    this.syncStoryboardMaster(s);
+    if (doc.shots.length && doc.shots.every(x => x.storyboard.confirmed)) doc.status = 'storyboard_ready';
+    return this.save(doc);
+  },
+  /* 某镜头是否所有段都已生成并确认（页面7进度/顺序生成判定） */
+  storyboardDone(s) {
+    const list = (Array.isArray(s.storyboards) && s.storyboards.length) ? s.storyboards : [s.storyboard];
+    return list.length > 0 && list.every(x => x && x.confirmed && x.url);
   },
   passPilot(doc) { doc.pilot.status = 'passed'; doc.pilot.confirmedAt = Date.now(); doc.pilot.shotId = doc.shots.length ? doc.shots[0].id : ''; return this.save(doc); },
   startBatch(doc) { doc.status = 'video_generating'; doc.generation.batchStatus = 'running'; return this.save(doc); },
