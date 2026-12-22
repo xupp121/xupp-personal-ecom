@@ -63,7 +63,7 @@
       <label class="block" data-name="platform-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="platform-label-text">投放平台</span><select id="f-platform" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="platform-select"></select></label>
       <label class="block" data-name="style-label"><span class="mb-1 flex items-center justify-between text-xs font-medium text-slate-600" data-name="style-label-text">视觉风格<a href="settings.html#prefs" class="font-normal text-sky-600 hover:underline" data-name="style-manage-link">管理风格</a></span><select id="f-style" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="style-select"></select><span id="style-hint" class="mt-1 block text-[11px] leading-4 text-slate-400" data-name="style-hint"></span></label>
       <label class="block" data-name="duration-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="duration-label-text">目标总时长（秒）</span><input id="f-duration" type="number" min="10" max="120" value="30" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="duration-input"></label>
-      <label class="block" data-name="shotcount-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="shotcount-label-text">目标镜头数量（AI 拆分镜头数）</span><input id="f-shotcount" type="number" min="1" max="20" value="2" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="shotcount-input"><span id="shotcount-hint" class="mt-1 block text-[11px] text-slate-400" data-name="shotcount-hint"></span></label>
+      <label class="block" data-name="shotcount-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="shotcount-label-text">目标镜头数量（AI 拆分镜头数）</span><input id="f-shotcount" type="number" min="1" max="20" value="1" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="shotcount-input"><span id="shotcount-hint" class="mt-1 block text-[11px] text-slate-400" data-name="shotcount-hint"></span></label>
       <label class="block md:col-span-2" data-name="points-label"><span class="mb-1 flex items-center justify-between gap-2 text-xs font-medium text-slate-600"><span id="points-label-selling" data-name="points-label-text">核心卖点（供 AI 脚本使用）</span><span id="points-label-knowledge" class="hidden" data-name="points-label-knowledge">核心知识点（供 AI 科普脚本使用，如：误区纠正 / 原理拆解 / 冷知识）</span><button id="btn-points-ai" type="button" class="inline-flex shrink-0 items-center gap-1 rounded-md border border-violet-200 bg-violet-50 px-2 py-1 text-[11px] font-normal text-violet-600 hover:bg-violet-100" data-name="points-ai-btn"><i data-lucide="sparkles" class="h-3 w-3" data-name="points-ai-icon"></i><span id="points-ai-text" data-name="points-ai-text">AI 生成卖点</span></button></span><textarea id="f-points" rows="3" placeholder="如：便携 / 长续航 / 易清洗，主打办公室与差旅场景" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="points-input"></textarea></label>
       <div class="md:col-span-2 rounded-xl border border-slate-100 bg-slate-50/60 p-4" data-name="plan-block">
         <div class="mb-3 flex flex-wrap items-center gap-2" data-name="plan-header">
@@ -86,7 +86,7 @@
     </div>
     <div class="mt-4 flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2.5" data-name="hint-box">
       <i data-lucide="info" class="mt-0.5 h-4 w-4 shrink-0 text-sky-500" data-name="hint-icon"></i>
-      <p class="text-xs leading-5 text-sky-800" data-name="hint-text">保存后进入「脚本生成 &amp; 合规校验」。语速上限 4.5 字/秒；单镜头时长上限随第 8 步所选生成模型（默认 15 秒，happywan-720p 最长 45 秒）。图片/视频只保存返回的 URL，请留意链接时效。</p>
+      <p class="text-xs leading-5 text-sky-800" data-name="hint-text">保存后进入「脚本生成 &amp; 合规校验」。语速上限 4.5 字/秒；单镜时长 4-120 秒，由目标总时长与镜头数决定，生成时在第 8 步自选支持该时长的模型。图片/视频只保存返回的 URL，请留意链接时效。</p>
     </div>
   </section>
   <section id="idea-panel" class="mt-4 hidden rounded-2xl border border-violet-100 bg-white p-6 shadow-sm" data-name="idea-panel">
@@ -148,7 +148,7 @@ function init() {
     UI.stepper(doc, 1);
   }
   shotCountTouched = !!doc; // 已有项目的镜头数视为用户意图，改时长时不自动重置
-  if (!doc) document.getElementById('f-shotcount').value = Core.shotCountRange(Number(document.getElementById('f-duration').value) || 30, Core.videoMaxDur(doc)).def;
+  if (!doc) document.getElementById('f-shotcount').value = Core.shotCountRange().def;
   shotCountHint();
   styleHint();
 }
@@ -184,7 +184,7 @@ function collect() {
   const name = document.getElementById('f-name').value.trim();
   if (!name) throw new Error('请填写项目名称');
   const durationTarget = Core.clamp(Number(document.getElementById('f-duration').value) || 30, 10, 120);
-  const r = Core.shotCountRange(durationTarget, Core.videoMaxDur(doc));
+  const r = Core.shotCountRange();
   const rawN = Math.round(Number(document.getElementById('f-shotcount').value) || r.def);
   const shotCount = Core.clamp(rawN, r.min, r.max);
   document.getElementById('f-shotcount').value = shotCount;
@@ -198,16 +198,15 @@ function collect() {
     ideaCount: Core.clamp(Math.round(Number(document.getElementById('f-idea-count').value) || 5), 1, 20)
   };
 }
-/* 目标镜头数量：默认按所选视频模型的单镜上限打满；改时长时未手动改过则跟随重算，改过则只做范围钳制 */
+/* 目标镜头数量：完全由用户决定（1-20），默认 1；单镜时长 = 总时长 ÷ 镜头数，不受模型上限约束 */
 function shotCountHint() {
   const t = Core.clamp(Number(document.getElementById('f-duration').value) || 30, 10, 120);
-  const cap = Core.videoMaxDur(doc);
-  const r = Core.shotCountRange(t, cap);
+  const r = Core.shotCountRange();
   const el = document.getElementById('f-shotcount');
   el.min = r.min; el.max = r.max;
   const n = Core.clamp(Math.round(Number(el.value) || r.def), r.min, r.max);
   const per = Math.round(t / n);
-  document.getElementById('shotcount-hint').textContent = '数量由你决定（1-20）· 按 ' + cap + ' 秒/镜上限推荐 ' + r.def + ' 个 · 当前单镜约 ' + per + ' 秒';
+  document.getElementById('shotcount-hint').textContent = '数量由你决定（1-20）· 当前单镜约 ' + per + ' 秒（单镜 4-120 秒，生成时自选支持该时长的模型）';
 }
 /* 视觉风格明细提示：展示所选风格的明细提示词（超长截断，完整见 title）；未填明细时引导去设置页补充 */
 function styleHint() {
@@ -220,7 +219,7 @@ function styleHint() {
 document.getElementById('f-style').addEventListener('change', styleHint);
 document.getElementById('f-duration').addEventListener('input', () => {
   const t = Core.clamp(Number(document.getElementById('f-duration').value) || 30, 10, 120);
-  const r = Core.shotCountRange(t, Core.videoMaxDur(doc));
+  const r = Core.shotCountRange();
   const el = document.getElementById('f-shotcount');
   el.value = shotCountTouched ? Core.clamp(Math.round(Number(el.value) || r.def), r.min, r.max) : r.def;
   shotCountHint();

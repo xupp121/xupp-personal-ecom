@@ -82,9 +82,8 @@ const API = {
     if (p.videoMode === 'v1') body = { prompt, model: p.v1Model, input_reference: urls.join('|'), size: ratio || '9:16' };
     else {
       const mid = model || p.videoModel;
-      const meta = Core.videoModelMeta(mid);
-      const cap = meta ? meta.maxDuration : 15;
-      body = { model: mid, prompt, images: urls, duration: Core.clamp(Math.round(duration || 5), 4, cap), aspect_ratio: ratio || '16:9' };
+      // 时长按镜头规划原样下发，不按模型上限钳制：由用户自选支持该时长的模型（生成前页面已按所选模型校验提示）
+      body = { model: mid, prompt, images: urls, duration: Math.max(1, Math.round(duration || 5)), aspect_ratio: ratio || '16:9' };
     }
     const b = await this.http(p.baseUrl, { method: 'POST', headers: this.videoHeaders(), body: JSON.stringify(body) });
     if (!b.task_id) throw new Error('视频接口未返回 task_id');
@@ -509,13 +508,9 @@ ${shortReq}
         ? `角色清单（按顺序）：${roster}。每个镜头必须给出 characters（本镜出场角色名数组，只能从清单中选，单人镜头不要拉入其他角色，${knowledge ? '科普主体/演示画面空镜' : '纯产品空镜'}给空数组）与 speaker（本镜说话人角色名，旁白或无口播时给空字符串）。脚本中若用 角色A/角色B/角色C 标注说话人，按清单顺序对应到真实角色名。`
         : '';
     const t = Number(doc.basics.durationTarget) || 30;
-    const cap = Core.videoMaxDur(doc);
-    const r = Core.shotCountRange(t, cap);
+    const r = Core.shotCountRange();
     const n = Core.clamp(Math.round(Number(doc.basics.shotCount) || r.def), r.min, r.max);
-    const per = t / n;
-    const countReq = `目标镜头数：${n} 个（用户设定，必须严格输出 ${n} 个镜头，不多不少）。这里「镜头」=最终单独调用一次视频模型生成的连续视频片段。每个镜头时长在 4-${cap} 秒内由你按文案叙事需要分配（API 硬限），各镜头 duration 之和应接近 ${Math.min(t, n * cap)} 秒。` + (per > cap
-      ? `用户指定的镜头数较少：单镜按上限 ${cap} 秒打满即可，总时长以 ${n}×${cap} 秒为上限，严禁为凑总时长突破单镜上限。`
-      : '') + `每个镜头内部再按文案拆成若干「分镜编排」分段（segments）：分段数量由你按内容节拍定（通常 2-5 段，内容简单可 1 段），各段带相对本镜头的时间轴 start/end（秒），从 0 起连续覆盖到镜头时长、不留缝不重叠；分段是同一连续视频内的调度节拍，用镜头内运镜/人物调度/焦点转移衔接，除非场景转换必要不硬切。`;
+    const countReq = `目标镜头数：${n} 个（用户设定，必须严格输出 ${n} 个镜头，不多不少）。这里「镜头」=最终单独调用一次视频模型生成的连续视频片段。每个镜头时长在 ${Core.SHOT_DUR_MIN}-${Core.SHOT_DUR_MAX} 秒内由你按文案叙事需要分配，各镜头 duration 之和应接近 ${t} 秒；镜头数少时单镜可以很长（如 30 秒、60 秒），靠镜内多分几段分镜编排把内容讲完整，严禁为缩短单镜而压缩总时长或删减剧情。每个镜头内部再按文案拆成若干「分镜编排」分段（segments）：分段数量由你按内容节拍定（每段约 3-10 秒，内容简单可 1 段，长镜头按节拍多分几段），各段带相对本镜头的时间轴 start/end（秒），从 0 起连续覆盖到镜头时长、不留缝不重叠；分段是同一连续视频内的调度节拍，用镜头内运镜/人物调度/焦点转移衔接，除非场景转换必要不硬切。`;
     const actionReq = '复杂动作用同一镜头内连续动作序列表达（起点→过程→结束），分镜编排按叙事节拍切分时间轴而非为拆而拆';
     const contReq = process ? '注意工艺动作的连续性、手部与工具/道具的空间关系' : '注意人物视线方向与轴线关系、走位和动作连续性';
     const sceneDesc = process ? '画面描述（含工艺动作/手部操作/动作起点与过程/前中背景与道具，无人出镜）' : '画面描述（含人物位置/动作起点与过程/表情/前中背景与道具）';

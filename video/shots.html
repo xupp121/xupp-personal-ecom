@@ -107,7 +107,7 @@ function rowHtml(s) {
       <button type="button" class="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-[11px] text-rose-500 hover:bg-rose-50" data-del="${s.id}" data-name="shot-del-${s.id}"><i data-lucide="trash-2" class="h-3.5 w-3.5" data-name="shot-del-icon-${s.id}"></i>删除</button>
     </div>
     <div class="mt-3 grid gap-3 md:grid-cols-6" data-name="shot-fields-${s.id}">
-      <label class="block" data-name="dur-label-${s.id}"><span class="mb-1 block text-[11px] font-medium text-slate-500" data-name="dur-text-${s.id}">镜头时长（4-${Core.videoMaxDur(doc)} 秒）</span><input type="number" min="4" max="${Core.videoMaxDur(doc)}" value="${s.duration}" data-f="duration" class="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="dur-input-${s.id}"></label>
+      <label class="block" data-name="dur-label-${s.id}"><span class="mb-1 block text-[11px] font-medium text-slate-500" data-name="dur-text-${s.id}">镜头时长（${Core.SHOT_DUR_MIN}-${Core.SHOT_DUR_MAX} 秒）</span><input type="number" min="${Core.SHOT_DUR_MIN}" max="${Core.SHOT_DUR_MAX}" value="${s.duration}" data-f="duration" class="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="dur-input-${s.id}"></label>
       ${castFields}
       ${stageField}
       <label class="block ${process ? 'md:col-span-4' : 'md:col-span-6'}" data-name="note-label-${s.id}"><span class="mb-1 block text-[11px] font-medium text-slate-500" data-name="note-text-${s.id}">备注（道具 / 注意事项，可空）</span><input type="text" value="${Core.esc(s.note)}" data-f="note" class="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="note-input-${s.id}"></label>
@@ -180,7 +180,7 @@ function collectRows(strict) {
   const rows = [];
   document.querySelectorAll('[data-row]').forEach(row => {
     const get = f => { const el = row.querySelector('[data-f="' + f + '"]'); return el ? el.value : ''; };
-    const dur = Core.clamp(Math.round(Number(get('duration')) || 5), 4, Core.videoMaxDur(doc));
+    const dur = Core.clamp(Math.round(Number(get('duration')) || 5), Core.SHOT_DUR_MIN, Core.SHOT_DUR_MAX);
     const segments = [];
     row.querySelectorAll('[data-seg]').forEach(segEl => {
       const sf = k => { const el = segEl.querySelector('[data-sf="' + k + '"]'); return el ? el.value : ''; };
@@ -207,14 +207,14 @@ function collectRows(strict) {
 const countInput = document.getElementById('f-count');
 function syncCountHint() {
   const t = Number(doc.basics.durationTarget) || 30;
-  const r = Core.shotCountRange(t, Core.videoMaxDur(doc));
+  const r = Core.shotCountRange();
   countInput.min = r.min; countInput.max = r.max;
   const n = Core.clamp(Math.round(Number(countInput.value) || r.def), r.min, r.max);
   const per = Math.round(t / n);
   document.getElementById('count-hint').textContent = '数量由你决定（1-20）· 每镜头 = 1 次视频生成 · 单镜约 ' + per + ' 秒，镜内分镜段数由 AI 按文案定';
 }
 countInput.onchange = () => {
-  const r = Core.shotCountRange(doc.basics.durationTarget, Core.videoMaxDur(doc));
+  const r = Core.shotCountRange();
   const n = Core.clamp(Math.round(Number(countInput.value) || r.def), r.min, r.max);
   countInput.value = n;
   doc.basics.shotCount = n; doc = Core.save(doc);
@@ -230,9 +230,9 @@ document.getElementById('btn-save').onclick = () => {
 document.getElementById('btn-add').onclick = () => {
   try {
     collectRows(false).forEach(r => { doc = Core.saveShot(doc, r); });
-    const r = Core.shotCountRange(doc.basics.durationTarget, Core.videoMaxDur(doc));
+    const r = Core.shotCountRange();
     const n = Core.clamp(Math.round(Number(doc.basics.shotCount) || r.def), r.min, r.max);
-    const defDur = Core.clamp(Math.round((Number(doc.basics.durationTarget) || 30) / n), 4, Core.videoMaxDur(doc));
+    const defDur = Core.clamp(Math.round((Number(doc.basics.durationTarget) || 30) / n), Core.SHOT_DUR_MIN, Core.SHOT_DUR_MAX);
     const shots = doc.shots.concat([Core.newShot(doc.shots.length + 1, { duration: defDur, characterIds: Core.isProcess(doc) ? [] : (doc.characters || []).map(c => c.id), stage: Core.isProcess(doc) ? 'product' : '', segments: [Core.newSegment(1, { start: 0, end: defDur })] })]);
     doc = Core.setShots(doc, shots); render(); UI.stepper(doc, 5);
   } catch (e) { UI.toast(e.message, 'error'); }
@@ -258,7 +258,7 @@ document.getElementById('btn-split').onclick = async (ev) => {
       const speaker = process ? '' : (nameToId[String(x.speaker || '').trim()] || '');
       if (speaker && !ids.includes(speaker)) ids.push(speaker);
       const stage = process ? (PRODUCT_STAGES.some(p => p.key === x.stage) ? x.stage : 'product') : ''; // 过程模式阶段非法时按成品兜底
-      const dur = Core.clamp(Math.round(Number(x.duration) || 5), 4, Core.videoMaxDur(doc));
+      const dur = Core.clamp(Math.round(Number(x.duration) || 5), Core.SHOT_DUR_MIN, Core.SHOT_DUR_MAX);
       let segs = (Array.isArray(x.segments) ? x.segments : []).filter(g => g && typeof g === 'object').map((g, gi) => {
         const emo = String(g.emotion || '').trim();
         return Core.newSegment(gi + 1, {

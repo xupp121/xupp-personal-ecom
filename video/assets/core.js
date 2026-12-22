@@ -518,7 +518,7 @@ const Core = {
     return p.videoModels;
   },
   videoModelMeta(id) { return this.videoModels().find(m => m.id === id) || null; },
-  /* 项目当前生效视频模型的单镜时长上限：项目指定模型 → 启用视频配置的模型（与实际生成同口径）；目录无记录默认 15 秒 */
+  /* 项目当前生效视频模型的单镜时长上限：仅用于模型能力展示与生成前校验，不参与镜头规划时长钳制 */
   videoMaxDur(doc) {
     const vp = this.activeVideoProfile();
     const id = (doc && doc.generation && doc.generation.videoModel) || (vp ? (vp.videoMode === 'v1' ? vp.v1Model : vp.videoModel) : '') || '';
@@ -527,6 +527,10 @@ const Core = {
   },
 
   /* ---------- 工具 ---------- */
+  /* 单镜时长统一硬范围（秒）：规划 / 编辑 / AI 拆分均按此范围，不受生成模型上限钳制；
+   * 生成时由用户自选支持该时长的模型（生成前页面按所选模型校验提示） */
+  SHOT_DUR_MIN: 4,
+  SHOT_DUR_MAX: 120,
   esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); },
   fmt(ts) { if (!ts) return '—'; const d = new Date(ts); const p = n => String(n).padStart(2, '0'); return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; },
   uid(prefix) { return prefix + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); },
@@ -787,16 +791,13 @@ const Core = {
   },
 
   /* ---------- 项目文档 ---------- */
-  /* 目标镜头数量：完全由用户决定（1-20）；def 仅为按单镜上限打满的推荐默认值，供未手动设置时使用，不再强制下限 */
-  shotCountRange(t, maxDur) {
-    const dur = Math.max(4, Number(t) || 30);
-    const cap = Math.max(4, Number(maxDur) || 15);
-    const def = Math.max(1, Math.min(20, Math.ceil(dur / cap)));
-    return { min: 1, max: 20, def };
+  /* 目标镜头数量：完全由用户决定（1-20），默认 1；单镜时长 = 总时长 ÷ 镜头数，不受模型上限约束 */
+  shotCountRange() {
+    return { min: 1, max: 20, def: 1 };
   },
   newDoc(basics) {
     const now = Date.now();
-    const scr = this.shotCountRange(basics.durationTarget, this.videoMaxDur(null)); // 默认镜头数按启用配置的单镜上限计算
+    const scr = this.shotCountRange(); // 镜头数由用户决定，默认 1
     const scn = Math.round(Number(basics.shotCount));
     return {
       schemaVersion: 1, id: this.newId(), name: basics.name || '未命名项目',
@@ -932,7 +933,7 @@ const Core = {
       d.basics.videoMode = ['process', 'knowledge'].includes(d.basics.videoMode) ? d.basics.videoMode : 'character';
       d.basics.ideaCount = Math.min(20, Math.max(1, Math.round(Number(d.basics.ideaCount) || 5)));
       // 目标镜头数量：用户自主决定（1-20），加载不再强制改值；仅非法值 / 旧版三档粒度（shotPace）折算兜底
-      const r = this.shotCountRange(d.basics.durationTarget, this.videoMaxDur(d));
+      const r = this.shotCountRange();
       let n = Math.round(Number(d.basics.shotCount));
       if (!(n >= r.min && n <= r.max)) {
         const t = Number(d.basics.durationTarget) || 30;
