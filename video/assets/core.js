@@ -190,7 +190,7 @@ const Cloud = {
 };
 /* 写穿透存储层：core / 页面所有业务写入统一走这里（alien:cloud 除外） */
 const Store = {
-  _pending: new Map(), _timer: null, _flushing: false,
+  _pending: new Map(), _timer: null, _flushing: false, _flushPromise: null,
   set(key, value) { localStorage.setItem(key, value); this._touch(key, value); },
   del(key) { localStorage.removeItem(key); this._touch(key, null); },
   _touch(key, value) {
@@ -203,7 +203,9 @@ const Store = {
   },
   pendingCount() { return this._pending.size + Object.keys(cloudCfg().dirty || {}).length; },
   async flush() {
-    if (this._flushing) return;
+    // 已有推送在飞行中：等它完成后补一轮（把飞行期间新到的写入也推完），
+    // 保证「跳转前 await Store.flush()」真正等到云端写完，而不是立即返回
+    if (this._flushing) return Promise.resolve(this._flushPromise).then(() => this.flush());
     const cfg = cloudCfg();
     if (!cfg.enabled) { this._pending.clear(); return; }
     const items = [];
@@ -212,28 +214,32 @@ const Store = {
     this._pending.clear();
     if (!items.length) return;
     this._flushing = true;
-    try {
-      await Cloud.bulk(items);
-      const c = cloudCfg();
-      // 只清掉本次实际发送且未被更新写入覆盖的键；飞行期间的新写入留在 dirty 由下一轮推送
-      items.forEach(it => { if (c.dirty[it.key] === it.value) delete c.dirty[it.key]; });
-      c.lastSyncAt = Date.now(); saveCloudCfg(c);
-      if (typeof window !== 'undefined') window.__cloudOffline = false;
-      if (typeof UI !== 'undefined' && UI.refreshStorageChip) UI.refreshStorageChip();
-    } catch (e) {
-      const c = cloudCfg(); const dirty = c.dirty || {};
-      items.forEach(it => { if (!(it.key in dirty)) dirty[it.key] = it.value; }); // 写前日志已含最新值，不回填旧值覆盖
-      c.dirty = dirty; saveCloudCfg(c);
-      if (typeof window !== 'undefined') window.__cloudOffline = true;
-      cloudNoteError('云端同步', '写入云端失败，已转入待补传队列（下次打开或继续编辑时自动重试）', e.message);
-      if (typeof UI !== 'undefined') { if (UI.refreshStorageChip) UI.refreshStorageChip(); if (UI.cloudOfflineToast) UI.cloudOfflineToast(); }
-    } finally {
-      this._flushing = false;
-      // 飞行期间新到的写入：完成后再触发一轮，避免滞留到下一次交互才同步
-      if (this._pending.size && cloudCfg().enabled && !this._timer) {
-        this._timer = setTimeout(() => { this._timer = null; this.flush(); }, 400);
+    this._flushPromise = (async () => {
+      try {
+        await Cloud.bulk(items);
+        const c = cloudCfg();
+        // 只清掉本次实际发送且未被更新写入覆盖的键；飞行期间的新写入留在 dirty 由下一轮推送
+        items.forEach(it => { if (c.dirty[it.key] === it.value) delete c.dirty[it.key]; });
+        c.lastSyncAt = Date.now(); saveCloudCfg(c);
+        if (typeof window !== 'undefined') window.__cloudOffline = false;
+        if (typeof UI !== 'undefined' && UI.refreshStorageChip) UI.refreshStorageChip();
+      } catch (e) {
+        const c = cloudCfg(); const dirty = c.dirty || {};
+        items.forEach(it => { if (!(it.key in dirty)) dirty[it.key] = it.value; }); // 写前日志已含最新值，不回填旧值覆盖
+        c.dirty = dirty; saveCloudCfg(c);
+        if (typeof window !== 'undefined') window.__cloudOffline = true;
+        cloudNoteError('云端同步', '写入云端失败，已转入待补传队列（下次打开或继续编辑时自动重试）', e.message);
+        if (typeof UI !== 'undefined') { if (UI.refreshStorageChip) UI.refreshStorageChip(); if (UI.cloudOfflineToast) UI.cloudOfflineToast(); }
+      } finally {
+        this._flushing = false;
+        this._flushPromise = null;
+        // 飞行期间新到的写入：完成后再触发一轮，避免滞留到下一次交互才同步
+        if (this._pending.size && cloudCfg().enabled && !this._timer) {
+          this._timer = setTimeout(() => { this._timer = null; this.flush(); }, 400);
+        }
       }
-    }
+    })();
+    return this._flushPromise;
   },
   /* 关闭页面前尽力兜底：同步 XHR 补传（页面卸载阶段仍可送达），失败留在 dirty 下次启动补推 */
   flushSync() {
@@ -1394,6 +1400,10 @@ const Core = {
 cloudBoot();
 if (typeof window !== 'undefined' && window.addEventListener) {
   window.addEventListener('pagehide', () => { try { Store.flushSync(); } catch (e) { /* 兜底失败留 dirty，下次启动补推 */ } });
+  // 浏览器前进 / 后退会从 bfcache 原样恢复旧页面快照：不重新执行脚本、不重新拉云端，
+  // 旧 DOM 与旧内存数据会把已切换的视频模式 / 镜头数等显示回旧值（看似"改了没生效"）。
+  // 恢复时强制重新加载，走 cloudBoot 取最新数据，保证所见即所存。
+  window.addEventListener('pageshow', (ev) => { if (ev.persisted) location.reload(); });
 }
 if (typeof document !== 'undefined' && document.addEventListener) {
   // 切后台 / 锁屏时尽力异步补传（部分浏览器禁止卸载阶段同步 XHR，这里用异步 fetch 兜底）
