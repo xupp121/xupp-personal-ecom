@@ -649,7 +649,7 @@ ${charReq}
   /* 单段分镜图提示词（页面7按分镜编排逐段出图）：把该段的画面/景别/运镜起幅/光影转成一张静态构图参考图。
    * 只描述"这一段的定格画面"，不写整镜头连续叙事；带角色定妆图/产品主参考一致性约束（hasRefs 表示随图已下发）。
    * 无编排段时由调用方传镜头级字段伪装的单段，退化为兼容旧镜头的一张图。 */
-  segmentStoryboardPrompt(doc, shot, seg, hasRefs) {
+  segmentStoryboardPrompt(doc, shot, seg, needProduct) {
     const process = Core.isProcess(doc);
     const knowledge = Core.isKnowledge(doc);
     const g = seg || {};
@@ -671,9 +671,11 @@ ${charReq}
     if (dir.length) lines.push('镜头语言：' + dir.join('；') + '。');
     if (names.length) lines.push('出镜角色：' + names.join('、') + '，形象与角色定妆参考图保持同一人（五官、发型、服装一致）。');
     if (process) lines.push('本镜无人出镜（允许手部与工具操作特写），画面主体为' + (Core.stageLabel(shot.stage) || '产品/工艺') + '画面。');
-    if (!knowledge && pname) lines.push('产品「' + pname + '」外观、包装、配色与产品参考图一致。');
+    if (needProduct && !knowledge && pname) lines.push('产品「' + pname + '」外观、包装、配色与产品参考图一致，产品中文字样清晰可辨。');
+    if (needProduct) lines.push('本段有产品出镜，产品必须是画面主体或清晰可见。');
+    else lines.push('本段为纯人物/场景画面，画面中不要出现任何产品、瓶子、罐子、包装或商品元素。');
     if (knowledge) lines.push('科普演示画面与讲解内容一致，不出现商品推销元素。');
-    lines.push('画面为这一段的定格瞬间：主体完整清晰、构图适合作为该段视频生成的画面参考，干净不杂乱，无文字、水印、Logo。');
+    lines.push('画面为这一段的定格瞬间：主体完整清晰、构图适合作为该段视频生成的画面参考，干净不杂乱，除产品瓶身自带标签外无额外文字、水印、Logo。');
     return lines.join('\n');
   },
   /* AI 选角推荐（选角导演 + 角色概念设计师 skill）：基于已选选题 + 剧本人物设定 + 口播人数推荐角色阵容

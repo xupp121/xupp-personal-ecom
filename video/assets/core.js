@@ -1178,15 +1178,29 @@ const Core = {
     const sel = assets.find(a => (doc.product.selectedRefIds || []).includes(a.id));
     return (sel || assets[0] || {}).url || '';
   },
+  /* 该段画面是否需要产品出镜（分镜图逐段判断产品参考图/产品约束的依据）。
+   * 科普流量永远不需要；其它模式看该段画面/台词是否提到产品名或产品相关词（拿取/展示/特写/冲泡/服用/包装/瓶罐等）。
+   * 纯人物/风景/空镜段返回 false，避免每段分镜图都被强行塞进产品。 */
+  segNeedsProduct(doc, shot, seg) {
+    if (!doc || this.isKnowledge(doc)) return false;
+    if (shot && shot.stage === 'product') return true; // 过程展示的「成品展示」阶段天然要产品
+    const g = seg || {};
+    const text = [g.scene, g.dialogue, shot && shot.scene, shot && shot.dialogue].filter(Boolean).join(' ');
+    if (!text.trim()) return false;
+    const pname = String((doc.product && doc.product.name) || (doc.basics && doc.basics.productName) || '').trim();
+    if (pname && text.indexOf(pname) >= 0) return true;
+    return /产品|商品|包装|瓶|罐|膏|盒|瓶身|瓶盖|开盖|拧开|倒出|舀|冲泡|泡水|服用|口服|品尝|口感|涂抹|喷|成品|装瓶|特写|展示|拿起|端起|举起|吃|喝|嚼|吞/.test(text);
+  },
   /* 本镜参考图下发清单（唯一口径）：角色定妆图（按出场顺序）+ 过程阶段参考图 + 产品主参考 + 分镜构图。
    * 提示词 @图片N 前缀 / 分镜图生成 / 视频生成 / 参考图口径展示共用，保证编号严格一致；
-   * includeStoryboard=false 用于分镜图生成自身（不能引用自己） */
-  shotRefPlan(doc, s, includeStoryboard = true) {
+   * includeStoryboard=false 用于分镜图生成自身（不能引用自己）；
+   * includeProduct=false 用于分镜图逐段生成时按段剔除产品图（该段画面不需要产品出镜）。 */
+  shotRefPlan(doc, s, includeStoryboard = true, includeProduct = true) {
     const items = [];
     this.shotCast(doc, s).forEach(c => { const u = this.charPick(c); if (u) items.push({ url: u, label: '角色「' + (c.name || '角色') + '」的定妆参考图' }); });
     const st = this.stageRef(doc, s);
     if (st) items.push({ url: st, label: '本镜「' + this.stageLabel(s.stage) + '」阶段参考图' });
-    if (!this.isKnowledge(doc)) items.push({ url: this.httpRefs(doc)[0] || '', label: '产品参考图' }); // 科普流量无产品图
+    if (includeProduct && !this.isKnowledge(doc)) items.push({ url: this.httpRefs(doc)[0] || '', label: '产品参考图' }); // 科普流量无产品图
     if (includeStoryboard) {
       const urls = this.storyboardUrls(s);
       if (urls.length > 1) urls.forEach((u, i) => items.push({ url: u, label: '第' + (i + 1) + '段分镜构图参考' }));

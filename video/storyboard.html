@@ -25,7 +25,7 @@
   </div>
   <div class="mb-4 flex items-start gap-2 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3" data-name="hint-box">
     <i data-lucide="info" class="mt-0.5 h-4 w-4 shrink-0 text-sky-500" data-name="hint-icon"></i>
-    <p id="sb-hint" class="text-xs leading-5 text-sky-800" data-name="hint-text">分镜图按页面 5 的「分镜编排」逐段生成：一段一张，共几段就出几张。生成时按该段的画面/景别/运镜/光影出图，并携带角色定妆图 + 产品主参考保证一致性；视频生成时该镜头全部段图会一起作为构图参考下发。空画面的段会跳过，可回页面 5 补填。只保存返回 URL，过期可重新生成。</p>
+    <p id="sb-hint" class="text-xs leading-5 text-sky-800" data-name="hint-text">分镜图按页面 5 的「分镜编排」逐段生成：一段一张，共几段就出几张。生成时按该段的画面/景别/运镜/光影出图，携带角色定妆图保证人物一致；<b>产品只在画面确实讲产品（提到产品名/拿取/展示/特写/冲泡/服用等）的段才带产品参考图</b>，纯人物/场景段不会硬塞产品。视频生成时该镜头全部段图会一起作为构图参考下发。空画面的段会跳过，可回页面 5 补填。只保存返回 URL，过期可重新生成。</p>
   </div>
   <div id="sb-grid" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-name="sb-grid"></div>
   <p id="sb-empty" class="hidden rounded-2xl border border-sky-100 bg-white px-4 py-10 text-center text-xs text-slate-400 shadow-sm" data-name="sb-empty">暂无镜头，请先到分镜编排添加。</p>
@@ -50,8 +50,12 @@
 <script data-name="page-logic">
 let doc = UI.doc();
 let stopFlag = false, running = false;
-/* 参考图下发唯一口径 Core.shotRefPlan（不含分镜图自身）：角色定妆图 + 过程阶段参考图 + 产品主参考，与提示词 @图片N 编号严格一致 */
-function refsFor(s) { return Core.shotRefPlan(doc, s, false).map(it => it.url).filter(u => /^https?:\/\//.test(u || '')); }
+/* 参考图下发唯一口径 Core.shotRefPlan（不含分镜图自身）：角色定妆图 + 过程阶段参考图 + 产品主参考。
+ * 分镜图逐段生成：只有该段画面需要产品出镜时才带产品参考图，纯人物/场景段不带，避免每段都被塞进产品。 */
+function refsFor(s, seg) {
+  const need = Core.segNeedsProduct(doc, s, seg);
+  return Core.shotRefPlan(doc, s, false, need).map(it => it.url).filter(u => /^https?:\/\//.test(u || ''));
+}
 /* 把镜头展开成"段"列表：有编排段就逐段，无编排段的旧镜头退化为单段（用镜头级字段伪装） */
 function shotSegs(s) {
   if (Array.isArray(s.segments) && s.segments.length) return s.segments;
@@ -126,8 +130,9 @@ async function genOne(sid, segId, btn) {
   if (msg) msg.textContent = '生成中（约 10-60 秒）…';
   try {
     const b = sbItem(s, segId);
-    const refs = refsFor(s);
-    const prompt = API.segmentStoryboardPrompt(doc, s, seg, refs.length > 0);
+    const needProduct = Core.segNeedsProduct(doc, s, seg);
+    const refs = refsFor(s, seg);
+    const prompt = API.segmentStoryboardPrompt(doc, s, seg, needProduct);
     const url = await API.genImage(prompt, refs, doc.basics.ratio);
     if (msg) msg.textContent = '转存 R2 中…';
     const m = await Core.transferMedia(url, { projectId: doc.id, kind: 'storyboard' });
@@ -170,7 +175,7 @@ if (doc) {
   document.getElementById('link-back').href = 'prompt.html' + q;
   document.getElementById('link-video').href = 'video.html' + q;
   document.getElementById('link-video-top').href = 'video.html' + q;
-  if (Core.isProcess(doc)) document.getElementById('sb-hint').textContent = '分镜图按页面 5 的分镜编排逐段生成：一段一张。过程展示模式自动携带本镜阶段参考图（原材料/制作过程）+ 成品主参考图保证产品与工艺一致性；视频生成时该镜头全部段图一起作为构图参考下发。空画面的段会跳过。';
+  if (Core.isProcess(doc)) document.getElementById('sb-hint').textContent = '分镜图按页面 5 的分镜编排逐段生成：一段一张。过程展示模式自动携带本镜阶段参考图（原材料/制作过程），成品主参考图只在画面确实讲到成品/产品的段才带，纯原料/工艺段不带；视频生成时该镜头全部段图一起作为构图参考下发。空画面的段会跳过。';
   if (Core.isKnowledge(doc)) document.getElementById('sb-hint').textContent = '分镜图按页面 5 的分镜编排逐段生成：一段一张。科普流量模式自动携带本镜出场角色定妆图保证人物一致，无产品参考图；视频生成时该镜头全部段图一起作为构图参考下发。空画面的段会跳过。';
   UI.header(); UI.stepper(doc, 7); render();
 }
