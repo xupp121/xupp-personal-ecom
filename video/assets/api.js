@@ -24,6 +24,9 @@ const CINE_RULES = `【镜头写作铁律】
 5. 具象化表演：心理与情绪写成可见动作——眼神落点、肌肉紧绷、呼吸起伏、停顿、姿态变化、物件交互；禁止「内心崩溃」「眼神闪过杀意」等抽象描写。
 6. 光影物理：光源位置/方向/色温随空间固定，切换机位绝不重置灯位与影子；低照度写明真实光源与可见范围，不凭空补光、不用无来源轮廓光。`;
 
+/* JSON 输出防解析失败约束：模型常在字符串值内写未转义英文双引号导致 JSON.parse 失败 */
+const JSON_SAFE = '所有字符串值内如需引用词语一律用中文引号「」，禁止出现未转义的英文双引号；字符串内不要换行。';
+
 const API = {
   imgHeaders() { const p = Core.activeImgProfile(); return { 'Authorization': 'Bearer ' + (p ? p.apiKey : ''), 'Content-Type': 'application/json' }; },
   videoHeaders() { const p = Core.activeVideoProfile(); return { 'Authorization': 'Bearer ' + (p ? p.apiKey : ''), 'Content-Type': 'application/json' }; },
@@ -221,6 +224,33 @@ const API = {
       throw e;
     }
   },
+  /* AI 输出 JSON 自动修复：字符串值内未转义的英文双引号 / 裸控制字符 / 尾逗号（模型常见瑕疵）。
+   * 仅在字符串内转义「非结构性」引号（其后跳过空白不是 , : } ] 的引号视为正文引号），尾逗号仅在字符串外移除，
+   * 对合法 JSON 恒等返回，不会破坏正常内容 */
+  repairJSON(s) {
+    let out = '', inStr = false;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (inStr) {
+        if (ch === '\\') { out += ch; if (i + 1 < s.length) { out += s[i + 1]; i++; } continue; }
+        if (ch === '"') {
+          let j = i + 1; while (j < s.length && /\s/.test(s[j])) j++;
+          const next = s[j];
+          if (next === undefined || ',:}]'.includes(next)) { out += ch; inStr = false; } // 真正的收尾引号
+          else out += '\\"'; // 正文内引号 → 转义
+          continue;
+        }
+        if (ch === '\n') { out += '\\n'; continue; }
+        if (ch === '\r') { out += '\\r'; continue; }
+        if (ch === '\t') { out += '\\t'; continue; }
+        out += ch; continue;
+      }
+      if (ch === ',') { let j = i + 1; while (j < s.length && /\s/.test(s[j])) j++; if (s[j] === '}' || s[j] === ']') continue; } // 去尾逗号
+      out += ch;
+      if (ch === '"') inStr = true;
+    }
+    return out;
+  },
   /* 截断兜底：扫描字符串，逐个提取数组中完整的顶层 {} 对象（正确处理嵌套与字符串内括号），丢弃残缺尾部 */
   salvageJSONArray(s) {
     const out = [];
@@ -230,7 +260,7 @@ const API = {
       if (inStr) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; continue; }
       if (ch === '"') { inStr = true; continue; }
       if (ch === '{') { if (depth === 0) start = i; depth++; }
-      else if (ch === '}') { depth--; if (depth === 0 && start >= 0) { try { out.push(JSON.parse(s.slice(start, i + 1))); } catch (e) { /* 跳过坏块 */ } start = -1; } }
+      else if (ch === '}') { depth--; if (depth === 0 && start >= 0) { const blk = s.slice(start, i + 1); try { out.push(JSON.parse(blk)); } catch (e) { try { out.push(JSON.parse(this.repairJSON(blk))); } catch (e2) { /* 跳过坏块 */ } } start = -1; } }
     }
     return out;
   },
@@ -239,7 +269,10 @@ const API = {
     const start = s.indexOf('[');
     if (start < 0) { Core.logError('JSON解析', 'AI 返回中未找到 JSON 数组', s.slice(0, 300)); throw new Error('AI 返回中未找到 JSON 数组，请重试或手动拆分'); }
     const m = s.match(/\[[\s\S]*\]/);
-    if (m) { try { return JSON.parse(m[0]); } catch (e) { /* 解析失败走截断抢救 */ } }
+    if (m) {
+      try { return JSON.parse(m[0]); } catch (e) { /* 解析失败先尝试自动修复 */ }
+      try { const obj = JSON.parse(this.repairJSON(m[0])); Core.logError('JSON解析', 'JSON 数组经自动修复后解析成功（修复未转义引号/控制字符/尾逗号）', m[0].slice(0, 200)); return obj; } catch (e) { /* 修复仍失败走截断抢救 */ }
+    }
     const salvaged = this.salvageJSONArray(s.slice(start));
     if (salvaged.length) {
       Core.logError('JSON解析', 'AI 输出疑似被截断，已自动抢救 ' + salvaged.length + ' 个完整对象（丢弃残缺尾部）', s.slice(-200));
@@ -251,7 +284,10 @@ const API = {
   extractObject(text) {
     const m = String(text).match(/\{[\s\S]*\}/);
     if (!m) { Core.logError('JSON解析', 'AI 返回中未找到 JSON 对象', String(text).slice(0, 300)); throw new Error('AI 返回中未找到 JSON 对象'); }
-    try { return JSON.parse(m[0]); } catch (e) { Core.logError('JSON解析', 'JSON 对象解析失败：' + e.message, m[0].slice(0, 300)); throw new Error('AI 返回的 JSON 对象不完整（' + e.message + '），请重试'); }
+    try { return JSON.parse(m[0]); } catch (e) {
+      try { const obj = JSON.parse(this.repairJSON(m[0])); Core.logError('JSON解析', 'JSON 对象经自动修复后解析成功（原错误：' + e.message + '）', m[0].slice(0, 200)); return obj; }
+      catch (e2) { Core.logError('JSON解析', 'JSON 对象解析失败：' + e2.message, m[0].slice(0, 300)); throw new Error('AI 返回的 JSON 对象不完整（' + e2.message + '），请重试'); }
+    }
   },
 
   /* ---------- 提示词模板 ---------- */
@@ -366,7 +402,7 @@ ${ideaReq}
 四、结尾设计：给观众明确的情绪回报；可以留下悬念或设置下一集的故事引子；不允许毫无意义地强行断尾。
 ${shortReq}
 口播形式：${formReq}全文口播字数不超过 ${maxChars} 字（语速≤4.5字/秒）；避免广告法极限词与医疗功效宣称。
-只输出 JSON 对象，格式 {"title":"剧本名称","theme":"故事核心主题","logline":"故事一句话简介","characters":[{"name":"角色名","desc":"人物设定"}],"scenes":["场景设定"],"script":"完整口播/对白正文，对话形式每句前标注说话人，只含可口播的台词与必要动作提示","actions":["关键动作"],"sound":["音效和背景音乐建议"],"endingHook":"结尾悬念或互动设计"}，不要其他文字。`;
+只输出 JSON 对象，格式 {"title":"剧本名称","theme":"故事核心主题","logline":"故事一句话简介","characters":[{"name":"角色名","desc":"人物设定"}],"scenes":["场景设定"],"script":"完整口播/对白正文，对话形式每句前标注说话人，只含可口播的台词与必要动作提示","actions":["关键动作"],"sound":["音效和背景音乐建议"],"endingHook":"结尾悬念或互动设计"}，${JSON_SAFE}不要其他文字。`;
   },
   /* 商品过程模式剧本（源头工厂 / 工艺揭秘 skill）：无人出镜、纯旁白，原材料→制作过程→成品全流程叙事
    * 输出 JSON 结构与角色模式一致（characters 恒为空数组），下游拆分 / 合规 / 附录复用 */
@@ -392,7 +428,7 @@ ${ideaReq}
 六、结尾：情绪回报 + 行动引导（关注 / 评论 / 下单提示），可留系列悬念。
 ${shortReq}
 旁白要求：口语化、自然、像懂行的朋友在介绍，不是念广告；全文旁白字数不超过 ${maxChars} 字（语速≤4.5字/秒）；避免广告法极限词与医疗功效宣称。
-只输出 JSON 对象，格式 {"title":"剧本名称","theme":"核心主题","logline":"一句话简介","characters":[],"scenes":["原材料场景","制作过程场景","成品展示场景"],"script":"完整旁白正文（无说话人标注，只含旁白台词）","actions":["关键工艺动作"],"sound":["音效和背景音乐建议"],"endingHook":"结尾悬念或互动设计"}，characters 必须为空数组，不要其他文字。`;
+只输出 JSON 对象，格式 {"title":"剧本名称","theme":"核心主题","logline":"一句话简介","characters":[],"scenes":["原材料场景","制作过程场景","成品展示场景"],"script":"完整旁白正文（无说话人标注，只含旁白台词）","actions":["关键工艺动作"],"sound":["音效和背景音乐建议"],"endingHook":"结尾悬念或互动设计"}，characters 必须为空数组，${JSON_SAFE}不要其他文字。`;
   },
   /* 科普流量模式剧本（知识博主 / 科普讲解 skill）：角色出镜讲科普做流量，不卖货
    * 输出 JSON 结构与角色模式一致（characters 有值），下游拆分 / 合规 / 附录复用 */
@@ -422,7 +458,7 @@ ${ideaReq}
 ${shortReq}
 【准确性红线】知识点必须真实可靠，不编造事实、数据、实验结果与出处；不确定的内容不写；避免广告法极限词与医疗功效宣称。
 口播形式：${formReq}全文口播字数不超过 ${maxChars} 字（语速≤4.5字/秒）。
-只输出 JSON 对象，格式 {"title":"剧本名称","theme":"核心知识点主题","logline":"一句话简介","characters":[{"name":"角色名","desc":"人物设定"}],"scenes":["场景设定"],"script":"完整口播/对白正文，对话形式每句前标注说话人，只含可口播的台词与必要动作提示","actions":["关键演示动作"],"sound":["音效和背景音乐建议"],"endingHook":"结尾悬念或互动设计"}，不要其他文字。`;
+只输出 JSON 对象，格式 {"title":"剧本名称","theme":"核心知识点主题","logline":"一句话简介","characters":[{"name":"角色名","desc":"人物设定"}],"scenes":["场景设定"],"script":"完整口播/对白正文，对话形式每句前标注说话人，只含可口播的台词与必要动作提示","actions":["关键演示动作"],"sound":["音效和背景音乐建议"],"endingHook":"结尾悬念或互动设计"}，${JSON_SAFE}不要其他文字。`;
   },
   /* 模块三：资深导演剧本优化（故事逻辑 / 人物 / 节奏 / 视觉表达 / 商业传播五维审查）
    * 优化稿保留原有核心设定；重大剧情修改单独列入 majorChanges 等待人工确认 */
@@ -450,7 +486,7 @@ ${shortReq}
 【审查维度】一、故事逻辑：完整性/行为合理/因果成立/逻辑漏洞/反转铺垫。${dim2}三、节奏设计：开头吸引力/拖沓情节/无效对白/冲突升级/高潮突出。四、视觉表达：无法视觉化的文字/用动作代替对白/值得记忆的画面/适合AI视频制作。${dim5}
 【特别要求】${specialReq}
 优化后剧本要求：${formReq}；全文口播字数不超过 ${maxChars} 字（语速≤4.5字/秒）；前3秒钩子、冲突升级、结尾情绪回报；避免广告法极限词与医疗功效宣称；只含可口播台词与必要动作提示。
-只输出 JSON 对象，格式 {"problems":[{"issue":"问题","reason":"原因","suggestion":"优化建议"}],"optimizedScript":"优化后的完整剧本正文","changes":["原版与优化版的主要差异"],"majorChanges":["重大剧情修改（无则空数组）"],"opinion":"导演最终审核意见"}，不要其他文字。
+只输出 JSON 对象，格式 {"problems":[{"issue":"问题","reason":"原因","suggestion":"优化建议"}],"optimizedScript":"优化后的完整剧本正文","changes":["原版与优化版的主要差异"],"majorChanges":["重大剧情修改（无则空数组）"],"opinion":"导演最终审核意见"}，${JSON_SAFE}不要其他文字。
 原剧本：\n${doc.script.text}`;
   },
   /* 模块四：电影级导演分镜生成（导演 / 摄影指导 / 分镜师 skill）
