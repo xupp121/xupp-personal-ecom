@@ -161,7 +161,6 @@
 <script data-name="page-logic">
 let doc = UI.doc();
 let currentCharId = '';
-let saveTimer = 0;
 let recoHidden = false;
 const recoOpen = new Set();
 const VIEW_LABEL = { front: '正面', side: '侧面', back: '背面', detail: '特写', sheet: '三视图' };
@@ -309,7 +308,6 @@ function saveProfile(silent) {
 }
 
 function flushSave() {
-  if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; }
   try { saveProfile(true); } catch (e) { UI.toast(e.message, 'error'); }
 }
 
@@ -327,13 +325,11 @@ function switchChar(id) {
 
 ['f-cname', 'f-appearance', 'f-personality', 'f-details', 'f-voice-desc'].forEach(id => {
   const field = document.getElementById(id);
+  /* 输入只提示待保存，不写云（无空闲防抖）；落库仅靠失焦与离页兜底 */
   field.addEventListener('input', () => {
-    document.getElementById('save-state').textContent = '保存中…';
-    if (saveTimer) clearTimeout(saveTimer);
-    /* 空闲防抖拉长到 1.5s：中文输入法选词停顿不再频繁触发写云；真正落库主要靠失焦 */
-    saveTimer = setTimeout(() => { saveTimer = 0; try { saveProfile(true); } catch (e) { UI.toast(e.message, 'error'); } }, 1500);
+    document.getElementById('save-state').textContent = '待保存 · 失焦自动保存';
   });
-  /* 失焦立即保存一次：离开字段才写云，输入过程不逐停顿发请求 */
+  /* 失焦立即保存一次：离开字段才写云 */
   field.addEventListener('change', () => flushSave());
 });
 /* 离页兜底：未失焦的待保存修改在跳转/关页前落库，不丢字 */
