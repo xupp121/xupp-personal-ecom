@@ -121,7 +121,7 @@ function init() {
   fillSelect('f-ratio', RATIOS, doc ? doc.basics.ratio : '9:16');
   fillSelect('f-platform', PLATFORMS, doc ? doc.basics.platform : '视频号');
   const styleList = Core.styles();
-  const curStyle = doc ? doc.basics.style : '写实';
+  const curStyle = doc ? doc.basics.style : (styleList[0] || ''); // 新项目默认取风格列表首项，不再硬编码「写实」
   if (curStyle && !styleList.includes(curStyle)) styleList.unshift(curStyle); // 项目已选风格即使被删也保留显示
   fillSelect('f-style', styleList, curStyle);
   const curMode = doc && ['process', 'knowledge'].includes(doc.basics.videoMode) ? doc.basics.videoMode : 'character';

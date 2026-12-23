@@ -410,7 +410,7 @@ const Core = {
   styleDesc(name) { const s = this.styleList().find(x => x.name === String(name || '').trim()); return s ? s.desc : ''; },
   /* 提示词注入格式：名称（风格明细：…）；无明细时退化为纯名称，保持旧行为 */
   stylePrompt(name) {
-    const n = String(name || '').trim() || '写实';
+    const n = String(name || '').trim() || this.styles()[0] || '写实';
     const d = this.styleDesc(n);
     return d ? n + '（风格明细：' + d + '）' : n;
   },
@@ -839,7 +839,7 @@ const Core = {
     return {
       schemaVersion: 1, id: this.newId(), name: basics.name || '未命名项目',
       status: 'draft', archived: false, createdAt: now, updatedAt: now,
-      basics: { ratio: basics.ratio || '9:16', platform: basics.platform || '视频号', style: basics.style || '写实', videoMode: ['process', 'knowledge'].includes(basics.videoMode) ? basics.videoMode : 'character', sellingPoints: basics.sellingPoints || '', durationTarget: Number(basics.durationTarget) || 30, productName: basics.productName || '', topic: basics.topic || '', audience: basics.audience || '', positioning: basics.positioning || '', ideaCount: Math.min(20, Math.max(1, Math.round(Number(basics.ideaCount) || 5))), shotCount: scn >= scr.min && scn <= scr.max ? scn : scr.def, segMax: this.segMax({ basics: { segMax: basics.segMax } }) },
+      basics: { ratio: basics.ratio || '9:16', platform: basics.platform || '视频号', style: basics.style || this.styles()[0] || '写实', videoMode: ['process', 'knowledge'].includes(basics.videoMode) ? basics.videoMode : 'character', sellingPoints: basics.sellingPoints || '', durationTarget: Number(basics.durationTarget) || 30, productName: basics.productName || '', topic: basics.topic || '', audience: basics.audience || '', positioning: basics.positioning || '', ideaCount: Math.min(20, Math.max(1, Math.round(Number(basics.ideaCount) || 5))), shotCount: scn >= scr.min && scn <= scr.max ? scn : scr.def, segMax: this.segMax({ basics: { segMax: basics.segMax } }) },
       idea: null, ideas: [],
       charRecos: [],
       operation: null, audit: null,
