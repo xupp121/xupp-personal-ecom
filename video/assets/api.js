@@ -51,8 +51,12 @@ const API = {
       let msg = (body && body.error && (body.error.message || body.error.code)) || (typeof body === 'string' ? body.slice(0, 160) : 'HTTP ' + r.status);
       if (r.status === 401) msg = 'API Key 无效或已过期（401）：' + msg;
       if (r.status === 429) msg = '请求过于频繁（429），请稍后重试';
+      /* 网关级 5xx 且响应非 JSON（如 Cloudflare 纯文本 error code: 502）：多为中转站/上游网关瞬时故障，翻译为可读提示 */
+      if ([502, 503, 504].includes(r.status) && typeof body === 'string') msg = '上游网关异常（HTTP ' + r.status + '）：中转站/上游服务暂时不可用，多为对方瞬时故障，请稍后重试或更换 AI 配置';
       Core.logError('API请求', 'HTTP ' + r.status + '：' + msg, url);
-      throw new Error(msg);
+      const err = new Error(msg);
+      err.httpStatus = r.status;
+      throw err;
     }
     if (body && body.error && (body.error.code || body.error.message)) {
       const msg = (body.error.code ? body.error.code + '：' : '') + (body.error.message || '上游返回错误');
@@ -251,9 +255,19 @@ const API = {
     if (/\/api\/ai\/chat$/.test(url) && profile.upstream && profile.upstream.trim()) payload.upstream = profile.upstream.trim();
     const body = JSON.stringify(payload);
     let b, ch, c;
-    /* 空内容自动重试一次：中转接 Claude 系模型偶发只回结束符（completion_tokens=1、无 content），重试常可恢复 */
+    /* 自动重试一次：① 网关级 502/503/504（中转站瞬时故障，2 秒后重试）；
+     * ② 空内容（中转接 Claude 系模型偶发只回结束符 completion_tokens=1，重试常可恢复） */
     for (let attempt = 1; attempt <= 2; attempt++) {
-      b = await this.http(url, { method: 'POST', headers, body });
+      try {
+        b = await this.http(url, { method: 'POST', headers, body });
+      } catch (e) {
+        if (attempt === 1 && [502, 503, 504].includes(e.httpStatus)) {
+          Core.logError('AI对话', '上游网关异常 HTTP ' + e.httpStatus + '，2 秒后自动重试一次（model=' + profile.model + '）', e.message);
+          await new Promise(r => setTimeout(r, 2000));
+          continue;
+        }
+        throw e;
+      }
       ch = b.choices && b.choices[0];
       c = ch && ch.message && ch.message.content;
       /* 兼容部分中转直接透传 Claude 原生块数组 content: [{type:'text',text:'…'}] */
