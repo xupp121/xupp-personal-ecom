@@ -9,7 +9,7 @@
 <meta name="best-print-height" content="1080">
 <meta name="device-type" content="pc">
 <title>视频生成 · AI 视频工坊</title>
-<style>body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif; } /* UnoCSS runtime 将 flex/inline-flex 注册在 hidden 之后，同用时 hidden 会被覆盖；与首页一致强制 hidden 优先 */ .hidden { display: none !important; }</style>
+<style>body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif; } /* UnoCSS runtime 将 flex/inline-flex 注册在 hidden 之后，同用时 hidden 会被覆盖；与首页一致强制 hidden 优先 */ .hidden { display: none !important; } /* 手机端：下拉字号 ≥16px 防 iOS 点按自动放大页面；选项文本超长由 select 自身截断 */ @media (max-width: 640px) { select { font-size: 16px !important; } }</style>
 </head>
 <body class="min-h-screen bg-gradient-to-b from-sky-50 via-slate-50 to-sky-50 text-slate-700" data-name="video-body">
 <div class="mx-auto max-w-[1440px] px-6 py-6" data-name="video-page">
@@ -25,8 +25,8 @@
   <section id="pilot-banner" class="mb-4 rounded-2xl border px-5 py-4" data-name="pilot-banner"></section>
   <section class="mb-4 flex flex-wrap items-center gap-4 rounded-2xl border border-sky-100 bg-white px-5 py-3 shadow-sm" data-name="control-bar">
     <span id="stats" class="text-xs text-slate-600" data-name="stats"></span>
-    <label class="flex items-center gap-1.5 text-xs text-slate-600" data-name="model-label">默认模型
-      <select id="f-video-model" class="max-w-[300px] rounded-lg border border-slate-200 px-2 py-1.5 text-xs" data-name="model-select">
+    <label class="flex min-w-0 max-w-full items-center gap-1.5 text-xs text-slate-600" data-name="model-label">默认模型
+      <select id="f-video-model" class="min-w-0 flex-1 max-w-[300px] rounded-lg border border-slate-200 px-2 py-1.5 text-xs" data-name="model-select">
         <option value="">跟随设置配置</option>
       </select>
     </label>
