@@ -618,7 +618,8 @@ document.getElementById('btn-cloud-pull').onclick = async () => {
     setTimeout(() => location.reload(), 600);
   } catch (e) { UI.toast('拉取失败：' + e.message, 'error'); UI.busy(btn, false); renderCloud(); }
 };
-document.getElementById('btn-cloud-dump').onclick = () => {
+document.getElementById('btn-cloud-dump').onclick = async () => {
+  if (Store.pendingCount()) { await Store.flush(); if (Store.pendingCount()) { UI.toast('仍有未落库修改（网络异常），请等同步成功后再导出，避免导出不全', 'error'); return; } }
   const dump = Core.cloudDump();
   if (!dump.items.length) { UI.toast('暂无数据可导出', 'error'); return; }
   Core.download('video-kv-dump-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify(dump, null, 2), 'application/json');

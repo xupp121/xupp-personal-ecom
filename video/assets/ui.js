@@ -15,10 +15,12 @@ const UI = {
   icons() { if (window.lucide) lucide.createIcons(); },
   usageKB() { try { return Math.round(NB.all().reduce((s, it) => s + String(it.value || '').length, 0) / 1024); } catch (e) { return 0; } },
 
-  /* 存储状态徽章：online-only —— 已连接=实时读写 D1；未连接/失败则提示登录或检查网络 */
+  /* 存储状态徽章：online-only —— 已连接=实时读写 D1；待落库/冲突/未连接分别提示 */
   storageChipHTML() {
     const cfg = cloudCfg();
     if (cfg.enabled) {
+      if (typeof SaveQ !== 'undefined' && SaveQ.hasConflict()) return '<span class="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs text-rose-700" data-name="storage-chip"><i data-lucide="alert-triangle" class="h-3.5 w-3.5" data-name="storage-chip-icon"></i>云端 D1 · 版本冲突，请刷新本页</span>';
+      if (typeof SaveQ !== 'undefined' && SaveQ.pendingCount()) return '<span class="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs text-amber-700" data-name="storage-chip"><i data-lucide="loader-2" class="h-3.5 w-3.5 animate-spin" data-name="storage-chip-icon"></i>云端 D1 · ' + SaveQ.pendingCount() + ' 项待落库</span>';
       if (window.__cloudOffline) return '<span class="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs text-amber-700" data-name="storage-chip"><i data-lucide="cloud-off" class="h-3.5 w-3.5" data-name="storage-chip-icon"></i>云端 D1 · 连接失败</span>';
       return '<span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs text-emerald-700" data-name="storage-chip"><i data-lucide="cloud" class="h-3.5 w-3.5" data-name="storage-chip-icon"></i>云端 D1 · 实时</span>';
     }

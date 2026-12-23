@@ -1,5 +1,5 @@
 /* core.js — AI 视频工坊
- * 存储层：online-only —— 业务数据全部实时存 Cloudflare D1，浏览器零业务数据持久化（写即提交；读走页面会话级内存缓存，同键同页只查一次，刷新重拉最新）
+ * 存储层：online-only —— 业务数据全部存 Cloudflare D1，浏览器零业务数据持久化（项目保存点击立即返回、后台落库，失败自动重试＋关页同步兜底；读走页面会话级内存缓存，同键同页只查一次，刷新重拉最新）
  * 口径：图片/视频生成成功后自动转存 R2（经 Worker），D1 只存永久 URL；
  *       未启用云端时退化为只存返回 URL（临时链接），转存失败保留原 URL 可一键补转存
  */
@@ -127,12 +127,13 @@ function freshPrefs() {
 }
 
 /* ========== 云端存储（Cloudflare D1）：online-only ==========
- * 口径（用户 2026-12-22 指定）：业务数据全部实时存 D1，浏览器不保留任何业务数据。
+ * 口径（用户 2026-12-22 指定）：业务数据全部存 D1，浏览器不保留任何业务数据。
  * 提速（用户 2026-12-23 确认）：页面会话级内存读缓存——同一页内同键只查一次 D1，写成功同步更新缓存；
- * D1 仍是唯一数据源：写仍立即同步提交（无防抖、无 dirty 队列），刷新/换页即重拉最新，缓存不落 localStorage。
- * 1) 读走 NB.get（内存命中 0 网络）；写走 NB.set 同步立即提交；save 前版本校验走 NB.getFresh 绕过缓存，跨标签页陈旧写回守卫不变；
+ * D1 仍是唯一数据源，刷新/换页即重拉最新，缓存不落 localStorage。
+ * 1) 读走 NB.get（内存命中 0 网络）；项目保存走 SaveQ 乐观写入：点击立即返回、后台异步落库，
+ *    瞬时失败自动重试、关页同步兜底；跨页陈旧写回守卫由 Worker 条件写入执行（expectUpdatedAt/guard，陈旧 409）；
  * 2) localStorage 仅保留非业务数据：alien:cloud 连接配置（服务端拒收该键）、登录口令、诊断日志；
- * 3) 图片/视频仍只存 URL；断网时读失败、写抛错，无离线缓存兜底。
+ * 3) 图片/视频仍只存 URL；断网时读失败，写保留内存队列自动重试，无离线持久化兜底。
  */
 const CLOUD_KEY = 'alien:cloud';
 function cloudCfg() {
@@ -145,8 +146,8 @@ function saveCloudCfg(c) {
   /* 连接目标或口令变更（换 Worker / 重新登录 / 停用）：内存缓存立即作废，防止读到旧账号数据 */
   try {
     const prev = JSON.parse(localStorage.getItem(CLOUD_KEY) || '{}') || {};
-    if (!!prev.enabled !== !!c.enabled || String(prev.workerUrl || '') !== String(c.workerUrl || '') || String(prev.token || '') !== String(c.token || '')) NB.clearCache();
-  } catch (e) { /* 旧配置损坏按变更处理 */ try { NB.clearCache(); } catch (e2) {} }
+    if (!!prev.enabled !== !!c.enabled || String(prev.workerUrl || '') !== String(c.workerUrl || '') || String(prev.token || '') !== String(c.token || '')) { NB.clearCache(); SaveQ.reset(); }
+  } catch (e) { /* 旧配置损坏按变更处理 */ try { NB.clearCache(); SaveQ.reset(); } catch (e2) {} }
   localStorage.setItem(CLOUD_KEY, JSON.stringify(c));
 }
 function cloudBase(cfg) { return String((cfg || cloudCfg()).workerUrl || '').replace(/\/+$/, ''); }
@@ -189,16 +190,16 @@ const Cloud = {
 /* 在线存储写入层：core / 页面所有业务写入统一走这里（alien:cloud 除外）。
  * online-only：每次写入立即同步提交 D1，无本地缓存 / 无防抖 / 无待补传队列；失败即抛错提示。 */
 const Store = {
-  set(key, value) { if (key === CLOUD_KEY) { saveCloudCfg(JSON.parse(value)); return; } NB.set(key, value); this._touchSyncInfo(); },
-  setMany(items) { NB.setMany(items); this._touchSyncInfo(); },
+  set(key, value, expectUpdatedAt) { if (key === CLOUD_KEY) { saveCloudCfg(JSON.parse(value)); return; } NB.set(key, value, expectUpdatedAt); this._touchSyncInfo(); },
+  setMany(items, guard) { NB.setMany(items, guard); this._touchSyncInfo(); },
   del(key) { if (key === CLOUD_KEY) return; NB.del(key); this._touchSyncInfo(); },
   _touchSyncInfo() {
     try { const c = cloudCfg(); c.lastSyncAt = Date.now(); saveCloudCfg(c); } catch (e) {}
     if (typeof UI !== 'undefined' && UI.refreshStorageChip) UI.refreshStorageChip();
   },
-  pendingCount() { return 0; },
-  async flush() { return; },      // 无异步队列，保留空方法兼容调用点
-  flushSync() { /* 无待补传队列，无操作 */ }
+  pendingCount() { return SaveQ.pendingCount(); },
+  async flush() { await SaveQ.flush(); },      // 异步补传待落库写入（切后台 / 清理前调用）
+  flushSync() { SaveQ.flushSync(); }           // 关页兜底：同步 XHR 立即落库
 };
 /* 同步请求：仅用于启动引导与关页兜底（业务写入一律异步，不阻塞交互） */
 function cloudSyncRequest(method, path, body) {
@@ -210,16 +211,17 @@ function cloudSyncRequest(method, path, body) {
   const h = cloudHeaders(cfg, body != null);
   Object.keys(h).forEach(k => xhr.setRequestHeader(k, h[k]));
   xhr.send(body != null ? JSON.stringify(body) : null);
-  if (xhr.status < 200 || xhr.status >= 300) throw new Error(cloudErrText(xhr.status, xhr.responseText));
+  if (xhr.status < 200 || xhr.status >= 300) { const e = new Error(cloudErrText(xhr.status, xhr.responseText)); e.httpStatus = xhr.status; throw e; }
   return JSON.parse(xhr.responseText);
 }
 /* ========== Online-only 存储层：业务数据只存云端 D1，浏览器零持久化 ==========
- * 口径：写立即同步提交 D1（无防抖、无待补传队列）；读走页面会话级内存缓存（同键同页只查一次 D1，
- * 写成功同步更新缓存，刷新/换页重拉最新；缓存仅存内存，不落 localStorage）。
- * save 前版本校验走 getFresh 绕过缓存实时查 D1，跨标签页陈旧写回守卫不变。
+ * NB 提供同步读写原语（set/setMany 立即提交、get 走页内缓存）；项目保存另经 SaveQ 乐观写入：
+ * 点击立即返回、后台异步落库，瞬时失败自动重试、关页同步兜底（队列仅存内存，不落 localStorage）。
+ * 读走页面会话级内存缓存（同键同页只查一次 D1，写成功同步更新缓存，刷新/换页重拉最新）。
+ * 跨标签页陈旧写回守卫由 Worker 条件写入执行：写请求带 expectUpdatedAt/guard，服务端在写入流程内比对，陈旧返回 409。
  * 浏览器 localStorage 仅保留非业务数据：alien:cloud（连接配置，含口令，服务端拒收该键）、
  * ai-workbench-v1-token（驾驶舱登录口令）、alien:modelog / alien:test-status（本机诊断，非业务）。
- * 断网时读失败、写抛错（页面会提示），不再有离线缓存运行。 */
+ * 断网时读失败，写保留内存队列自动重试，不再有离线持久化运行。 */
 const NB = {
   /* 页面会话级内存读缓存：key→字符串值（null=已确认云端无此键）；仅存内存，刷新即清空重拉。
    * 写成功同步更新缓存；键新增/删除时作废对应前缀缓存；任何写入作废全量缓存。 */
@@ -237,7 +239,9 @@ const NB = {
     if (this._cache.has(key)) return this._cache.get(key);
     return this.getFresh(key);
   },
-  /* 绕过缓存直读云端并回填缓存：save 前版本校验专用，保证跨标签页陈旧写回守卫仍然实时 */
+  /* 只读页内缓存、绝不发起网络：未命中返回 undefined（save 的模式变更审计取旧值用，保证保存零读往返） */
+  peek(key) { return this._cache.has(key) ? this._cache.get(key) : undefined; },
+  /* 绕过缓存直读云端并回填缓存：缓存未命中时的实时读取入口 */
   getFresh(key) {
     if (!cloudCfg().enabled) throw new Error('未连接云端：请先登录驾驶舱');
     try {
@@ -252,36 +256,47 @@ const NB = {
     }
   },
   /* 同步写单键：立即提交，返回后即已落库；成功后更新内存缓存 */
-  set(key, value) {
+  set(key, value, expectUpdatedAt) {
     if (!cloudCfg().enabled) throw new Error('未连接云端：请先登录驾驶舱');
     const isNew = !this._cache.has(key) || this._cache.get(key) === null;
+    const body = { key, value };
+    if (expectUpdatedAt != null) body.expectUpdatedAt = expectUpdatedAt; // 服务端条件写入守卫
     try {
-      cloudSyncRequest('PUT', '/api/kv', { key, value });
+      cloudSyncRequest('PUT', '/api/kv', body);
       this._cache.set(key, value);
       if (isNew) this._invalidatePrefix(key); else this._allCache = null;
       if (typeof window !== 'undefined') window.__cloudOffline = false;
     } catch (e) {
-      if (typeof window !== 'undefined') window.__cloudOffline = true;
+      if (typeof window !== 'undefined' && e.httpStatus !== 409) window.__cloudOffline = true; // 409 是版本冲突，非离线
       throw e;
     }
   },
-  /* 同步批量写（原子事务）：一次往返提交多键，供保存时「项目+索引」合并写入；成功后逐键更新缓存 */
-  setMany(items) {
+  /* 同步批量写（原子事务）：一次往返提交多键，供保存时「项目+索引」合并写入；成功后逐键更新缓存。
+   * guard={key,expectUpdatedAt} 为服务端条件写入守卫：该键在云端已被更新到更新版本时，Worker 整批拒绝（409）。 */
+  setMany(items, guard) {
     if (!cloudCfg().enabled) throw new Error('未连接云端：请先登录驾驶舱');
     if (!Array.isArray(items) || !items.length) return;
+    const body = { items: items.map(it => ({ key: it.key, value: it.value })) };
+    if (guard && guard.key) body.guard = guard;
     try {
-      cloudSyncRequest('POST', '/api/kv/bulk', { items: items.map(it => ({ key: it.key, value: it.value })) });
-      items.forEach(it => {
-        const isNew = !this._cache.has(it.key) || this._cache.get(it.key) === null;
-        this._cache.set(it.key, it.value);
-        if (isNew) this._invalidatePrefix(it.key); else this._allCache = null;
-      });
+      cloudSyncRequest('POST', '/api/kv/bulk', body);
+      this._applyCached(items);
       if (typeof window !== 'undefined') window.__cloudOffline = false;
     } catch (e) {
-      if (typeof window !== 'undefined') window.__cloudOffline = true;
+      if (typeof window !== 'undefined' && e.httpStatus !== 409) window.__cloudOffline = true; // 409 是版本冲突，非离线
       throw e;
     }
   },
+  /* 只更新页内缓存（不发网络）：乐观写入用，本页后续读取立即看到新值；缓存簿记与真实写成功一致 */
+  _applyCached(items) {
+    items.forEach(it => {
+      const isNew = !this._cache.has(it.key) || this._cache.get(it.key) === null;
+      this._cache.set(it.key, it.value);
+      if (isNew) this._invalidatePrefix(it.key); else this._allCache = null;
+    });
+  },
+  /* 作废指定键的页内缓存（乐观写入被服务端永久拒绝时回退，下次读取重新查云端真值） */
+  _dropCached(keys) { keys.forEach(k => { this._cache.delete(k); this._invalidatePrefix(k); }); },
   /* 同步删单键 */
   del(key) {
     if (!cloudCfg().enabled) throw new Error('未连接云端：请先登录驾驶舱');
@@ -316,6 +331,147 @@ const NB = {
     this.clearCache();
     return keys.length;
   }
+};
+
+/* ========== 项目保存后台落库队列（乐观写入） ==========
+ * 口径（用户 2026-12-23 指定）：Core.save 点击立即返回，写入异步提交 D1，不再阻塞 UI。
+ * 失败处理：
+ * - 瞬时故障（断网 / 超时 / 5xx / 429）：修改保留在内存队列，指数退避自动重试，状态徽章提示「待落库」，恢复后自动补传；
+ * - 版本冲突 409（其他标签页已更新）：丢弃该写入并回退页内缓存，本页标记冲突，刷新前拒绝再写（与旧同步守卫体验一致），绝不覆盖别人的新数据；
+ * - 其他 4xx（口令错误 / 数据非法等）：丢弃该写入并明确报错，修改仍在页面内存，修复后重新保存即可；
+ * - 关页 / 跳转：pagehide 用同步 XHR 兜底把队列立即落库；崩溃 / 断电等极端情况未落库的最后一次编辑会丢失（窗口通常 <1 秒）。
+ * 队列仅存内存，不落 localStorage（业务数据不进浏览器存储的口径不变）。同项目多次保存自动合并只留最新。 */
+const SAVE_STALE_MSG = '项目已在其他页面更新，请刷新本页后再操作，避免覆盖新数据';
+const SaveQ = {
+  _jobs: new Map(),     // projectId -> { id, items, updatedAt, attempts }（同项目合并只留最新）
+  _inflight: null,      // 正在异步提交的 job
+  _timer: 0,            // 退避重试定时器
+  _drainPromise: null,
+  _conflict: {},        // projectId -> true：409 后本页拒绝再写，刷新解除
+  _failStreak: 0,
+  _recovered: false,
+  pendingCount() { return this._jobs.size; },
+  hasConflict() { return Object.keys(this._conflict).length > 0; },
+  _chip() { if (typeof UI !== 'undefined' && UI.refreshStorageChip) UI.refreshStorageChip(); },
+  _notify(msg, type) { if (typeof UI !== 'undefined' && UI.toast) UI.toast(msg, type); else cloudNoteError('保存', msg); },
+  /* 入队：立即返回；冲突项目同步抛错（与旧守卫一致）。乐观缓存已由调用方更新。 */
+  enqueue(id, items, updatedAt) {
+    if (this._conflict[id]) throw new Error(SAVE_STALE_MSG);
+    this._jobs.set(id, { id, items, updatedAt, attempts: 0 });
+    this._chip();
+    this._kick();
+  },
+  _kick() { if (this._timer) { clearTimeout(this._timer); this._timer = 0; } this._run(); },
+  _run() { if (!this._drainPromise) this._drainPromise = this._drain().catch(() => {}).finally(() => { this._drainPromise = null; }); return this._drainPromise; },
+  _scheduleRetry(delay) { if (this._timer) clearTimeout(this._timer); this._timer = setTimeout(() => { this._timer = 0; this._run(); }, delay); },
+  /* 异步提交：fetch + 外部 signal（超时 / 取消）；错误附 httpStatus 供分级处理 */
+  async _post(body, signal) {
+    const cfg = cloudCfg();
+    const base = cloudBase(cfg);
+    if (!base) { const e = new Error('请先填写 Worker 地址'); e.httpStatus = 0; throw e; }
+    let res;
+    try { res = await fetch(base + '/api/kv/bulk', { method: 'POST', headers: cloudHeaders(cfg, true), body: JSON.stringify(body), signal }); }
+    catch (e) { const err = new Error(e && e.name === 'AbortError' ? '请求已取消' : '网络异常或超时'); err.httpStatus = 0; throw err; }
+    const text = await res.text();
+    if (!res.ok) { const e = new Error(cloudErrText(res.status, text)); e.httpStatus = res.status; throw e; }
+    try { return JSON.parse(text); } catch (e) { const err = new Error('云端返回格式异常'); err.httpStatus = 0; throw err; }
+  },
+  async _drain() {
+    if (this._inflight) return;
+    while (this._jobs.size) {
+      const job = this._jobs.values().next().value;
+      this._inflight = job;
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      job._ctrl = ctrl;
+      const to = ctrl ? setTimeout(() => ctrl.abort(), 20000) : 0; // 20s 超时按瞬时故障重试
+      const seen = Core._seen[job.id];
+      const body = { items: job.items };
+      if (seen != null) body.guard = { key: 'alien:project:' + job.id, expectUpdatedAt: seen };
+      try {
+        await this._post(body, ctrl ? ctrl.signal : undefined);
+      } catch (e) {
+        if (to) clearTimeout(to);
+        this._inflight = null;
+        if (job._cancelled) { this._jobs.delete(job.id); continue; } // 被 discard 主动取消：静默丢弃，不重试不报错
+        const st = e.httpStatus || 0;
+        const keys = ['alien:project:' + job.id, 'alien:index'];
+        if (st === 409) { // 版本冲突：永久拒绝，回退缓存，本页标记冲突
+          this._jobs.delete(job.id);
+          this._conflict[job.id] = true;
+          NB._dropCached(keys);
+          this._failStreak = 0;
+          this._notify(SAVE_STALE_MSG, 'error');
+          cloudNoteError('保存', SAVE_STALE_MSG, job.id);
+          this._chip();
+          continue;
+        }
+        if (st >= 400 && st < 500 && st !== 408 && st !== 429) { // 其他确定性错误：重试无益
+          this._jobs.delete(job.id);
+          NB._dropCached(keys);
+          this._failStreak = 0;
+          this._notify('保存失败：' + e.message + '（修改仍在页面内存，请处理后重新保存）', 'error');
+          cloudNoteError('保存', e.message, job.id);
+          this._chip();
+          continue;
+        }
+        // 瞬时故障：保留队列，退避重试
+        job.attempts++;
+        this._failStreak++;
+        this._recovered = true;
+        if (this._failStreak === 1) this._notify('云端暂时不可用，修改已保留，正在自动重试…', 'error');
+        if (typeof window !== 'undefined') window.__cloudOffline = true;
+        this._chip();
+        this._scheduleRetry(Math.min(30000, 1000 * Math.pow(2, job.attempts - 1)));
+        return;
+      }
+      // 成功：推进已见版本；若期间又有更新的保存入队则保留新 job
+      if (to) clearTimeout(to);
+      this._inflight = null;
+      Core._seen[job.id] = job.updatedAt;
+      if (this._jobs.get(job.id) === job) this._jobs.delete(job.id);
+      this._failStreak = 0;
+      if (typeof window !== 'undefined') window.__cloudOffline = false;
+      Store._touchSyncInfo();
+      if (this._recovered) { this._recovered = false; this._notify('连接已恢复，未保存修改已补传云端', 'success'); }
+    }
+  },
+  /* 异步补传（切后台 / 清理前调用）：触发并等待本轮提交；瞬时失败会保留队列交由退避重试 */
+  async flush() { if (this._timer) { clearTimeout(this._timer); this._timer = 0; } await this._run(); },
+  /* 关页兜底：同步 XHR 立即把队列落库（浏览器允许 pagehide 阶段同步请求） */
+  flushSync() {
+    if (this._timer) { clearTimeout(this._timer); this._timer = 0; }
+    for (const job of [...this._jobs.values()]) {
+      const seen = Core._seen[job.id];
+      const body = { items: job.items };
+      if (seen != null) body.guard = { key: 'alien:project:' + job.id, expectUpdatedAt: seen };
+      try {
+        cloudSyncRequest('POST', '/api/kv/bulk', body);
+        Core._seen[job.id] = job.updatedAt;
+        this._jobs.delete(job.id);
+      } catch (e) {
+        if (e.httpStatus === 409) {
+          // 可能是本页异步写入已先落库（守卫把自身新值判为更新）：核对云端值是否就是本次写入，是则视为成功
+          let same = false;
+          try { const r = cloudSyncRequest('GET', '/api/kv?key=' + encodeURIComponent('alien:project:' + job.id)); same = r && r.value === job.items[0].value; } catch (e2) { /* 核对失败按冲突处理 */ }
+          if (same) { Core._seen[job.id] = job.updatedAt; this._jobs.delete(job.id); continue; }
+          this._conflict[job.id] = true;
+          this._jobs.delete(job.id);
+          cloudNoteError('保存', '关页兜底：' + SAVE_STALE_MSG, job.id);
+        } else {
+          cloudNoteError('保存', '关页兜底写入失败（修改未落库）：' + e.message, job.id);
+        }
+      }
+    }
+  },
+  /* 删除项目前：取消该项目正在飞的异步请求（避免删除后又被它写回），同步落库其余待写，再丢弃队列与冲突标记 */
+  discard(id) {
+    if (this._inflight && this._inflight.id === id) { this._inflight._cancelled = true; if (this._inflight._ctrl) { try { this._inflight._ctrl.abort(); } catch (e) { /* 忽略 */ } } }
+    this.flushSync();
+    this._jobs.delete(id);
+    delete this._conflict[id];
+  },
+  /* 连接目标 / 口令变更或主动放弃未同步修改：清空队列（内存数据随页面刷新丢弃） */
+  reset() { this._jobs.clear(); this._conflict = {}; this._failStreak = 0; this._recovered = false; if (this._timer) { clearTimeout(this._timer); this._timer = 0; } }
 };
 
 /* 项目记录时间戳：online-only 下保留（导出诊断用），启动合并已移除 */
@@ -646,6 +802,8 @@ const Core = {
   async connectCloud(cfg) { await this.testCloud(cfg); saveCloudCfg({ enabled: true, workerUrl: cloudBase(cfg), token: String(cfg.token || ''), lastSyncAt: Date.now(), mediaBase: cloudCfg().mediaBase, mediaTrash: cloudCfg().mediaTrash, mediaUsage: cloudCfg().mediaUsage, dirty: {} }); return NB.all().length; },
   /* 立即重新拉取：online-only 下每次读已实时查云端，这里返回当前云端项目数并刷新时间戳，页面随后 reload 即可 */
   async pullCloud() {
+    SaveQ.reset();      // 主动以云端为准：丢弃本页未落库修改（确认弹窗已提示）
+    NB.clearCache();
     const count = NB.keys('alien:project:').length;
     const c = cloudCfg(); c.lastSyncAt = Date.now(); saveCloudCfg(c);
     if (typeof window !== 'undefined') window.__cloudOffline = false;
@@ -1163,33 +1321,32 @@ const Core = {
     return d;
   },
   save(doc) {
-    // 陈旧页面写回守卫：本页加载后若记录已被其他页面 / 标签页更新（updatedAt 更新），拒绝整份覆盖，避免旧内存数据把新设置（如视频模式）悄悄改回去。
-    // 版本校验必须绕过内存读缓存实时查 D1（getFresh）；同一次读取兼作模式变更审计的旧值，避免重复往返。
-    const seen = this._seen[doc.id];
-    let persistedRaw = null;
-    try { persistedRaw = seen != null ? NB.getFresh('alien:project:' + doc.id) : NB.get('alien:project:' + doc.id); } catch (e) { /* 读失败按无记录处理 */ }
-    if (seen != null) {
-      let persisted = null;
-      try { persisted = JSON.parse(persistedRaw || 'null'); } catch (e) { /* 解析失败按无记录处理 */ }
-      if (persisted && Number(persisted.updatedAt) > seen) throw new Error('项目已在其他页面更新，请刷新本页后再操作，避免覆盖新数据');
-    }
-    const prevMode = rawMode(persistedRaw);
-    const newMode = doc.basics ? doc.basics.videoMode : undefined;
-    if (prevMode !== undefined && newMode !== undefined && prevMode !== newMode) modeLog({ id: doc.id, from: prevMode, to: newMode, source: 'save' });
+    // 点击立即返回、后台落库（乐观写入）：先更新页内缓存并入队，SaveQ 异步提交 D1，不阻塞 UI。
+    // 跨页陈旧写回守卫仍由 Worker 条件写入执行（提交时带 expectUpdatedAt/guard，陈旧回 409）。
+    // 失败分级：瞬时故障自动重试；409 冲突本页刷新前拒绝再写；其他 4xx 明确报错；关页同步兜底落库。
+    const key = 'alien:project:' + doc.id;
+    if (SaveQ._conflict[doc.id]) throw new Error(SAVE_STALE_MSG); // 本页已确认版本冲突：刷新前拒绝再写（与旧守卫体验一致）
+    // 模式变更审计旧值：只取页内缓存（0 往返）；缓存无记录则跳过本次审计。
+    const persistedRaw = NB.peek(key);
     doc.updatedAt = Date.now();
     this.syncLegacyCharacter(doc);
     const text = JSON.stringify(doc);
     if (text.length > 1500000) throw new Error('项目数据过大（>1.5MB），请精简快照或拆分项目');
-    /* 提速：增量更新索引中本项目的条目（不整份重读所有项目），并把「项目+索引」合并为一次原子 bulk 写入。
-     * 往返数由「随项目数线性增长」降为恒定 2 次（版本守卫读 + bulk 写）；索引缺失/损坏时回退整份重建。 */
     const indexText = this._indexWithEntry(doc);
     if (indexText != null) {
-      Store.setMany([{ key: 'alien:project:' + doc.id, value: text }, { key: 'alien:index', value: indexText }]);
+      const items = [{ key, value: text }, { key: 'alien:index', value: indexText }];
+      NB._applyCached(items);                       // 乐观更新：本页后续读取立即看到新值
+      SaveQ.enqueue(doc.id, items, doc.updatedAt);  // 立即返回，后台落库（同项目多次保存自动合并只留最新）
     } else {
-      Store.set('alien:project:' + doc.id, text);
+      // 索引缺失/损坏（罕见）：保持同步单键条件写 + 整份重建，确保索引正确
+      const seen = this._seen[doc.id];
+      Store.set(key, text, seen != null ? seen : undefined);
       this.reindex();
+      this._seen[doc.id] = doc.updatedAt;
     }
-    this._seen[doc.id] = doc.updatedAt;
+    const prevMode = rawMode(persistedRaw);
+    const newMode = doc.basics ? doc.basics.videoMode : undefined;
+    if (prevMode !== undefined && newMode !== undefined && prevMode !== newMode) modeLog({ id: doc.id, from: prevMode, to: newMode, source: 'save' });
     return doc;
   },
   /* 页面级"已见版本"登记：UI.doc() / setup 初始加载时调用，配合 save 的陈旧写回守卫 */
@@ -1249,6 +1406,7 @@ const Core = {
     return base;
   },
   remove(id) {
+    SaveQ.discard(id); // 先同步落库并丢弃该项目待写队列，避免删除后又被后台队列写回
     const d = this.load(id); if (!d) return;
     const urls = this.mediaRecords(d).map(({ rec }) => rec.url);
     (d.shots || []).forEach(s => {
@@ -1884,13 +2042,17 @@ const Core = {
 autoLoginFromCockpit();
 cloudBoot();
 if (typeof window !== 'undefined' && window.addEventListener) {
-  window.addEventListener('pagehide', () => { try { Store.flushSync(); } catch (e) { /* 兜底失败留 dirty，下次启动补推 */ } });
+  window.addEventListener('pagehide', () => { try { Store.flushSync(); } catch (e) { /* 兜底失败已留诊断日志 */ } });
+  window.addEventListener('online', () => { try { SaveQ._kick(); } catch (e) { /* 忽略 */ } }); // 网络恢复：立即补传待落库写入
   // 浏览器前进 / 后退会从 bfcache 原样恢复旧页面快照：不重新执行脚本、不重新拉云端，
   // 旧 DOM 与旧内存数据会把已切换的视频模式 / 镜头数等显示回旧值（看似"改了没生效"）。
   // 恢复时强制重新加载，走 cloudBoot 取最新数据，保证所见即所存。
   window.addEventListener('pageshow', (ev) => { if (ev.persisted) location.reload(); });
 }
 if (typeof document !== 'undefined' && document.addEventListener) {
-  // 切后台 / 锁屏时尽力异步补传（部分浏览器禁止卸载阶段同步 XHR，这里用异步 fetch 兜底）
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { try { Store.flush(); } catch (e) { /* 忽略 */ } } });
+  // 切后台 / 锁屏时尽力异步补传（部分浏览器禁止卸载阶段同步 XHR，这里用异步 fetch 兜底）；回前台立即补传
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { try { Store.flush(); } catch (e) { /* 忽略 */ } }
+    else { try { SaveQ._kick(); } catch (e) { /* 忽略 */ } }
+  });
 }

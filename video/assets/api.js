@@ -38,6 +38,29 @@ function spokenDensityReq(t, noun) {
   return `真正${noun}的台词正文（不含（）舞台提示、画面/动作描述与说话人名字）建议 ${lo}-${hi} 字（约3-4字/秒，把卖点讲充实），画面留白服务节奏但口播不宜过稀疏；`;
 }
 
+/* 把 OpenAI 兼容 SSE 流聚合为单个 chat.completion 结构，供 aiChat 复用原有解析逻辑。
+ * 流式让上游边生成边回字节，Worker 透传后 Cloudflare 边缘早收到响应，避免长生成触发 524 源站超时。 */
+function sseToCompletion(txt) {
+  let content = '', finish = null, usage = null, model = null, id = null;
+  String(txt).split(/\r?\n/).forEach(line => {
+    const t = line.trim();
+    if (!t.startsWith('data:')) return;
+    const data = t.slice(5).trim();
+    if (!data || data === '[DONE]') return;
+    let j; try { j = JSON.parse(data); } catch (e) { return; }
+    if (j.usage) usage = j.usage;
+    if (j.model) model = j.model;
+    if (j.id) id = j.id;
+    const ch = j.choices && j.choices[0];
+    if (!ch) return;
+    const d = ch.delta || ch.message || {};
+    if (typeof d.content === 'string') content += d.content;
+    else if (Array.isArray(d.content)) content += d.content.map(x => typeof x === 'string' ? x : (x && x.text) || '').join('');
+    if (ch.finish_reason) finish = ch.finish_reason;
+  });
+  return { id, model, object: 'chat.completion', choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: finish }], usage };
+}
+
 const API = {
   imgHeaders() { const p = Core.activeImgProfile(); return { 'Authorization': 'Bearer ' + (p ? p.apiKey : ''), 'Content-Type': 'application/json' }; },
   videoHeaders() { const p = Core.activeVideoProfile(); return { 'Authorization': 'Bearer ' + (p ? p.apiKey : ''), 'Content-Type': 'application/json' }; },
@@ -46,13 +69,17 @@ const API = {
     let r;
     try { r = await fetch(url, opts); } catch (e) { const msg = '网络请求失败：' + e.message + '（多为跨域被拦截，请确认该接口允许浏览器直连）'; Core.logError('API请求', msg, url); throw new Error(msg); }
     const txt = await r.text();
-    let body = null; try { body = JSON.parse(txt); } catch (e) { body = txt; }
+    const ct = (r.headers.get('content-type') || '');
+    let body = null;
+    if (/text\/event-stream/i.test(ct) || /^\s*data:/.test(txt)) body = sseToCompletion(txt); // 流式响应聚合为 completion
+    else { try { body = JSON.parse(txt); } catch (e) { body = txt; } }
     if (!r.ok) {
       let msg = (body && body.error && (body.error.message || body.error.code)) || (typeof body === 'string' ? body.slice(0, 160) : 'HTTP ' + r.status);
       if (r.status === 401) msg = 'API Key 无效或已过期（401）：' + msg;
       if (r.status === 429) msg = '请求过于频繁（429），请稍后重试';
       /* 网关级 5xx 且响应非 JSON（如 Cloudflare 纯文本 error code: 502）：多为中转站/上游网关瞬时故障，翻译为可读提示 */
       if ([502, 503, 504].includes(r.status) && typeof body === 'string') msg = '上游网关异常（HTTP ' + r.status + '）：中转站/上游服务暂时不可用，多为对方瞬时故障，请稍后重试或更换 AI 配置';
+      if (r.status === 524) msg = '上游响应超时（HTTP 524）：AI 生成超过网关时限（约 100 秒）。请缩短文案 / 减少镜头数，或在「生成服务」换更快的模型后重试';
       Core.logError('API请求', 'HTTP ' + r.status + '：' + msg, url);
       const err = new Error(msg);
       err.httpStatus = r.status;
@@ -249,19 +276,19 @@ const API = {
     if (/\/responses$/.test(url)) throw new Error('请求地址是 Responses API 端点（/v1/responses），本工具使用 OpenAI 兼容 chat/completions 格式，请到设置页把请求地址改为 …/v1/chat/completions');
     const headers = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + profile.apiKey };
     if (profile.accessToken) headers['X-Access-Token'] = profile.accessToken;
-    const payload = { model: profile.model, messages, stream: false };
+    const payload = { model: profile.model, messages, stream: true }; // 流式：上游边生成边回字节，规避 Cloudflare 524 源站超时
     if (opts && opts.maxTokens) payload.max_tokens = Math.round(opts.maxTokens); // 显式申请输出预算，避免上游默认上限截断
     /* 走自己的 Worker/本地代理中转时，附带 upstream 指定上游（Worker 转发前会剥离）；直连公网 API 绝不发送该字段 */
     if (/\/api\/ai\/chat$/.test(url) && profile.upstream && profile.upstream.trim()) payload.upstream = profile.upstream.trim();
     const body = JSON.stringify(payload);
     let b, ch, c;
-    /* 自动重试一次：① 网关级 502/503/504（中转站瞬时故障，2 秒后重试）；
+    /* 自动重试一次：① 网关级 502/503/504/524（中转站瞬时故障/超时，2 秒后重试）；
      * ② 空内容（中转接 Claude 系模型偶发只回结束符 completion_tokens=1，重试常可恢复） */
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
         b = await this.http(url, { method: 'POST', headers, body });
       } catch (e) {
-        if (attempt === 1 && [502, 503, 504].includes(e.httpStatus)) {
+        if (attempt === 1 && [502, 503, 504, 524].includes(e.httpStatus)) {
           Core.logError('AI对话', '上游网关异常 HTTP ' + e.httpStatus + '，2 秒后自动重试一次（model=' + profile.model + '）', e.message);
           await new Promise(r => setTimeout(r, 2000));
           continue;

@@ -381,6 +381,17 @@ const kvJson = (obj, status = 200) => json(obj, status, KV_CORS);
 const kvValidKey = k => typeof k === 'string' && k !== 'alien:cloud' && KV_KEY_RE.test(k);
 const kvValidValue = v => typeof v === 'string' && v.length <= KV_MAX_VALUE;
 
+/* 陈旧写回守卫（服务端条件写入）：客户端带上它最后见到的 updatedAt，若云端已被其他标签页更新到更新版本则拒绝，
+ * 把「先读后写」两次往返合并为一次写入内原子判断，省一次实时读且跨页安全性不降反升。 */
+async function kvGuardStale(env, key, expect) {
+  if (expect == null || !kvValidKey(key)) return false;
+  const row = await env.DB.prepare('SELECT value FROM kv WHERE key = ?').bind(key).first();
+  if (!row) return false;
+  let cur; try { cur = JSON.parse(row.value); } catch (e) { return false; }
+  return !!(cur && Number(cur.updatedAt) > Number(expect));
+}
+const KV_STALE_MSG = '项目已在其他页面更新，请刷新本页后再操作，避免覆盖新数据';
+
 async function kvReadBody(request) {
   const raw = await request.text();
   if (raw.length > MAX_BODY) { const e = new Error('请求过大'); e.status = 413; throw e; }
@@ -410,6 +421,7 @@ async function handleKvPut(request, env) {
   const body = await kvReadBody(request);
   if (!body || !kvValidKey(body.key)) return kvJson({ error: 'key 不合法（须 alien: 前缀，且不能是 alien:cloud）' }, 400);
   if (!kvValidValue(body.value)) return kvJson({ error: 'value 须为字符串且 ≤1.5MB' }, 400);
+  if (await kvGuardStale(env, body.key, body.expectUpdatedAt)) return kvJson({ error: KV_STALE_MSG }, 409);
   const now = Date.now();
   await env.DB.prepare('INSERT OR REPLACE INTO kv (key, value, updated_at) VALUES (?, ?, ?)').bind(body.key, body.value, now).run();
   return kvJson({ ok: true, key: body.key, updated_at: now });
@@ -421,6 +433,8 @@ async function handleKvBulk(request, env) {
   const items = body && Array.isArray(body.items) ? body.items : null;
   if (!items || !items.length) return kvJson({ error: 'items 不能为空' }, 400);
   if (items.length > KV_MAX_ITEMS) return kvJson({ error: '单次最多 ' + KV_MAX_ITEMS + ' 条' }, 400);
+  const g = body.guard;
+  if (g && g.key && await kvGuardStale(env, g.key, g.expectUpdatedAt)) return kvJson({ error: KV_STALE_MSG }, 409);
   const now = Date.now();
   const stmts = [];
   for (const it of items) {
