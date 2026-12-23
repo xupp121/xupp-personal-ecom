@@ -431,6 +431,26 @@ const Core = {
     const p = this.prefs(); p.styles = list; this.savePrefs(p);
     return s;
   },
+  /* 改名 + 明细一并保存；项目按名称引用风格，改名时同步迁移所有引用项目（含归档），避免明细失配 */
+  renameStyle(oldName, newName, desc) {
+    const v = String(newName || '').trim();
+    if (!v) throw new Error('请输入风格名称');
+    if (v.length > 12) throw new Error('风格名称不超过 12 个字');
+    const list = this.styleList();
+    const s = list.find(x => x.name === oldName);
+    if (!s) throw new Error('风格「' + oldName + '」不存在');
+    if (v !== oldName && list.some(x => x.name === v)) throw new Error('风格「' + v + '」已存在');
+    s.name = v; s.desc = String(desc || '').trim().slice(0, 300);
+    const p = this.prefs(); p.styles = list; this.savePrefs(p);
+    let migrated = 0;
+    if (v !== oldName) {
+      NB.keys('alien:project:').forEach(k => {
+        const d = this.load(k.slice(14));
+        if (d && d.basics && d.basics.style === oldName) { d.basics.style = v; this.save(d); migrated++; }
+      });
+    }
+    return { style: s, migrated };
+  },
   removeStyle(name) {
     const list = this.styleList().filter(x => x.name !== name);
     if (!list.length) throw new Error('至少保留 1 个视觉风格');

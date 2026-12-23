@@ -140,7 +140,7 @@
       <div id="style-form" class="mt-4 hidden rounded-xl border border-amber-200 bg-amber-50 p-4" data-name="style-form">
         <h3 id="style-form-title" class="mb-3 text-xs font-bold text-amber-700" data-name="style-form-title">新建风格</h3>
         <div class="grid gap-3">
-          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">风格名称 *（≤12 字，保存后不可改名，项目按名称引用）</span><input id="style-name" type="text" maxlength="12" placeholder="如：国风 / 复古胶片 / 像素风" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-amber-400 focus:outline-none" data-name="style-name-input"></label>
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">风格名称 *（≤12 字，可改名；改名后引用该风格的项目自动同步）</span><input id="style-name" type="text" maxlength="12" placeholder="如：国风 / 复古胶片 / 像素风" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-amber-400 focus:outline-none" data-name="style-name-input"></label>
           <label class="block"><span class="mb-1 flex items-center justify-between text-xs font-medium text-slate-600"><span>明细提示词（可选，≤300 字）</span><span id="style-desc-count" class="font-normal text-slate-400" data-name="style-desc-count">0/300</span></span><textarea id="style-desc" rows="4" maxlength="300" placeholder="描述画面质感、色彩、光影、材质、氛围与禁止元素。如：真人写实电影风格，真实皮肤质感，自然柔和光影，精细面部结构，避免卡通化与过度磨皮" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm leading-6 focus:border-amber-400 focus:outline-none" data-name="style-desc-input"></textarea></label>
           <div class="flex flex-wrap items-center gap-2">
             <button id="btn-ai-style" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-white px-3 py-2 text-xs text-violet-600 hover:bg-violet-50" data-name="ai-style-btn"><i data-lucide="wand-2" class="h-4 w-4" data-name="ai-style-icon"></i>AI 生成明细</button>
@@ -510,7 +510,14 @@ document.getElementById('pf-save').onclick = () => {
 };
 
 /* ========== 视觉风格（名称 + 明细提示词） ========== */
+/* 编辑框原位（添加按钮下方）；编辑时临时移到被点击行正下方，重渲染/关闭前移回，避免随列表 innerHTML 被销毁 */
+const styleFormHome = { parent: document.getElementById('style-form').parentNode, next: document.getElementById('style-form').nextSibling };
+function restoreStyleFormHome() {
+  const form = document.getElementById('style-form');
+  if (form && form.parentNode !== styleFormHome.parent) styleFormHome.parent.insertBefore(form, styleFormHome.next);
+}
 function renderStyles() {
+  restoreStyleFormHome();
   const list = Core.styleList();
   const el = document.getElementById('style-list');
   el.innerHTML = list.map(s => {
@@ -521,11 +528,11 @@ function renderStyles() {
       '<p class="mt-0.5 text-xs leading-5 text-slate-500" data-name="style-desc-preview">' + (s.desc ? Core.esc(s.desc) : '生成时仅按名称自由理解，建议补充明细提示词') + '</p>' +
       '</div>' +
       '<div class="flex shrink-0 gap-1.5">' +
-      '<button data-editstyle="' + Core.esc(s.name) + '" class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-500 hover:border-amber-300" data-name="style-edit-btn">编辑明细</button>' +
+      '<button data-editstyle="' + Core.esc(s.name) + '" class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-500 hover:border-amber-300" data-name="style-edit-btn">编辑</button>' +
       '<button data-delstyle="' + Core.esc(s.name) + '" class="rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs text-rose-500 hover:bg-rose-50" data-name="style-del-btn">删除</button>' +
       '</div></div>';
   }).join('');
-  el.querySelectorAll('[data-editstyle]').forEach(b => b.onclick = () => openStyleForm(b.dataset.editstyle));
+  el.querySelectorAll('[data-editstyle]').forEach(b => b.onclick = () => openStyleForm(b.dataset.editstyle, b.closest('[data-name="style-row"]')));
   el.querySelectorAll('[data-delstyle]').forEach(b => b.onclick = async () => {
     const ok = await UI.confirm({ title: '删除风格「' + b.dataset.delstyle + '」？', body: '已创建的项目不受影响，仍保留当时所选风格。', ok: '删除', danger: true });
     if (!ok) return;
@@ -536,20 +543,23 @@ let styleEditName = null;
 function updateStyleCount() {
   document.getElementById('style-desc-count').textContent = document.getElementById('style-desc').value.length + '/300';
 }
-function openStyleForm(name) {
+function openStyleForm(name, rowEl) {
   styleEditName = name || null;
-  document.getElementById('style-form').classList.remove('hidden');
+  const form = document.getElementById('style-form');
+  if (name && rowEl) rowEl.after(form); else restoreStyleFormHome(); // 编辑框紧贴被点击行，不再固定沉底
+  form.classList.remove('hidden');
   const s = name ? Core.styleList().find(x => x.name === name) : null;
-  document.getElementById('style-form-title').textContent = name ? '编辑风格明细「' + name + '」' : '新建风格';
+  document.getElementById('style-form-title').textContent = name ? '编辑风格「' + name + '」' : '新建风格';
   const nameInput = document.getElementById('style-name');
   nameInput.value = s ? s.name : '';
-  nameInput.disabled = !!name; // 名称是项目引用的键，不支持改名（改名 = 删除后新建）
   document.getElementById('style-desc').value = s ? s.desc : '';
   updateStyleCount();
+  form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  nameInput.focus();
 }
 function closeStyleForm() {
   document.getElementById('style-form').classList.add('hidden');
-  document.getElementById('style-name').disabled = false;
+  restoreStyleFormHome();
   styleEditName = null;
 }
 document.getElementById('btn-add-style').onclick = () => openStyleForm(null);
@@ -560,7 +570,12 @@ document.getElementById('stylef-save').onclick = () => {
   const name = document.getElementById('style-name').value.trim();
   const desc = document.getElementById('style-desc').value.trim();
   try {
-    if (styleEditName) { Core.updateStyleDesc(styleEditName, desc); UI.toast('风格明细已更新，后续生成即时生效', 'success'); }
+    if (styleEditName) {
+      if (name !== styleEditName) {
+        const r = Core.renameStyle(styleEditName, name, desc);
+        UI.toast('风格已改名保存' + (r.migrated ? '，' + r.migrated + ' 个引用项目已同步更新' : '') + '，后续生成即时生效', 'success');
+      } else { Core.updateStyleDesc(styleEditName, desc); UI.toast('风格明细已更新，后续生成即时生效', 'success'); }
+    }
     else { Core.addStyle(name, desc); UI.toast('风格已添加', 'success'); }
     closeStyleForm(); fill();
   } catch (e) { UI.toast(e.message, 'error'); }
