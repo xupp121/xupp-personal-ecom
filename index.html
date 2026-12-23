@@ -1128,7 +1128,8 @@ const WB = (function () {
       if (k === today) cls.push('today');
       if (k === state.selectedKey) cls.push('selected');
       const gmv = gmvMap[k] || 0, spend = spendMap[k] || 0, comm = commMap[k] || 0, rc = rcMap[k] || 0;
-      const dayProfit = spend > 0 ? WB.r2(comm - spend - rc) : null;
+      /* 盈亏与当日摘要/KPI 同口径：当日有佣金/微投/退款扣佣任一即计算；无投放日 = 纯佣金收益 */
+      const dayProfit = (comm > 0 || spend > 0 || rc > 0) ? WB.r2(comm - spend - rc) : null;
       const plTitle = '当日佣金 ' + WB.fmtMoney(comm) + (rc > 0 ? ' · 退款扣佣 ' + WB.fmtMoney(rc) : '') + ' · 微投 ' + WB.fmtMoney(spend) + ' · 盈亏 ' + (dayProfit != null && dayProfit < 0 ? '-' : '+') + WB.fmtMoney(Math.abs(dayProfit || 0));
       const badge = dayProfit == null ? '' : '<span class="pl-badge ' + (dayProfit >= 0 ? 'ok' : 'bad') + '" title="' + plTitle + '">' + (dayProfit >= 0 ? '盈利' : '亏本') + '</span>';
       const ts = (tasksByDay[k] || []).slice().sort((a, b) => TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type));
@@ -1143,9 +1144,9 @@ const WB = (function () {
         (chips ? '<div class="chips">' + chips + '</div>' : '') + '</div>';
     }).join('');
     let win = 0, lose = 0, netProfit = 0;
-    for (const k of cells) { if (!k) continue; const sp = spendMap[k] || 0; if (sp > 0) { const pf = (commMap[k] || 0) - (rcMap[k] || 0) - sp; netProfit += pf; if (pf >= 0) win++; else lose++; } }
+    for (const k of cells) { if (!k) continue; const sp = spendMap[k] || 0, cm = commMap[k] || 0, rc = rcMap[k] || 0; if (sp > 0 || cm > 0 || rc > 0) { const pf = cm - rc - sp; netProfit += pf; if (pf >= 0) win++; else lose++; } }
     const netTxt = (netProfit >= 0 ? '+' : '-') + WB.fmtMoneyTrim(Math.abs(WB.r2(netProfit)));
-    $('calSummary').innerHTML = (win + lose) === 0 ? (state.calM + 1) + '月 无投放' : (state.calM + 1) + '月 盈利 <b class="ok">' + win + '</b> 天 · 亏本 <b class="bad">' + lose + '</b> 天 · 净 <b class="' + (netProfit >= 0 ? 'ok' : 'bad') + '">' + netTxt + '</b>';
+    $('calSummary').innerHTML = (win + lose) === 0 ? (state.calM + 1) + '月 暂无数据' : (state.calM + 1) + '月 盈利 <b class="ok">' + win + '</b> 天 · 亏本 <b class="bad">' + lose + '</b> 天 · 净 <b class="' + (netProfit >= 0 ? 'ok' : 'bad') + '">' + netTxt + '</b>';
   }
 
   function renderAd() {
@@ -1284,7 +1285,7 @@ const WB = (function () {
     if (show.spend) body += drawLine('spend', '#64748b', '微投');
     if (show.comm) body += drawLine('comm', '#d97706', '佣金');
     series.forEach((s, i) => {
-      if (!(s.spend > 0)) return;
+      if (!(s.spend > 0 || s.comm > 0 || (s.rcomm || 0) > 0)) return;
       const pf = WB.r2(s.comm - s.spend - (s.rcomm || 0));
       if (pf >= 0) return;
       const y = show.gmv ? yL(s.gmv) : show.comm ? yR(s.comm) : yR(s.spend);
