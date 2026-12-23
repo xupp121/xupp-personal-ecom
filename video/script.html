@@ -291,16 +291,28 @@ ta.addEventListener('input', renderMeta);
 document.getElementById('f-format').onchange = (ev) => { doc.script.format = ev.target.value; Core.save(doc); };
 /* 旁白音色：预设来自内置音色库，选中自动带出明细；明细可手动改，改动即保存 */
 document.getElementById('f-narrator-type').innerHTML = '<option value="">未设置（通用自然人声）</option>' + VOICE_DEFAULTS.map(v => '<option value="' + v.name + '" data-name="narrator-opt-' + v.name + '">' + v.name + '</option>').join('');
-function saveNarratorVoice() {
-  doc.script.narratorVoice = { type: document.getElementById('f-narrator-type').value, desc: document.getElementById('f-narrator-desc').value.trim() };
-  Core.save(doc);
-}
-document.getElementById('f-narrator-type').onchange = () => {
-  const desc = Core.voiceDesc(document.getElementById('f-narrator-type').value);
-  if (desc) document.getElementById('f-narrator-desc').value = desc;
-  saveNarratorVoice();
-};
-document.getElementById('f-narrator-desc').addEventListener('input', saveNarratorVoice);
+  function saveNarratorVoice() {
+    if (!doc) return;
+    doc.script.narratorVoice = { type: document.getElementById('f-narrator-type').value, desc: document.getElementById('f-narrator-desc').value.trim() };
+    Core.save(doc);
+  }
+  let narratorTimer = 0;
+  function flushNarrator() {
+    if (narratorTimer) { clearTimeout(narratorTimer); narratorTimer = 0; }
+    try { saveNarratorVoice(); } catch (e) { UI.toast(e.message, 'error'); }
+  }
+  document.getElementById('f-narrator-type').onchange = () => {
+    const desc = Core.voiceDesc(document.getElementById('f-narrator-type').value);
+    if (desc) document.getElementById('f-narrator-desc').value = desc;
+    flushNarrator();
+  };
+  /* 音色明细：输入不再逐键写云（1.5s 空闲防抖），失焦立即保存一次，离页兜底 */
+  document.getElementById('f-narrator-desc').addEventListener('input', () => {
+    if (narratorTimer) clearTimeout(narratorTimer);
+    narratorTimer = setTimeout(() => { narratorTimer = 0; try { saveNarratorVoice(); } catch (e) { UI.toast(e.message, 'error'); } }, 1500);
+  });
+  document.getElementById('f-narrator-desc').addEventListener('change', () => flushNarrator());
+  window.addEventListener('pagehide', () => { try { flushNarrator(); } catch (e) { } });
 if (doc) {
   ta.value = doc.script.text;
   document.getElementById('f-format').value = doc.script.format || 'solo';

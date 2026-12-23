@@ -326,12 +326,18 @@ function switchChar(id) {
 }
 
 ['f-cname', 'f-appearance', 'f-personality', 'f-details', 'f-voice-desc'].forEach(id => {
-  document.getElementById(id).addEventListener('input', () => {
+  const field = document.getElementById(id);
+  field.addEventListener('input', () => {
     document.getElementById('save-state').textContent = '保存中…';
     if (saveTimer) clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => { saveTimer = 0; try { saveProfile(true); } catch (e) { UI.toast(e.message, 'error'); } }, 600);
+    /* 空闲防抖拉长到 1.5s：中文输入法选词停顿不再频繁触发写云；真正落库主要靠失焦 */
+    saveTimer = setTimeout(() => { saveTimer = 0; try { saveProfile(true); } catch (e) { UI.toast(e.message, 'error'); } }, 1500);
   });
+  /* 失焦立即保存一次：离开字段才写云，输入过程不逐停顿发请求 */
+  field.addEventListener('change', () => flushSave());
 });
+/* 离页兜底：未失焦的待保存修改在跳转/关页前落库，不丢字 */
+window.addEventListener('pagehide', () => { try { flushSave(); } catch (e) { } });
 
 /* 音色预设：选项来自内置音色库；选中预设自动带出明细提示词（可再手动修改） */
 document.getElementById('f-voice-type').innerHTML = '<option value="">未设置（生成时用通用自然人声）</option>' + VOICE_DEFAULTS.map(v => '<option value="' + v.name + '" data-name="voice-opt-' + v.name + '">' + v.name + '</option>').join('');
