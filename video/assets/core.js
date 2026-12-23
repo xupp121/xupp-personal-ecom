@@ -1,5 +1,5 @@
 /* core.js — AI 视频工坊
- * 存储层：online-only —— 业务数据全部实时存 Cloudflare D1，浏览器零业务数据持久化（读即查、写即提交）
+ * 存储层：online-only —— 业务数据全部实时存 Cloudflare D1，浏览器零业务数据持久化（写即提交；读走页面会话级内存缓存，同键同页只查一次，刷新重拉最新）
  * 口径：图片/视频生成成功后自动转存 R2（经 Worker），D1 只存永久 URL；
  *       未启用云端时退化为只存返回 URL（临时链接），转存失败保留原 URL 可一键补转存
  */
@@ -77,10 +77,12 @@ const VOICE_DEFAULTS = [
   { name: '知性女声', desc: '青年女声，温和知性，音色干净，语速适中，条理清晰，亲切对话感，不亢奋，稳定人声' },
   { name: '搞怪男声', desc: '青年男声，活泼搞怪，音调起伏大，节奏灵活多变，夸张但不刺耳，生活化唠嗒，喜剧感' }
 ];
-/* 通用基础模板：所有配音都套用，保证真实口语感、去 AI 电音 */
-const VOICE_BASE = '人声干净，无杂音，无喷麦，立体声，自然呼吸感，轻微停顿，偶尔轻微换气，真实口语，不是朗读，不生硬，无机械AI音，采样率48000Hz，清晰人声，背景安静';
-/* 音频负面词：防止 AI 电音、机械音、朗读腔 */
-const VOICE_NEG = '机械音，AI电子音，生硬朗读，断句错误，喷麦，杂音，电流噪音，回声过大，音调忽高忽低，唱歌，多余音效，尖锐刺耳，语速忽快忽慢，机器人合成感';
+/* 通用基础模板：所有配音都套用，保证真实口语感、去 AI 电音；不压制场景声（环境音/动作音效由声音设计另行要求） */
+const VOICE_BASE = '人声干净，无杂音，无喷麦，立体声，自然呼吸感，轻微停顿，偶尔轻微换气，真实口语，不是朗读，不生硬，无机械AI音，采样率48000Hz，清晰人声';
+/* 音频负面词：防止 AI 电音、机械音、朗读腔；只禁与画面无关的突兀音效，不禁正常动作/场景音效 */
+const VOICE_NEG = '机械音，AI电子音，生硬朗读，断句错误，喷麦，杂音，电流噪音，回声过大，音调忽高忽低，唱歌，与画面无关的突兀音效，尖锐刺耳，语速忽快忽慢，机器人合成感';
+/* 动作音效模板：画面可见动作与物体交互的同步真实音效，音量低于人声但清晰可辨 */
+const SFX_BASE = '动作音效：画面中每个可见动作与物体交互都配时间点严格同步的真实音效，按实际画面匹配（如脚步与衣物摩擦、拿取/放下/轻放碰撞、开合瓶盖与撕开包装、倾倒液体与搅拌、切割揉捏、擦拭按压、开关门窗），材质声真实可辨（玻璃/陶瓷/金属/木料/液体/织物各不相同），音量低于人声但清晰可辨，不添加画面外音源';
 /* 情绪台词库：每镜只选 1 个核心情绪，多了 AI 声音容易崩坏 */
 const EMOTION_DEFAULTS = [
   { name: '愤怒', desc: '嗓音紧绷，语速加快，语气激动压抑，短促停顿，真实怒吼，不破音' },
@@ -92,12 +94,12 @@ const EMOTION_DEFAULTS = [
 ];
 /* 环境音库：按画面描述关键词自动匹配，镜头可手动覆盖；音量一律低于人声 */
 const AMBIENT_DEFAULTS = [
-  { key: '悬疑', match: /悬疑|恐怖|惊悚|阴森|地下室|审讯/, desc: '低沉微弱环境底噪，远处轻微风声，安静房间，无额外音乐' },
-  { key: '室内家庭', match: /室内|客厅|房间|厨房|卧室|家里|家中|办公室|店内|店铺|美妆店/, desc: '轻微室内环境底噪，远处微弱环境杂音，安静客厅' },
+  { key: '悬疑', match: /悬疑|恐怖|惊悚|阴森|地下室|审讯/, desc: '低沉微弱环境底噪，远处轻微风声，安静房间' },
+  { key: '室内家庭', match: /室内|客厅|房间|厨房|卧室|家里|家中|办公室|店内|店铺|美妆店/, desc: '室内真实环境底噪，轻微生活气息（器物轻响、远处动静），自然持续' },
   { key: '室外街头', match: /街头|街道|室外|户外|马路|集市|广场|路边/, desc: '远处模糊车流声，轻微风声，人声清晰突出' },
   { key: '古风山林', match: /山林|林间|古风|竹林|溪|山间|庭院|古代/, desc: '林间风声，鸟叫，溪水微弱流动声，音量低' }
 ];
-const AMBIENT_FALLBACK = '安静背景，轻微环境底噪';
+const AMBIENT_FALLBACK = '贴合画面场景的真实环境底噪，自然持续';
 /* fdai 内置视频模型（种子目录）：计费与约束按官方备注；maxImages 0 = 未注明
  * 实际生效目录存 prefs.videoModels，可在设置页「视频模型目录」增删改 */
 const VIDEO_MODELS_DEFAULT = [
@@ -126,7 +128,9 @@ function freshPrefs() {
 
 /* ========== 云端存储（Cloudflare D1）：online-only ==========
  * 口径（用户 2026-12-22 指定）：业务数据全部实时存 D1，浏览器不保留任何业务数据。
- * 1) 每次读走 NB.get 同步查 D1 单键；每次写走 NB.set 同步立即提交（无防抖、无本地缓存、无 dirty 队列）；
+ * 提速（用户 2026-12-23 确认）：页面会话级内存读缓存——同一页内同键只查一次 D1，写成功同步更新缓存；
+ * D1 仍是唯一数据源：写仍立即同步提交（无防抖、无 dirty 队列），刷新/换页即重拉最新，缓存不落 localStorage。
+ * 1) 读走 NB.get（内存命中 0 网络）；写走 NB.set 同步立即提交；save 前版本校验走 NB.getFresh 绕过缓存，跨标签页陈旧写回守卫不变；
  * 2) localStorage 仅保留非业务数据：alien:cloud 连接配置（服务端拒收该键）、登录口令、诊断日志；
  * 3) 图片/视频仍只存 URL；断网时读失败、写抛错，无离线缓存兜底。
  */
@@ -137,7 +141,14 @@ function cloudCfg() {
     return { enabled: !!c.enabled, workerUrl: String(c.workerUrl || ''), token: String(c.token || ''), lastSyncAt: Number(c.lastSyncAt) || 0, mediaBase: String(c.mediaBase || ''), mediaTrash: Array.isArray(c.mediaTrash) ? c.mediaTrash : [], mediaUsage: (c.mediaUsage && typeof c.mediaUsage === 'object') ? c.mediaUsage : null, dirty: (c.dirty && typeof c.dirty === 'object') ? c.dirty : {} };
   } catch (e) { return { enabled: false, workerUrl: '', token: '', lastSyncAt: 0, mediaBase: '', mediaTrash: [], mediaUsage: null, dirty: {} }; }
 }
-function saveCloudCfg(c) { localStorage.setItem(CLOUD_KEY, JSON.stringify(c)); }
+function saveCloudCfg(c) {
+  /* 连接目标或口令变更（换 Worker / 重新登录 / 停用）：内存缓存立即作废，防止读到旧账号数据 */
+  try {
+    const prev = JSON.parse(localStorage.getItem(CLOUD_KEY) || '{}') || {};
+    if (!!prev.enabled !== !!c.enabled || String(prev.workerUrl || '') !== String(c.workerUrl || '') || String(prev.token || '') !== String(c.token || '')) NB.clearCache();
+  } catch (e) { /* 旧配置损坏按变更处理 */ try { NB.clearCache(); } catch (e2) {} }
+  localStorage.setItem(CLOUD_KEY, JSON.stringify(c));
+}
 function cloudBase(cfg) { return String((cfg || cloudCfg()).workerUrl || '').replace(/\/+$/, ''); }
 function cloudHeaders(cfg, hasBody) { const h = { 'X-Access-Token': (cfg || cloudCfg()).token || '' }; if (hasBody) h['Content-Type'] = 'application/json'; return h; }
 function cloudErrText(status, text) { try { const j = JSON.parse(text); if (j && j.error) return j.error; } catch (e) { /* 非 JSON 错误体 */ } return 'HTTP ' + status; }
@@ -202,27 +213,51 @@ function cloudSyncRequest(method, path, body) {
   return JSON.parse(xhr.responseText);
 }
 /* ========== Online-only 存储层：业务数据只存云端 D1，浏览器零持久化 ==========
- * 口径：每次读走同步 XHR 实时查 D1 单键；每次写立即同步提交 D1（无防抖、无本地缓存、无待补传队列）。
+ * 口径：写立即同步提交 D1（无防抖、无待补传队列）；读走页面会话级内存缓存（同键同页只查一次 D1，
+ * 写成功同步更新缓存，刷新/换页重拉最新；缓存仅存内存，不落 localStorage）。
+ * save 前版本校验走 getFresh 绕过缓存实时查 D1，跨标签页陈旧写回守卫不变。
  * 浏览器 localStorage 仅保留非业务数据：alien:cloud（连接配置，含口令，服务端拒收该键）、
  * ai-workbench-v1-token（驾驶舱登录口令）、alien:modelog / alien:test-status（本机诊断，非业务）。
- * 断网时读返回 null、写抛错（页面会提示），不再有离线缓存运行。 */
+ * 断网时读失败、写抛错（页面会提示），不再有离线缓存运行。 */
 const NB = {
-  /* 同步读单键：返回字符串值；云端无该键返回 null */
+  /* 页面会话级内存读缓存：key→字符串值（null=已确认云端无此键）；仅存内存，刷新即清空重拉。
+   * 写成功同步更新缓存；键新增/删除时作废对应前缀缓存；任何写入作废全量缓存。 */
+  _cache: new Map(),
+  _prefixCache: new Map(),
+  _allCache: null,
+  clearCache() { this._cache.clear(); this._prefixCache.clear(); this._allCache = null; },
+  _invalidatePrefix(key) {
+    this._prefixCache.forEach((v, p) => { if (key.startsWith(p)) this._prefixCache.delete(p); });
+    this._allCache = null;
+  },
+  /* 同步读单键：页内缓存命中直接返回；未命中查一次 D1 并缓存 */
   get(key) {
+    if (!cloudCfg().enabled) throw new Error('未连接云端：请先登录驾驶舱');
+    if (this._cache.has(key)) return this._cache.get(key);
+    return this.getFresh(key);
+  },
+  /* 绕过缓存直读云端并回填缓存：save 前版本校验专用，保证跨标签页陈旧写回守卫仍然实时 */
+  getFresh(key) {
     if (!cloudCfg().enabled) throw new Error('未连接云端：请先登录驾驶舱');
     try {
       const r = cloudSyncRequest('GET', '/api/kv?key=' + encodeURIComponent(key));
-      return (r && r.value != null) ? r.value : null;
+      const v = (r && r.value != null) ? r.value : null;
+      this._cache.set(key, v);
+      if (typeof window !== 'undefined') window.__cloudOffline = false;
+      return v;
     } catch (e) {
       if (typeof window !== 'undefined') window.__cloudOffline = true;
       throw e;
     }
   },
-  /* 同步写单键：立即提交，返回后即已落库 */
+  /* 同步写单键：立即提交，返回后即已落库；成功后更新内存缓存 */
   set(key, value) {
     if (!cloudCfg().enabled) throw new Error('未连接云端：请先登录驾驶舱');
+    const isNew = !this._cache.has(key) || this._cache.get(key) === null;
     try {
       cloudSyncRequest('PUT', '/api/kv', { key, value });
+      this._cache.set(key, value);
+      if (isNew) this._invalidatePrefix(key); else this._allCache = null;
       if (typeof window !== 'undefined') window.__cloudOffline = false;
     } catch (e) {
       if (typeof window !== 'undefined') window.__cloudOffline = true;
@@ -233,25 +268,34 @@ const NB = {
   del(key) {
     if (!cloudCfg().enabled) throw new Error('未连接云端：请先登录驾驶舱');
     cloudSyncRequest('DELETE', '/api/kv?key=' + encodeURIComponent(key));
+    this._cache.set(key, null);
+    this._invalidatePrefix(key);
   },
-  /* 同步列出某前缀下的 key（用于 reindex / newId / 导出） */
+  /* 同步列出某前缀下的 key（用于 reindex / newId / 导出）；页内缓存，键增删时作废 */
   keys(prefix) {
     if (!cloudCfg().enabled) throw new Error('未连接云端：请先登录驾驶舱');
+    if (this._prefixCache.has(prefix)) return this._prefixCache.get(prefix).slice();
     const r = cloudSyncRequest('GET', '/api/kv?prefix=' + encodeURIComponent(prefix));
-    return ((r && r.items) || []).map(it => it.key);
+    const list = ((r && r.items) || []).map(it => it.key);
+    this._prefixCache.set(prefix, list);
+    return list.slice();
   },
-  /* 同步全量拉取（导出备份用） */
+  /* 同步全量拉取（导出备份用）；页内缓存，任何写入后作废重拉 */
   all() {
     if (!cloudCfg().enabled) throw new Error('未连接云端：请先登录驾驶舱');
+    if (this._allCache) return this._allCache.map(it => ({ key: it.key, value: it.value }));
     const r = cloudSyncRequest('GET', '/api/kv?prefix=' + encodeURIComponent('alien:'));
-    return (r && r.items) || [];
+    this._allCache = (r && r.items) || [];
+    return this._allCache.map(it => ({ key: it.key, value: it.value }));
   },
-  /* 清空云端全部业务数据（保留 alien:cloud 连接配置，服务端本就拒收） */
+  /* 清空云端全部业务数据（保留 alien:cloud 连接配置，服务端本就拒收）；破坏性操作强制实时全量，不用缓存 */
   clear() {
+    this._allCache = null;
     const keys = this.all().map(it => it.key).filter(k => k !== CLOUD_KEY);
     for (let i = 0; i < keys.length; i += 100) {
       cloudSyncRequest('POST', '/api/kv/bulk', { items: keys.slice(i, i + 100).map(k => ({ key: k, value: null })) });
     }
+    this.clearCache();
     return keys.length;
   }
 };
@@ -1081,14 +1125,17 @@ const Core = {
     return d;
   },
   save(doc) {
-    // 陈旧页面写回守卫：本页加载后若记录已被其他页面 / 标签页更新（updatedAt 更新），拒绝整份覆盖，避免旧内存数据把新设置（如视频模式）悄悄改回去
+    // 陈旧页面写回守卫：本页加载后若记录已被其他页面 / 标签页更新（updatedAt 更新），拒绝整份覆盖，避免旧内存数据把新设置（如视频模式）悄悄改回去。
+    // 版本校验必须绕过内存读缓存实时查 D1（getFresh）；同一次读取兼作模式变更审计的旧值，避免重复往返。
     const seen = this._seen[doc.id];
+    let persistedRaw = null;
+    try { persistedRaw = seen != null ? NB.getFresh('alien:project:' + doc.id) : NB.get('alien:project:' + doc.id); } catch (e) { /* 读失败按无记录处理 */ }
     if (seen != null) {
       let persisted = null;
-      try { persisted = JSON.parse(NB.get('alien:project:' + doc.id) || 'null'); } catch (e) { /* 解析失败按无记录处理 */ }
+      try { persisted = JSON.parse(persistedRaw || 'null'); } catch (e) { /* 解析失败按无记录处理 */ }
       if (persisted && Number(persisted.updatedAt) > seen) throw new Error('项目已在其他页面更新，请刷新本页后再操作，避免覆盖新数据');
     }
-    const prevMode = rawMode(NB.get('alien:project:' + doc.id));
+    const prevMode = rawMode(persistedRaw);
     const newMode = doc.basics ? doc.basics.videoMode : undefined;
     if (prevMode !== undefined && newMode !== undefined && prevMode !== newMode) modeLog({ id: doc.id, from: prevMode, to: newMode, source: 'save' });
     doc.updatedAt = Date.now();
@@ -1123,11 +1170,15 @@ const Core = {
     Store.set('alien:index', JSON.stringify(list));
     return list;
   },
-  /* 索引可信校验：云端索引存在且每条都能查到项目则用之，否则重建 */
+  /* 索引可信校验：索引存在且每条对应的项目键都在云端则用之（一次前缀查询），否则重建；
+   * 不再逐项目整份加载验证（N+1 往返是列表页慢的主因之一） */
   list() {
     try {
       const l = JSON.parse(NB.get('alien:index') || 'null');
-      if (Array.isArray(l) && l.every(x => this.load(x.id))) return l;
+      if (Array.isArray(l)) {
+        const keys = new Set(NB.keys('alien:project:'));
+        if (l.every(x => x && x.id && keys.has('alien:project:' + x.id))) return l;
+      }
     } catch (e) { }
     return this.reindex();
   },
@@ -1557,7 +1608,7 @@ const Core = {
     const desc = String(nv.desc || '').trim() || this.voiceDesc(nv.type);
     return { who: '旁白', kind: 'narration', desc: desc || '自然真实旁白人声，叙事感强，平缓讲述' };
   },
-  /* 本镜完整配音提示词：音色锚点 + 本镜情绪(1个) + 对话/旁白措辞 + 通用基础模板 + 环境音(低于人声) + 音频负面词
+  /* 本镜完整配音提示词：音色锚点 + 情绪 + 对话/旁白措辞 + 基础模板 + 环境音 + 动作音效 + 自动配乐 + 音量层次 + 负面词
    * 供视频提示词【声音设计】段与导出配音清单共用；无台词镜头返回空串 */
   shotVoicePrompt(doc, shot) {
     if (!shot || !String(shot.dialogue || '').trim()) return '';
@@ -1567,8 +1618,74 @@ const Core = {
     if (emo) parts.push('本镜情绪：' + emo);
     parts.push(a.kind === 'dialogue' ? '像真人面对面说话，不是念稿子' : '叙事感强，平缓讲述故事');
     parts.push(VOICE_BASE);
-    parts.push('环境音：' + this.ambientFor(shot) + '，环境音音量低于人声');
+    parts.push('环境音：' + this.ambientFor(shot) + '，环境音真实持续、清晰可辨，音量低于人声');
+    parts.push(SFX_BASE);
+    parts.push(this.shotMusicPrompt(doc, shot));
+    parts.push('音量层次：人声＞动作音效＞配乐＞环境音');
     return parts.join('，') + '。负面词：' + VOICE_NEG;
+  },
+  /* ---------- 自动配乐引擎：把影视配乐规范蒸馏为按镜头实时计算的方向，无需手动操作 ----------
+   * 全片统一音色宇宙（按体裁+风格锁定），逐镜按情绪/对白密度/位置/时长自动定调；
+   * 纯器乐防乱唱、对白避让分级、卡点留白、版权安全（不出现真实人名/片名/厂牌）。 */
+  musicBible(doc) {
+    const mode = (doc.basics && doc.basics.videoMode) || 'character';
+    const name = String((doc.basics && doc.basics.style) || '');
+    /* 描述兜底匹配：自定义风格名不含关键词时，扫描设置页填写的风格明细；
+     * 先剔除「避免/禁止/不要…」否定短语，防止「避免卡通化」「避免写实恐怖元素」误命中 */
+    const desc = this.styleDesc(name).replace(/(避免|禁止|不要|不得|排除|杜绝)[^，。；、]*/g, '');
+    const rules = [
+      [/古风|国风|水墨|武侠|仙侠|历史|宫廷/, { palette: '古琴/洞箫/琵琶二选二为主奏，现代弦乐克制铺底，五声音阶留白', anchor: 'sparse pentatonic guzheng and bamboo xiao, subtle erhu sustain, airy oriental negative space', key: 'D 羽调式（关系调 F 宫）', bpm: '60–80', space: 'natural wooden room reverb' }],
+      [/悬疑|惊悚|恐怖|犯罪|末日/, { palette: '低频持续音＋心跳/秒表脉冲＋不协和弦乐张力，环境声融合', anchor: 'dark minimalist thriller drone, muffled heartbeat sub-pulse, dissonant string tension', key: 'D Minor', bpm: '50–70', space: 'dry close studio tension' }],
+      [/赛博|科幻|未来|机甲/, { palette: '模拟合成器铺底＋脉冲节拍＋冷感金属打击，低频 sub 克制', anchor: 'warm analog synth pad, steady pulsing electronic beat, cold metallic percussion, subtle sub-bass', key: 'A Minor', bpm: '90–110', space: 'wide cinematic synthetic space' }],
+      [/萌系|治愈|温暖|可爱|卡通/, { palette: '毛毡钢琴＋拨弦＋木管＋温暖大提琴，微观动态轻盈', anchor: 'intimate felt piano, delicate pizzicato, warm woodwind, cozy cello, gentle micro-dynamics', key: 'F Major', bpm: '75–95', space: 'airy acoustic concert hall warmth' }]
+    ];
+    /* 名称优先（4 条规则按序），名称全不命中再按同序扫描述；都不命中落项目类型兜底 */
+    const hit = rules.find(r => r[0].test(name)) || rules.find(r => r[0].test(desc));
+    if (hit) return hit[1];
+    if (mode === 'process') return { palette: '毛毡钢琴＋温暖大提琴＋柔和弦乐铺底＋轻微有机打击，匠心治愈', anchor: 'intimate felt piano, warm solo cello, soft string pad, subtle organic percussion, nostalgic major-seventh', key: 'F Major', bpm: '70–85', space: 'airy acoustic concert hall' };
+    if (mode === 'knowledge') return { palette: '好奇极简脉冲＋温暖模拟铺底＋轻巧马林巴/拨弦，中频通透不抢讲解', anchor: 'curious minimal pulse, warm analog pad, light mallet and pizzicato, clean mid-range', key: 'C Major', bpm: '80–95', space: 'intimate dry studio warmth' };
+    return { palette: '温暖上行商业流行管弦混合，清晰稳定节拍网格便于剪辑踩点，明亮拨弦＋柔和钢琴＋轻打击', anchor: 'warm upbeat commercial pop-orchestral hybrid, clear steady beat grid, bright plucked strings, soft piano', key: 'C Major', bpm: '90–110', space: 'intimate dry studio warmth' };
+  },
+  /* 对白密度分级：D0 无对白 / D1 间歇 / D2 密集（决定配乐避让强度） */
+  dialogueLevel(doc, shot) {
+    const chars = this.speechChars(shot && shot.dialogue);
+    if (!chars) return 'D0';
+    const dur = Number(shot && shot.duration) || 0;
+    const rate = dur > 0 ? chars / dur : chars;
+    return rate > 3 ? 'D2' : 'D1';
+  },
+  /* 情绪→配乐色彩映射：AI 分镜定的镜头情绪直接驱动配乐色彩 */
+  musicMood(emotion) {
+    const m = {
+      '愤怒': '紧张推进的节奏弦乐＋急促打击，压迫感强',
+      '哭泣委屈': '稀疏忧伤大提琴＋缓慢脆弱钢琴，克制催泪',
+      '惊恐慌张': '神经质断奏脉冲＋上行不协和张力',
+      '冷笑不屑': '冷感极简律动＋狡黠拨弦',
+      '疲惫绝望': '缓慢荒凉持续音＋渐弱稀疏音符',
+      '激昂热血': '凯旋式铜管渐强＋史诗驱动打击，高燃翻盘'
+    };
+    return m[emotion] || '';
+  },
+  /* 本镜自动配乐方向：全片音色锚点 + 情绪色彩 + 对白避让 + 开场钩子 + 动态弧线 + 纯器乐锁 + 卡点留白 + 版权安全 */
+  shotMusicPrompt(doc, shot) {
+    const bible = this.musicBible(doc);
+    const lvl = this.dialogueLevel(doc, shot);
+    const mood = this.musicMood(shot && shot.emotion);
+    const idx = (doc.shots || []).findIndex(x => x.id === (shot && shot.id));
+    const parts = [];
+    parts.push('配乐（全片统一音色：' + bible.palette + '；调性 ' + bible.key + '；BPM ' + bible.bpm + '；声场 ' + bible.space + '）');
+    parts.push('Global Sonic Anchor: ' + bible.anchor);
+    if (mood) parts.push('本镜情绪色彩：' + mood);
+    if (idx === 0) parts.push('前 3 秒建立情绪钩子');
+    if (lvl === 'D0') parts.push('无对白：全频段饱满编曲，主旋律可推前景');
+    else if (lvl === 'D1') parts.push('间歇对白：中低动态 p–mp，留白乐句，避开对白起句瞬间');
+    else parts.push('密集对白：中频让位，禁用 300Hz–3kHz 抢戏主奏（高亢萨克斯/密集钢琴琶音/尖锐电吉他），改低频温暖铺底＋极简高频点缀，动态 pp–p，低于人声约 18–22dB');
+    if (Number(shot && shot.duration) > 15) parts.push('按时间轴动态演进：开场稀疏铺垫→中段渐强推进→高潮点冲击→结尾余韵衰减，杜绝一平到底');
+    parts.push('情绪爆发/反转点前可骤停 0.5–1 秒留白再接低频冲击，不全程铺满音乐');
+    parts.push('开场淡入约 1 秒、结尾淡出约 1.5 秒');
+    parts.push('purely instrumental, no vocals, no singing, no lyrics, no spoken word');
+    parts.push('版权安全：不出现真实作曲家/歌手/乐队/影视/游戏/厂牌名，纯声学配器术语');
+    return parts.join('，');
   },
   /* 角色数量 / 名称变化后，已确认提示词里的 @图片N 与角色名会过时，统一降为草稿待复核 */
   demotePrompts(doc) { (doc.shots || []).forEach(s => { if (s.prompt && s.prompt.text) s.prompt.status = 'draft'; }); },

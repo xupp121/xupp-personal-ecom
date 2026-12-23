@@ -27,6 +27,10 @@ const CINE_RULES = `【镜头写作铁律】
 /* JSON 输出防解析失败约束：模型常在字符串值内写未转义英文双引号导致 JSON.parse 失败 */
 const JSON_SAFE = '所有字符串值内如需引用词语一律用中文引号「」，禁止出现未转义的英文双引号；字符串内不要换行。';
 
+/* 视频提示词安全长度上限（字符）：muse 等单段生成模型提示词约 4000 字上限，留余量防尾部约束被截断；
+ * 模型目录条目可选 maxPromptChars 字段按模型覆盖（未配置时用本默认值） */
+const PROMPT_CHAR_LIMIT = 3800;
+
 /* 带货口播密度引导：目标时长×3~4 字的实际台词量（不含舞台提示），避免口播过稀疏；用「建议」保留电影感留白弹性，科普不强制 */
 function spokenDensityReq(t, noun) {
   const dur = Math.max(4, Number(t) || 30);
@@ -74,14 +78,66 @@ const API = {
   },
 
   /* ---------- 视频提交（异步） ---------- */
+  /* 提示词长度保护：超过安全上限时分级自动精简，防止模型端截断尾部约束。
+   * 只压缩配乐/音效/环境音描述与通用导演话术，绝不改动台词原文、画面内容、@图片N 引用与负面约束；
+   * 配乐压缩保留 Global Sonic Anchor、纯器乐锁、对白避让核心与版权安全（跨段一致性不丢） */
+  guardPromptLength(prompt, limit) {
+    let text = String(prompt || '');
+    const max = Math.max(500, Number(limit) || PROMPT_CHAR_LIMIT);
+    if (text.length <= max) return text;
+    const orig = text.length;
+    /* 核心锚点提前提取：任何一级压缩（含兜底截断）都必须保留音色锚点与对白避让核心 */
+    const anchor0 = (text.match(/Global Sonic Anchor: ([^，]+)/) || [])[1] || '';
+    const avoid0 = /密集对白：/.test(text) ? '密集对白中频让位（禁300Hz–3kHz抢戏主奏），动态pp–p，低于人声18–22dB'
+      : /间歇对白：/.test(text) ? '间歇对白中低动态p–mp，留白乐句避开对白起句'
+      : '无对白饱满编曲，主旋律可推前景';
+    /* 第一级：配乐块压缩为核心锚点版（识别自动配乐引擎的固定标记，兼容 AI 优化后原样保留的【声音设计】段） */
+    const musicRe = /配乐（全片统一音色：[\s\S]*?纯声学配器术语/;
+    if (musicRe.test(text)) {
+      text = text.replace(musicRe, '配乐' + (anchor0 ? '（Global Sonic Anchor: ' + anchor0 + '）' : '') + '：' + avoid0 + '，purely instrumental, no vocals, no singing, no lyrics, no spoken word，版权安全：不出现真实人名/片名/厂牌');
+    }
+    if (text.length <= max) { console.info('[prompt] 长度保护：' + orig + '→' + text.length + ' 字符（精简配乐描述，保留音色锚点）'); return text; }
+    /* 第二级：音效与环境音描述压缩（保留"与画面同步/低于人声"的层次关系） */
+    text = text.split(SFX_BASE).join('动作音效：可见动作与物体交互时间点同步的真实音效，材质声可辨，音量低于人声');
+    text = text.replace(/环境音：[^，。；]+，环境音真实持续、清晰可辨，音量低于人声/g, '环境音：贴合场景的真实底噪，持续可辨，低于人声');
+    text = text.replace(/环境音（[^）]*）真实持续、清晰可辨/g, '环境音贴合场景真实底噪，持续可辨');
+    text = text.replace(/环境音：[^；。]+（音量低于人声）/g, '环境音贴合场景（低于人声）');
+    if (text.length <= max) { console.info('[prompt] 长度保护：' + orig + '→' + text.length + ' 字符（精简配乐/音效/环境音描述）'); return text; }
+    /* 第三级：压缩通用导演话术（固定模板句，不含具体画面与台词内容） */
+    text = text.split('术语用中文名称（英文）+具体执行；运镜写明起幅、运动路径与速度、落幅，固定镜头写明主体与观察目的。').join('');
+    text = text.replace(/【画面质感】[^【\n]+/, '【画面质感】光源随空间固定，材质真实，景深自然，底部字幕安全区，无文字水印。');
+    if (text.length <= max) { console.info('[prompt] 长度保护：' + orig + '→' + text.length + ' 字符（精简配乐与通用话术）'); return text; }
+    /* 第四级兜底：按句边界截断正文，完整保留音色锚点行（锚点＋对白避让＋纯器乐锁）与尾部负面约束 */
+    const anchorLine = anchor0 ? '【配乐锚点】Global Sonic Anchor: ' + anchor0 + '；' + avoid0 + '；purely instrumental, no vocals, no singing, no lyrics, no spoken word。' : '';
+    const ni = text.lastIndexOf('负面约束：');
+    const neg = ni > 0 ? text.slice(ni) : '';
+    let head = ni > 0 ? text.slice(0, ni) : text;
+    const budget = max - neg.length - 1 - (anchorLine ? anchorLine.length + 1 : 0);
+    if (budget > 100) {
+      head = head.slice(0, budget);
+      const cut = head.lastIndexOf('。');
+      if (cut > 100) head = head.slice(0, cut + 1);
+      const parts = [head];
+      if (anchorLine && !head.includes(anchor0)) parts.push(anchorLine);
+      if (neg) parts.push(neg);
+      text = parts.join('\n');
+    } else {
+      text = (anchorLine ? anchorLine + '\n' : '') + neg;
+      if (text.length > max) text = text.slice(0, max);
+    }
+    console.warn('[prompt] 长度保护兜底：' + orig + '→' + text.length + ' 字符（精简后仍超限，已按句截断并保留负面约束），建议减少分镜段数或缩短台词');
+    return text;
+  },
   async submitVideo({ prompt, refs, duration, ratio, model }) {
     const p = Core.activeVideoProfile();
     if (!p) throw new Error('请先在设置页添加并启用一个视频配置');
+    const mid = p.videoMode === 'v1' ? p.v1Model : (model || p.videoModel);
+    const meta = Core.videoModelMeta(mid);
+    prompt = this.guardPromptLength(prompt, meta && meta.maxPromptChars);
     const urls = this.httpUrls(refs);
     let body;
     if (p.videoMode === 'v1') body = { prompt, model: p.v1Model, input_reference: urls.join('|'), size: ratio || '9:16' };
     else {
-      const mid = model || p.videoModel;
       // 时长按镜头规划原样下发，不按模型上限钳制：由用户自选支持该时长的模型（生成前页面已按所选模型校验提示）
       body = { model: mid, prompt, images: urls, duration: Math.max(1, Math.round(duration || 5)), aspect_ratio: ratio || '16:9' };
     }
@@ -523,7 +579,7 @@ ${CINE_TERMS}
 【时长预算（先算后拆）】台词时长=可发音字数（不含标点）÷语速：标准3.5-5字/秒，慢速重音（宣言/强情绪）<3.5，快速争吵>5但连续不超过3秒；另加句读停顿（逗号顿号每处0.1-0.3秒、句号问号叹号每处0.3-0.6秒）与必要情绪余韵，同一停顿不重复计。必须依次发生的动作/对白顺序相加；确能同时发生的动作、对白与运镜取最长轨不叠加。每段分镜时长（end-start）≥ 该段台词+停顿+必要动作时间，镜头 duration 等于其下各段时长之和，不为凑时长快放台词。
 【首尾承接】段间与镜头间严禁切在半句台词或未完成动作（起手/接触/受力）中段；每段 transition 写明上一段末态（人物位置/朝向/持物/动作阶段/持续声音）如何接入本段开场，下一段不重复起手、不复位位置、不重说台词；切点落在信息足够辨认或动作需承接的具体时刻。
 ${charReq}
-【声音设计要求】每段有台词的分镜给出 emotion：从 愤怒/哭泣委屈/惊恐慌张/冷笑不屑/疲惫绝望/激昂热血 中选 1 个最贴合剧情的核心情绪，平静台词给空字符串，不要堆砌多个情绪；ambient 给环境音描述（如：轻微室内环境底噪），可留空由系统按画面自动匹配。
+【声音设计要求】每段有台词的分镜给出 emotion：从 愤怒/哭泣委屈/惊恐慌张/冷笑不屑/疲惫绝望/激昂热血 中选 1 个最贴合剧情的核心情绪，平静台词给空字符串，不要堆砌多个情绪；ambient 给贴合该段画面场景的环境音描述（如：厨房轻微烹饪与器物声、街道远处车流与风声、室内生活底噪），可留空由系统按画面自动匹配；画面动作与物体交互的同步音效由系统在【声音设计】统一要求，无需单独字段；情绪配乐由系统按体裁/情绪/对白密度自动注入【声音设计】（全片统一音色、纯器乐、对白避让），你只需在 scene/transition 标明情绪转折与反转爆点以便卡点，不要单独写音乐字段。
 【分段数量红线】每个镜头的 segments 数组长度必须在 ${Core.SEG_MIN}-${segMax} 之间，绝不超过 ${segMax} 段；长镜头宁可每段时长长一些，也不要多分超出上限的段。
 只输出 JSON 数组，格式 [{"duration":镜头总秒数,"characters":["出场角色名"],"speaker":"说话人角色名"${stageField},"segments":[{"start":0,"end":10,"dialogue":"口播台词","scene":"${sceneDesc}","shotSize":"景别中文全名（英文缩写），如：中景（MS）","camera":"机位与运镜：中文名称（英文）+起幅→运动路径速度→落幅；固定镜头写主体与观察目的，30-60字","lighting":"光影设计（真实光源/位置方向/色温/硬柔/氛围，灯位随空间固定）","transition":"上一段末态→本段开场的承接与切点","emotion":"台词情绪","ambient":"环境音描述"}]}]，不要其他文字。剧本：\n${doc.script.text}`;
   },
@@ -828,7 +884,7 @@ ${charReq}
     const voice = Core.shotVoicePrompt(doc, shot);
     const soundLine = voice
       ? '【声音设计】' + voice
-      : '【声音设计】本镜无口播：仅保留环境音（' + Core.ambientFor(shot) + '），音量低，不盖过画面主体，无额外音乐，无人声。';
+      : '【声音设计】本镜无口播：' + SFX_BASE + '；' + Core.shotMusicPrompt(doc, shot) + '；环境音（' + Core.ambientFor(shot) + '）真实持续、清晰可辨；音量层次：配乐＞动作音效＞环境音，无人声。';
     return `${prefix}${Core.stylePrompt(doc.basics.style)}风格${process ? '过程展示带货' : knowledge ? '科普流量' : '带货'}短视频镜头，时长 ${shot.duration} 秒，画幅 ${doc.basics.ratio}。
 ${contentSection}${paceLine}
 ${process ? '【产品与过程一致性】' : knowledge ? '【人物与科普画面一致性】' : '【人物与产品一致性】'}${consLine}
@@ -864,7 +920,7 @@ ${CINE_RULES}
 要求：画面具体（${actionDesc}/运镜景别机位/光影色彩材质景深/结束画面）；一个镜头只表达一个核心动作，复杂动作建议拆分；不用抽象情绪代替具体动作；${contReq}
 ${lockLine}
 ${keepReq}
-保留【声音设计】段原文（音色/情绪/环境音/负面词），不要改写或删除其中的配音提示词。
+保留【声音设计】段原文（音色/情绪/环境音/动作音效/配乐/音量层次/负面词），不要改写或删除其中的配音、音效与配乐提示词。
 ${negReq}
 中文输出，直接给提示词正文不要解释。
 
@@ -886,7 +942,7 @@ ${base}`;
 1. 严格保留开头"第${Number(idx || 0) + 1}段（${g.start}–${g.end}秒）："的段号与时间轴标记，不要改动。
 2. ${lockLine}
 3. 画面具体：主体、动作起点方向过程与结束状态、景别、运镜（起幅/路径/落幅）、光影、材质；情绪写成可见动作，不用抽象心理描写。
-4. 段间用镜头内运镜/人物调度/焦点转移自然衔接，不硬切、不重置机位灯位；结尾为下一段预留衔接状态。
+4. 段间用镜头内运镜/人物调度/焦点转移自然衔接，不硬切、不重置机位灯位；结尾为下一段预留衔接状态；段内已有的情绪、环境音与配乐标注保留不改写。
 5. ${process ? '本镜无人出镜允许手部操作特写，禁止人脸特写与产品外观/配色/Logo漂移。' : knowledge ? '不加入商品推销与品牌植入，科普演示画面与讲解一致。' : '保持人物五官/发型/服装一致，产品外观与参考图一致。'}
 6. 中文输出，直接给这一段提示词正文，不要解释、不要标题、不要分点。
 
