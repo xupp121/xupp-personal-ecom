@@ -190,6 +190,7 @@ const Cloud = {
  * online-only：每次写入立即同步提交 D1，无本地缓存 / 无防抖 / 无待补传队列；失败即抛错提示。 */
 const Store = {
   set(key, value) { if (key === CLOUD_KEY) { saveCloudCfg(JSON.parse(value)); return; } NB.set(key, value); this._touchSyncInfo(); },
+  setMany(items) { NB.setMany(items); this._touchSyncInfo(); },
   del(key) { if (key === CLOUD_KEY) return; NB.del(key); this._touchSyncInfo(); },
   _touchSyncInfo() {
     try { const c = cloudCfg(); c.lastSyncAt = Date.now(); saveCloudCfg(c); } catch (e) {}
@@ -258,6 +259,23 @@ const NB = {
       cloudSyncRequest('PUT', '/api/kv', { key, value });
       this._cache.set(key, value);
       if (isNew) this._invalidatePrefix(key); else this._allCache = null;
+      if (typeof window !== 'undefined') window.__cloudOffline = false;
+    } catch (e) {
+      if (typeof window !== 'undefined') window.__cloudOffline = true;
+      throw e;
+    }
+  },
+  /* 同步批量写（原子事务）：一次往返提交多键，供保存时「项目+索引」合并写入；成功后逐键更新缓存 */
+  setMany(items) {
+    if (!cloudCfg().enabled) throw new Error('未连接云端：请先登录驾驶舱');
+    if (!Array.isArray(items) || !items.length) return;
+    try {
+      cloudSyncRequest('POST', '/api/kv/bulk', { items: items.map(it => ({ key: it.key, value: it.value })) });
+      items.forEach(it => {
+        const isNew = !this._cache.has(it.key) || this._cache.get(it.key) === null;
+        this._cache.set(it.key, it.value);
+        if (isNew) this._invalidatePrefix(it.key); else this._allCache = null;
+      });
       if (typeof window !== 'undefined') window.__cloudOffline = false;
     } catch (e) {
       if (typeof window !== 'undefined') window.__cloudOffline = true;
@@ -1162,9 +1180,16 @@ const Core = {
     this.syncLegacyCharacter(doc);
     const text = JSON.stringify(doc);
     if (text.length > 1500000) throw new Error('项目数据过大（>1.5MB），请精简快照或拆分项目');
-    Store.set('alien:project:' + doc.id, text);
+    /* 提速：增量更新索引中本项目的条目（不整份重读所有项目），并把「项目+索引」合并为一次原子 bulk 写入。
+     * 往返数由「随项目数线性增长」降为恒定 2 次（版本守卫读 + bulk 写）；索引缺失/损坏时回退整份重建。 */
+    const indexText = this._indexWithEntry(doc);
+    if (indexText != null) {
+      Store.setMany([{ key: 'alien:project:' + doc.id, value: text }, { key: 'alien:index', value: indexText }]);
+    } else {
+      Store.set('alien:project:' + doc.id, text);
+      this.reindex();
+    }
     this._seen[doc.id] = doc.updatedAt;
-    this.reindex();
     return doc;
   },
   /* 页面级"已见版本"登记：UI.doc() / setup 初始加载时调用，配合 save 的陈旧写回守卫 */
@@ -1183,21 +1208,37 @@ const Core = {
     doc.character.lockedAt = c.lockedAt;
     return doc;
   },
+  /* 索引单条目（与 reindex 口径一致） */
+  _indexEntry(doc) {
+    return { id: doc.id, name: doc.name, status: doc.status, archived: doc.archived, updatedAt: doc.updatedAt, progress: this.progress(doc) };
+  },
+  /* 增量索引：读页内缓存的索引，仅替换/新增本项目条目后排序返回 JSON；索引缺失/损坏返回 null 交由整份重建。
+   * 不枚举/重读其它项目，避免保存时 N 次同步读。跨标签页导致的索引不完整由 list() 完整性校验兜底重建。 */
+  _indexWithEntry(doc) {
+    let l;
+    try { l = JSON.parse(NB.get('alien:index') || 'null'); } catch (e) { return null; }
+    if (!Array.isArray(l)) return null;
+    const entry = this._indexEntry(doc);
+    const i = l.findIndex(x => x && x.id === doc.id);
+    if (i >= 0) l[i] = entry; else l.push(entry);
+    l.sort((a, b) => b.updatedAt - a.updatedAt);
+    return JSON.stringify(l);
+  },
   reindex() {
     const list = [];
-    NB.keys('alien:project:').forEach(k => { const d = this.load(k.slice(14)); if (d && d.id) list.push({ id: d.id, name: d.name, status: d.status, archived: d.archived, updatedAt: d.updatedAt, progress: this.progress(d) }); });
+    NB.keys('alien:project:').forEach(k => { const d = this.load(k.slice(14)); if (d && d.id) list.push(this._indexEntry(d)); });
     list.sort((a, b) => b.updatedAt - a.updatedAt);
     Store.set('alien:index', JSON.stringify(list));
     return list;
   },
-  /* 索引可信校验：索引存在且每条对应的项目键都在云端则用之（一次前缀查询），否则重建；
-   * 不再逐项目整份加载验证（N+1 往返是列表页慢的主因之一） */
+  /* 索引可信校验：索引条目与云端项目键「双向完整」（数量相等且每条都有对应键）才用之，否则整份重建；
+   * 双向校验兜底增量索引在跨标签页增删后可能不完整的情况。不再逐项目整份加载验证（N+1 往返是列表页慢的主因之一） */
   list() {
     try {
       const l = JSON.parse(NB.get('alien:index') || 'null');
       if (Array.isArray(l)) {
         const keys = new Set(NB.keys('alien:project:'));
-        if (l.every(x => x && x.id && keys.has('alien:project:' + x.id))) return l;
+        if (l.length === keys.size && l.every(x => x && x.id && keys.has('alien:project:' + x.id))) return l;
       }
     } catch (e) { }
     return this.reindex();
