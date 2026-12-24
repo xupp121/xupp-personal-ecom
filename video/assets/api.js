@@ -409,11 +409,11 @@ const API = {
     const designReq = keys.map(k => '"' + k + '"（' + scales[k].label + '）取整数 0-' + (scales[k].options.length - 1) + '：' + scales[k].options.map((o, i) => i + '=' + o).join('、') + '；不适用给 null').join('；');
     const meta = [b.name && '音色名称「' + b.name + '」', b.gender && '性别：' + b.gender, b.age && '年龄：' + b.age, b.role && '一句话定位「' + b.role + '」'].filter(Boolean).join('，');
     return `你是顶级配音导演与声音设计师。请为音色（${meta || '未提供基础信息，请自行设计一个自然人声'}）设计一套完整声音方案，用于 AI 视频生成的配音提示词。
-只输出 JSON 对象，格式 {"intro":"人物简介","features":{"line":"声线","rhythm":"节奏","emotion":"情绪","mark":"辨识点","avoid":"避免"},"design":{${designTpl}},"emotions":[{"name":"情绪名","desc":"该情绪下的声线变化"}],"sampleText":"试音文案","keywords":["关键词"]}。
+只输出 JSON 对象，格式 {"intro":"人物简介","features":{"line":"声线","rhythm":"节奏","emotion":"情绪","mark":"辨识点","avoid":"避免"},"design":{${designTpl}},"emotions":[{"name":"情绪名","desc":"该情绪下的声线变化"}],"keywords":["关键词"]}。
 字段要求：intro 60-100 字，写这个声音「是谁」（身份、性格、说话气质）；features 各项 15-35 字、具体可听——line 写音高质地与距离感，rhythm 写语速呼吸与句尾处理，emotion 写常态与波动时的声音表现，mark 写 3 个左右最独特听感，avoid 写与该音色冲突的发声方式（如气泡音、朗诵腔）；不用「高级、有磁性」等空泛词。
 design 各项：${designReq}。
 emotions 给 4-6 行，情绪名优先从「愤怒、哭泣委屈、惊恐慌张、冷笑不屑、疲惫绝望、激昂热血」中选贴合该音色的，可按定位补充「平静、温柔」等日常情绪；desc 写具体声线变化（音高/语速/气息/力度），不超过 30 字。
-sampleText 40-60 字，贴合该音色气质的对照朗读内容；keywords 5-8 个中文短语。${JSON_SAFE}`;
+keywords 5-8 个中文短语。${JSON_SAFE}`;
   },
   scriptPrompt(basics, productName, format) {
     const maxChars = Math.floor((basics.durationTarget || 30) * 4.5);
@@ -819,9 +819,13 @@ ${charReq}
     const excludeReq = exclude.length
       ? '\n8. 已有候选角色：' + exclude.join('、') + '。本批必须推荐全新角色，姓名严禁与已有候选重复；并在身份定位、年龄段、气质路线、造型风格上与已有候选明显差异化，提供不同路线的选角方案供挑选。'
       : '';
-    const voiceNames = Core.voiceList().map(v => v.name);
-    const voiceReq = voiceNames.length
-      ? '\n7. 每个角色同时推荐音色（供 AI 视频同步配音与后期配音使用）：voiceType 从音色库选一个（' + voiceNames.join('/') + '），voice 为 40-80 字音色明细（年龄段/音质/语速/语气/呼吸感），必须与角色年龄、身份、性格匹配；多角色之间音色必须明显区分（性别/年龄/音质），避免同框串音。'
+    const voiceEntries = Core.voiceList().map(v => {
+      const hint = [v.role, v.intro].map(s => String(s || '').trim()).filter(Boolean).join('，');
+      const sum = hint.length > 40 ? hint.slice(0, 40) + '…' : hint;
+      return v.name + (sum ? '（' + sum + '）' : '');
+    });
+    const voiceReq = voiceEntries.length
+      ? '\n7. 每个角色同时推荐音色（供 AI 视频同步配音与后期配音使用）：voiceType 从音色库选一个，只填名称、不带括号简介。音色库：' + voiceEntries.join('；') + '。括号内为该音色的定位与人物简介，选角时据此匹配角色年龄、身份、性格；voice 为 40-80 字音色明细（年龄段/音质/语速/语气/呼吸感），必须与角色及所选音色定位一致；多角色之间音色必须明显区分（性别/年龄/音质），避免同框串音。'
       : '\n7. 每个角色同时推荐音色明细（供 AI 视频同步配音与后期配音使用）：voiceType 留空（音色库为空），voice 为 40-80 字音色明细（年龄段/音质/语速/语气/呼吸感），必须与角色年龄、身份、性格匹配；多角色之间音色必须明显区分（性别/年龄/音质），避免同框串音。';
     const infoLine = knowledge
       ? `科普主题：${b.topic || '待定'}；核心知识点：${b.sellingPoints || '未提供'}；目标用户：${b.audience || '大众科普受众'}；账号定位：${b.positioning || '垂直科普知识账号'}`

@@ -759,7 +759,7 @@ const Core = {
   },
 
   /* ---------- 音色库（设置页「音色库」标签页管理，随 prefs 存 D1） ----------
-   * 条目 = 身份档案（性别/年龄/定位/简介）+ 声音特征 + 基础设计滑杆 + 情绪声线表 + 试音文案 + 关键词 + MP3 样本 URL + 明细提示词。
+   * 条目 = 身份档案（性别/年龄/定位/简介）+ 声音特征 + 基础设计滑杆 + 情绪声线表 + 关键词 + MP3 样本 URL + 明细提示词。
    * desc（明细提示词）是注入视频提示词【声音设计】段的正文：由结构化字段自动合成，也可手动改写；
    * 情绪声线表按镜头情绪命中时逐镜叠加；MP3 样本供试听挑选，生成视频时若所选模型支持音频参考
    * （模型目录「音频数量上限」>0），样本作为 @音频N 音色参考随提示词下发（口径 Core.videoAudioPlan）。 */
@@ -785,7 +785,6 @@ const Core = {
       features: { line: String(f.line || '').trim(), rhythm: String(f.rhythm || '').trim(), emotion: String(f.emotion || '').trim(), mark: String(f.mark || '').trim(), avoid: String(f.avoid || '').trim() },
       design,
       emotions: (Array.isArray(o.emotions) ? o.emotions : []).map(e => ({ name: String((e && e.name) || '').trim(), desc: String((e && e.desc) || '').trim() })).filter(e => e.name && e.desc).slice(0, 12),
-      sampleText: String(o.sampleText || '').trim(),
       keywords: (Array.isArray(o.keywords) ? o.keywords : []).map(k => String(k || '').trim()).filter(Boolean).slice(0, 12),
       sample: { url: String(s.url || '').trim(), origin: String(s.origin || ''), name: String(s.name || '').trim() },
       desc: String(o.desc || '').trim()

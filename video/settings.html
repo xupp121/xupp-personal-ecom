@@ -139,7 +139,7 @@
         </div>
         <div class="mt-3 flex flex-wrap items-center gap-2" data-name="vf-ai-row">
           <button id="btn-vf-ai" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-white px-3 py-2 text-xs text-violet-600 hover:bg-violet-50" data-name="vf-ai-btn"><i data-lucide="wand-2" class="h-4 w-4" data-name="vf-ai-icon"></i>AI 生成音色明细</button>
-          <span class="text-[11px] text-slate-400" data-name="vf-ai-hint">按上方名称 / 性别 / 年龄 / 定位生成下方人物简介、声音特征、基础设计、情绪行、试音文案与关键词，使用「生成服务」中生效的 AI 配置；生成后可手动修改再保存</span>
+<span class="text-[11px] text-slate-400" data-name="vf-ai-hint">按上方名称 / 性别 / 年龄 / 定位生成下方人物简介、声音特征、基础设计、情绪行与关键词，使用「生成服务」中生效的 AI 配置；生成后可手动修改再保存</span>
         </div>
         <div class="mt-3 grid gap-3 lg:grid-cols-2" data-name="vf-persona-features">
           <label class="block" data-name="vf-intro-label"><span class="mb-1 block text-xs font-medium text-slate-600">人物简介（这个声音「是谁」，供档案展示与 AI 选角参考）</span><textarea id="vf-intro" rows="6" placeholder="如：夜班电台主播，习惯在寂静里陪伴听众。疲倦但有精神，克制而温柔。" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm leading-6 focus:border-indigo-400 focus:outline-none" data-name="vf-intro-input"></textarea></label>
@@ -187,8 +187,7 @@
             <p class="mt-2 text-[11px] leading-4 text-slate-400" data-name="vf-emotions-note">情绪名与镜头情绪一致才命中（如：愤怒 / 疲惫绝望，或自定义情绪名）；每行至多 12 行。</p>
           </div>
         </div>
-        <div class="mt-3 grid gap-3 lg:grid-cols-2" data-name="vf-text-keywords">
-          <label class="block" data-name="vf-sampletext-label"><span class="mb-1 block text-xs font-medium text-slate-600">试音文案（挑选音色时的对照朗读内容）</span><textarea id="vf-sampletext" rows="3" placeholder="如：如果你还在路上，就慢一点。今晚这首歌，等你听完再说晚安。" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm leading-6 focus:border-indigo-400 focus:outline-none" data-name="vf-sampletext-input"></textarea></label>
+        <div class="mt-3" data-name="vf-text-keywords">
           <label class="block" data-name="vf-keywords-label"><span class="mb-1 block text-xs font-medium text-slate-600">声音关键词（逗号分隔，自动并入明细提示词，≤12 个）</span><input id="vf-keywords" type="text" placeholder="如：中低音，柔和略暗，细腻轻砂感，近距离交谈感，平稳气息" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="vf-keywords-input"></label>
         </div>
         <div class="mt-3 rounded-xl border border-indigo-100 bg-white p-3" data-name="vf-sample-card">
@@ -682,7 +681,6 @@ function collectVoiceForm() {
     features: { line: g('vf-line'), rhythm: g('vf-rhythm'), emotion: g('vf-emotion'), mark: g('vf-mark'), avoid: g('vf-avoid') },
     design,
     emotions: collectVfEmotions(),
-    sampleText: g('vf-sampletext'),
     keywords: g('vf-keywords').split(/[,，、;；\s]+/).filter(Boolean).slice(0, 12),
     sample: Object.assign({}, vfSample),
     desc: g('vf-desc')
@@ -727,7 +725,6 @@ function openVoiceForm(id) {
   set('vf-name', v && v.name); set('vf-age', v && v.age); set('vf-role', v && v.role); set('vf-intro', v && v.intro);
   document.getElementById('vf-gender').value = (v && v.gender) || '';
   ['line', 'rhythm', 'emotion', 'mark', 'avoid'].forEach(k => set('vf-' + k, v && v.features[k]));
-  set('vf-sampletext', v && v.sampleText);
   set('vf-keywords', v ? v.keywords.join('，') : '');
   set('vf-desc', v && v.desc);
   Object.keys(Core.voiceScales()).forEach(k => {
@@ -789,7 +786,6 @@ document.getElementById('btn-vf-ai').onclick = async () => {
       updateVfSliderVal(k);
     });
     if (Array.isArray(o.emotions)) renderVfEmotions(o.emotions.map(e => ({ name: String((e && e.name) || '').trim(), desc: String((e && e.desc) || '').trim() })).filter(e => e.name && e.desc).slice(0, 12));
-    if (o.sampleText) set('vf-sampletext', o.sampleText);
     if (Array.isArray(o.keywords)) set('vf-keywords', o.keywords.map(k => String(k || '').trim()).filter(Boolean).slice(0, 12).join('，'));
     vfDescTouched = false;
     vfAutoCompose();
