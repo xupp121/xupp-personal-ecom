@@ -47,7 +47,7 @@
           <select id="f-narrator-type" class="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs" data-name="narrator-select"></select>
         </label>
         <input id="f-narrator-desc" type="text" placeholder="音色明细提示词，如：中年男性，低沉醇厚烟嗓，语速中等偏慢，冷静克制，叙事感强" class="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs focus:border-sky-400 focus:outline-none" data-name="narrator-desc-input">
-        <span id="narrator-hint" class="w-full text-[11px] leading-4 text-slate-400" data-name="narrator-hint">旁白 / 单人口播的音色锚点，自动并入视频提示词与导出配音清单；对话镜头优先使用角色自己的声音设定（页面 3）</span>
+        <span id="narrator-hint" class="w-full text-[11px] leading-4 text-slate-400" data-name="narrator-hint">旁白音色仅在无角色可用时生效（过程展示模式全片旁白 / 项目未建角色）；已建角色的口播与画外音一律使用角色自己的声音设定（页面 3）</span>
       </div>
       <textarea id="f-script" rows="14" placeholder="粘贴或撰写口播脚本，或点击「AI 专业剧本生成」。要求：前 3 秒钩子、冲突升级、结尾情绪回报；避免极限词与医疗功效宣称。" class="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm leading-6 focus:border-sky-400 focus:outline-none" data-name="script-textarea"></textarea>
       <div class="mt-3 flex flex-wrap items-center gap-3" data-name="editor-meta">

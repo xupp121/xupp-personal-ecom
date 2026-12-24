@@ -1799,7 +1799,7 @@ const Core = {
     const sp = s && s.speaker ? chars.find(c => c.id === s.speaker) : null;
     if (sp) return sp.name || '角色';
     const cast = this.shotCast(doc, s);
-    return (cast[0] && cast[0].name) || (doc.character && doc.character.name) || '主播';
+    return (cast[0] && cast[0].name) || (chars[0] && chars[0].name) || (doc.character && doc.character.name) || '主播';
   },
   /* ---------- 配音 skill：音色 / 情绪 / 环境音组装 ---------- */
   voiceDesc(name) { const v = VOICE_DEFAULTS.find(x => x.name === name); return v ? v.desc : ''; },
@@ -1812,12 +1812,15 @@ const Core = {
     const hit = AMBIENT_DEFAULTS.find(a => a.match.test(scene));
     return hit ? hit.desc : AMBIENT_FALLBACK;
   },
-  /* 本镜音色锚点：有说话人用角色音色（未显式指定时与 speakerName 一致取首位出场角色），
-   * 旁白用项目旁白音色；都未设置时退化为通用自然人声，不阻塞生成 */
+  /* 本镜音色锚点：已建角色时口播一律归角色（说话人→首位出场角色→主角兜底，含无人出镜的画外口播）；
+   * 过程展示模式与未建角色的项目才用旁白音色；都未设置时退化为通用自然人声，不阻塞生成 */
   shotVoiceAnchor(doc, shot) {
     const chars = doc.characters || [];
-    let sp = shot && shot.speaker ? chars.find(c => c.id === shot.speaker) : null;
-    if (!sp && shot && shot.dialogue) sp = this.shotCast(doc, shot)[0] || null;
+    let sp = null;
+    if (!this.isProcess(doc)) {
+      sp = shot && shot.speaker ? chars.find(c => c.id === shot.speaker) : null;
+      if (!sp && shot && shot.dialogue) sp = this.shotCast(doc, shot)[0] || chars[0] || null;
+    }
     if (sp) {
       const v = sp.voice || {};
       const desc = String(v.desc || '').trim() || this.voiceDesc(v.type);

@@ -828,8 +828,9 @@ ${charReq}
     const g = seg || {};
     const cast = Core.shotCast(doc, shot);
     const speakerNm = Core.speakerName(doc, shot);
+    const charVoice = !Core.isProcess(doc) && (doc.characters || []).length > 0;
     const dlg = String(g.dialogue || '').trim();
-    const speak = dlg ? (cast.length ? `台词由「${speakerNm}」说出：${dlg}` : `旁白：${dlg}`) : '无口播';
+    const speak = dlg ? (charVoice ? `台词由「${speakerNm}」${cast.length ? '说出' : '画外说出（本镜不出镜）'}：${dlg}` : `旁白：${dlg}`) : '无口播';
     const dir = [];
     if (g.shotSize) dir.push('景别：' + g.shotSize);
     if (g.camera) dir.push('运镜：' + g.camera);
@@ -872,7 +873,8 @@ ${charReq}
     const castReq = n > 1 ? `本镜仅出场角色：${names.join('、')}，其他角色不要入画。` : n === 1 ? `本镜仅角色「${names[0]}」出镜。` : '';
     const segs = Array.isArray(shot.segments) ? shot.segments.filter(g => g) : [];
     const speakerNm = Core.speakerName(doc, shot);
-    const segSpeak = dlg => cast.length ? `台词由「${speakerNm}」说出：${dlg}` : `旁白：${dlg}`;
+    const charVoice = !process && (doc.characters || []).length > 0;
+    const segSpeak = dlg => charVoice ? `台词由「${speakerNm}」${cast.length ? '说出' : '画外说出（本镜不出镜）'}：${dlg}` : `旁白：${dlg}`;
     /* 有分镜编排→按时间轴汇总成一条连续片段提示词；无→退化为单镜头（兼容旧数据） */
     let contentSection, dirSection, transLine;
     if (segs.length) {
@@ -897,7 +899,7 @@ ${charReq}
       transLine = '结尾画面保持稳定构图，为下一镜头预留衔接状态。';
     } else {
       const speakReq = shot.dialogue
-        ? (cast.length ? `口播台词由「${speakerNm}」说出：${shot.dialogue}。` : `旁白口播：${shot.dialogue}。`)
+        ? (charVoice ? `口播台词由「${speakerNm}」${cast.length ? '说出' : '画外说出（本镜不出镜）'}：${shot.dialogue}。` : `旁白口播：${shot.dialogue}。`)
         : '本镜无口播。';
       const dir = [];
       if (shot.shotSize) dir.push('景别：' + shot.shotSize);
