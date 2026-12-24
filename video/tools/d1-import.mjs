@@ -7,7 +7,7 @@
  *
  * 支持三种输入：
  *   1) KV 全量备份：{ manifest:{format:'video-kv-dump'}, items:[{key,value}] }（设置页「导出全量备份 (KV)」）
- *   2) 全部项目包：{ manifest:{format:'video-all-projects'}, projects:[...] }（设置页「导出全部项目包」）
+ *   2) 全部项目包：{ manifest:{format:'video-all-projects'}, projects:[...] }（旧版「导出全部项目包」，设置页「导入备份」同样支持）
  *   3) 单项目包：  { manifest:{format:'video-project-package'|'alien-project-package'}, project:{...} }
  *   4) 裸数组：    [{key,value}, ...]
  *

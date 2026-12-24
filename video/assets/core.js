@@ -943,6 +943,30 @@ const Core = {
   disableCloud() { const c = cloudCfg(); c.enabled = false; saveCloudCfg(c); if (typeof window !== 'undefined') window.__cloudOffline = false; },
   /* 全量 KV 备份（含设置，注意保密）：可经 tools/d1-import.mjs 直接灌库 */
   cloudDump() { return { manifest: { format: 'video-kv-dump', version: 1, app: 'video-studio', exportedAt: Date.now() }, items: collectLocalItems() }; },
+  /* 导入全量备份（设置页「导入备份」）：支持 video-kv-dump 与旧版 video-all-projects。
+   * 同 key 覆盖（last-write-wins），备份中没有的云端数据保留；连接配置 / 本机诊断 / 项目索引一律不收，
+   * 索引导入后按云端实际项目键重建。写入前丢弃本页未落库修改（与「立即重新拉取」同口径，确认弹窗已提示）。 */
+  importDump(obj) {
+    if (!cloudCfg().enabled) throw new Error('未连接云端：请先登录驾驶舱');
+    const fmt = obj && obj.manifest && obj.manifest.format;
+    let items;
+    if (fmt === 'video-kv-dump' && Array.isArray(obj.items)) items = obj.items;
+    else if (fmt === 'video-all-projects' && Array.isArray(obj.projects)) items = obj.projects.filter(d => d && d.id).map(d => ({ key: 'alien:project:' + d.id, value: JSON.stringify(d) }));
+    else throw new Error('备份格式不正确：请使用「导出全量备份」生成的文件');
+    const seen = new Set();
+    items = items.filter(it => {
+      if (!it || typeof it.key !== 'string' || typeof it.value !== 'string') return false;
+      if (!it.key.startsWith('alien:') || it.key === CLOUD_KEY || it.key === 'alien:modelog' || it.key === 'alien:index') return false;
+      if (seen.has(it.key)) return false;
+      seen.add(it.key); return true;
+    });
+    if (!items.length) throw new Error('备份内没有可导入的数据');
+    SaveQ.reset();
+    NB.clearCache();
+    for (let i = 0; i < items.length; i += 100) Store.setMany(items.slice(i, i + 100));
+    this.reindex();
+    return { total: items.length, projects: items.filter(it => it.key.startsWith('alien:project:')).length };
+  },
 
   /* ---------- 媒体转存（R2） ----------
    * 生成接口返回的临时 URL → Worker /api/media/transfer 拉取写入 R2 → 永久 URL。

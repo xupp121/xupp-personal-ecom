@@ -93,7 +93,7 @@
   <div id="panel-models" class="hidden space-y-4" data-name="panel-models">
     <section id="model-card" class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="model-card">
       <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="model-card-title"><i data-lucide="clapperboard" class="h-4 w-4 text-indigo-600" data-name="model-title-icon"></i>视频模型目录</h2>
-      <p class="mb-4 text-xs text-slate-400" data-name="model-card-sub">视频生成页「生成模型」下拉与「生成服务」里的 v2 模型候选都来自此目录。单价用于费用预估；时长 / 参考图约束用于生成前校验与镜头时长钳制；音频上限标记模型是否支持音频输入（0 = 不支持）。请按账号实际开通的模型增删改，模型 ID 必须与 API 完全一致。</p>
+<p class="mb-4 text-xs text-slate-400" data-name="model-card-sub">「生成模型」下拉的共用候选；单价用于费用预估，时长 / 参考图 / 音频上限用于生成校验（音频 0 = 不支持）。按账号已开通模型增删，模型 ID 须与 API 一致。</p>
       <div id="model-list" class="mb-4 grid gap-2" data-name="model-list"></div>
       <div class="flex flex-wrap gap-2" data-name="model-btn-row">
         <button id="btn-add-model" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-indigo-400 hover:text-indigo-600" data-name="add-model-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-model-icon"></i>添加模型</button>
@@ -123,7 +123,7 @@
   <div id="panel-voices" class="hidden space-y-4" data-name="panel-voices">
     <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="voice-card">
       <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="voice-card-title"><i data-lucide="audio-lines" class="h-4 w-4 text-indigo-600" data-name="voice-title-icon"></i>音色库</h2>
-    <p class="mb-4 text-xs text-slate-400" data-name="voice-card-sub">角色档案「声音设定」与脚本页「旁白音色」下拉都从这里取候选；音色明细提示词自动注入视频提示词【声音设计】段。音色随设置存你的 D1；MP3 试音样本上传 R2 只存 URL，供试听挑选；生成视频时若所选模型支持音频参考（模型目录「音频数量上限」&gt;0），样本会作为 @音频N 音色参考随提示词下发，让口播贴合该声线。</p>
+<p class="mb-4 text-xs text-slate-400" data-name="voice-card-sub">角色「声音设定」与「旁白音色」的共用候选；明细自动注入视频提示词【声音设计】段。MP3 样本供试听，模型音频上限 &gt;0 时随提示词作为音色参考下发。</p>
       <div id="voice-list" class="mb-4 grid gap-2" data-name="voice-list"></div>
       <div class="flex flex-wrap gap-2" data-name="voice-btn-row">
         <button id="btn-add-voice" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-indigo-400 hover:text-indigo-600" data-name="add-voice-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-voice-icon"></i>添加音色</button>
@@ -264,7 +264,9 @@
       <p class="text-xs leading-5 text-slate-400" data-name="cloud-card-sub">登录驾驶舱后自动连接云端：启动时拉取最新数据，所有修改实时同步到云端 D1，换设备 / 换浏览器打开同一网址即可继续创作。本机浏览器作为工作缓存，断网时修改暂存本机、恢复后自动补传。无需在此配置。</p>
       <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4" data-name="cloud-action-row">
         <button id="btn-cloud-pull" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-white px-4 py-2 text-xs text-sky-600 hover:bg-sky-50" data-name="cloud-pull-btn"><i data-lucide="refresh-cw" class="h-4 w-4" data-name="cloud-pull-icon"></i>立即重新拉取</button>
-        <button id="btn-cloud-dump" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="cloud-dump-btn"><i data-lucide="download" class="h-3.5 w-3.5" data-name="cloud-dump-icon"></i>导出全量备份 (KV)</button>
+        <button id="btn-cloud-dump" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="cloud-dump-btn"><i data-lucide="download" class="h-3.5 w-3.5" data-name="cloud-dump-icon"></i>导出全量备份</button>
+        <button id="btn-cloud-import" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="cloud-import-btn"><i data-lucide="upload" class="h-3.5 w-3.5" data-name="cloud-import-icon"></i>导入备份</button>
+        <input id="cloud-import-file" type="file" accept=".json,application/json" class="hidden" data-name="cloud-import-file">
         <span id="cloud-sync-info" class="text-xs text-slate-400" data-name="cloud-sync-info"></span>
       </div>
     </section>
@@ -293,7 +295,6 @@
       <h2 class="mb-3 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="storage-card-title"><i data-lucide="hard-drive" class="h-4 w-4 text-emerald-600" data-name="storage-title-icon"></i>本机缓存 & 备份</h2>
       <div class="flex flex-wrap items-center gap-3" data-name="storage-row">
         <span id="storage-usage" class="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs text-emerald-700" data-name="storage-usage-chip">占用 — KB</span>
-        <button id="btn-export-all" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="export-all-btn"><i data-lucide="download" class="h-4 w-4" data-name="export-all-icon"></i>导出全部项目包</button>
         <button id="btn-clear" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs text-rose-600 hover:bg-rose-50" data-name="clear-btn"><i data-lucide="trash-2" class="h-4 w-4" data-name="clear-icon"></i>清空本机数据</button>
         <p class="text-xs text-slate-400" data-name="storage-note">本机浏览器作为工作缓存，登录后数据以 D1 为准，清空本机不会删除云端。图片/视频自动转存 R2 后为永久链接；未连接云端时仅存临时 URL，链接过期请重新生成。产品图必须使用公网 URL 才能被生成接口引用。</p>
       </div>
@@ -1005,6 +1006,25 @@ document.getElementById('btn-cloud-dump').onclick = async () => {
   Core.download('video-kv-dump-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify(dump, null, 2), 'application/json');
   UI.toast('已导出 ' + dump.items.length + ' 条数据（含设置 Key，注意保密）', 'success');
 };
+document.getElementById('btn-cloud-import').onclick = () => {
+  if (!Core.cloudState().enabled) { UI.toast('未连接云端：请先登录驾驶舱', 'error'); return; }
+  document.getElementById('cloud-import-file').click();
+};
+document.getElementById('cloud-import-file').addEventListener('change', async ev => {
+  const f = ev.target.files[0]; ev.target.value = '';
+  if (!f) return;
+  let obj;
+  try { obj = JSON.parse(await f.text()); } catch (e) { UI.toast('文件不是有效 JSON', 'error'); return; }
+  const ok = await UI.confirm({ title: '导入全量备份？', body: '备份中的项目与全部设置（含 API Key）将<b>覆盖云端同名数据</b>，备份中没有的项目保留；本机未落库的修改会被丢弃，登录连接配置不受影响。导入后页面自动刷新。', ok: '确认导入', danger: true });
+  if (!ok) return;
+  const btn = document.getElementById('btn-cloud-import');
+  UI.busy(btn, true, '导入中…');
+  try {
+    const r = Core.importDump(obj);
+    UI.toast('已导入 ' + r.total + ' 条数据（含 ' + r.projects + ' 个项目），即将刷新', 'success');
+    setTimeout(() => location.reload(), 800);
+  } catch (e) { UI.toast('导入失败：' + e.message, 'error'); UI.busy(btn, false); }
+});
 
 /* ========== 媒体转存（R2） ========== */
 function renderMedia() {
@@ -1094,16 +1114,9 @@ document.getElementById('btn-media-orphan').onclick = async () => {
 };
 
 /* ========== 通用 ========== */
-document.getElementById('btn-export-all').onclick = () => {
-  const list = Core.list();
-  if (!list.length) { UI.toast('暂无项目可导出', 'error'); return; }
-  const pkg = { manifest: { format: 'video-all-projects', version: 1, exportedAt: Date.now() }, projects: list.map(x => Core.load(x.id)) };
-  Core.download('video-all-projects-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify(pkg, null, 2), 'application/json');
-  UI.toast('已导出 ' + list.length + ' 个项目', 'success');
-};
 document.getElementById('btn-clear').onclick = async () => {
   if (!Core.cloudState().enabled) { UI.toast('未连接云端，无需清空', 'error'); return; }
-  const ok = await UI.confirm({ title: '清空云端全部数据？', body: '将删除云端 D1 中所有项目、设置与索引（含 API Key），<b>不可恢复</b>，所有设备同步生效。建议先「导出全部项目包」。登录连接配置保留。', ok: '确认清空', danger: true });
+  const ok = await UI.confirm({ title: '清空云端全部数据？', body: '将删除云端 D1 中所有项目、设置与索引（含 API Key），<b>不可恢复</b>，所有设备同步生效。建议先「导出全量备份」。登录连接配置保留。', ok: '确认清空', danger: true });
   if (!ok) return;
   const btn = document.getElementById('btn-clear');
   UI.busy(btn, true, '清空中…');
