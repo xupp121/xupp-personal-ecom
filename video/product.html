@@ -145,7 +145,7 @@ document.getElementById('btn-add-url').onclick = async () => {
     doc = Core.addAsset(doc, { url: m.url, source: 'url', stage, transferred: m.ok, srcUrl: m.srcUrl || '' });
     document.getElementById('f-purl').value = '';
     render(); UI.toast('产品图已添加' + (PROCESS ? '（' + Core.stageLabel(stage) + '）' : '') + (m.ok && !m.already ? '，已转存 R2 永久链接' : ''), 'success');
-    if (!m.ok && !m.skipped) UI.toast('转存 R2 失败，已保留原链接：' + m.error + '（可在设置→数据与诊断补转存）', 'error');
+    if (!m.ok && !m.skipped) UI.toast('转存 R2 失败，已保留原链接：' + m.error + '（可在设置→数据诊断补转存）', 'error');
   } catch (e) { UI.toast(e.message, 'error'); }
 };
 document.getElementById('f-file').onchange = (ev) => {

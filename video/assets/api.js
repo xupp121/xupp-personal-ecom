@@ -1,6 +1,6 @@
 /* api.js — 图片 / 视频生成客户端 + AI 脚本客户端（多配置直连）
  * 图片：同步 POST（地址填什么请求什么），返回 data[0].url
- * 视频：v2 默认（@图片N 引用）/ v1 仅 veo、omni；提交后 GET {同一地址}/{task_id} 轮询
+ * 视频：v2 接口（@图片N/@音频N 引用）；提交后 GET {同一地址}/{task_id} 轮询
  * AI 脚本：OpenAI 兼容 chat/completions
  */
 'use strict';
@@ -110,7 +110,7 @@ const API = {
 
   /* ---------- 视频提交（异步） ---------- */
   /* 提示词长度保护：超过安全上限时分级自动精简，防止模型端截断尾部约束。
-   * 只压缩配乐/音效/环境音描述与通用导演话术，绝不改动台词原文、画面内容、@图片N 引用与负面约束；
+   * 只压缩配乐/音效/环境音描述与通用导演话术，绝不改动台词原文、画面内容、@图片N/@音频N 引用与负面约束；
    * 配乐压缩保留 Global Sonic Anchor、纯器乐锁、对白避让核心与版权安全（跨段一致性不丢） */
   guardPromptLength(prompt, limit) {
     let text = String(prompt || '');
@@ -159,19 +159,18 @@ const API = {
     console.warn('[prompt] 长度保护兜底：' + orig + '→' + text.length + ' 字符（精简后仍超限，已按句截断并保留负面约束），建议减少分镜段数或缩短台词');
     return text;
   },
-  async submitVideo({ prompt, refs, duration, ratio, model }) {
+  async submitVideo({ prompt, refs, audios, duration, ratio, model }) {
     const p = Core.activeVideoProfile();
     if (!p) throw new Error('请先在设置页添加并启用一个视频配置');
-    const mid = p.videoMode === 'v1' ? p.v1Model : (model || p.videoModel);
+    const mid = model || '';
+    if (!mid) throw new Error('未选择生成模型：请在视频生成页选择默认模型，或在镜头卡片单独选择');
     const meta = Core.videoModelMeta(mid);
     prompt = this.guardPromptLength(prompt, meta && meta.maxPromptChars);
     const urls = this.httpUrls(refs);
-    let body;
-    if (p.videoMode === 'v1') body = { prompt, model: p.v1Model, input_reference: urls.join('|'), size: ratio || '9:16' };
-    else {
-      // 时长按镜头规划原样下发，不按模型上限钳制：由用户自选支持该时长的模型（生成前页面已按所选模型校验提示）
-      body = { model: mid, prompt, images: urls, duration: Math.max(1, Math.round(duration || 5)), aspect_ratio: ratio || '16:9' };
-    }
+    // 时长按镜头规划原样下发，不按模型上限钳制：由用户自选支持该时长的模型（生成前页面已按所选模型校验提示）
+    // images 数组混装图片/音频/视频 URL（上游按扩展名区分类型），音频追加在图片之后；
+    // prompt 中 @图片N / @音频N 各按类型独立编号，与实际下发顺序严格一致（是否下发由页面按模型 maxAudios 决定）
+    const body = { model: mid, prompt, images: urls.concat(this.httpUrls(audios)), duration: Math.max(1, Math.round(duration || 5)), aspect_ratio: ratio || '16:9' };
     const b = await this.http(p.baseUrl, { method: 'POST', headers: this.videoHeaders(), body: JSON.stringify(body) });
     if (!b.task_id) throw new Error('视频接口未返回 task_id');
     return b.task_id;
@@ -262,7 +261,9 @@ const API = {
   async testVideoProfile(p) {
     const url = (p.baseUrl || '').trim();
     if (!url) throw new Error('未填写请求地址');
-    return this.probe(url.replace(/\/$/, ''), p.apiKey, p.videoModel || p.v1Model || '');
+    // 连通性测试借用目录首个模型（new-api 类网关按 model 选通道，空模型会误报「无可用通道」）；与生成时选哪个模型无关
+    const m = Core.videoModels()[0];
+    return this.probe(url.replace(/\/$/, ''), p.apiKey, m ? m.id : '');
   },
 
   /* ---------- AI 脚本（OpenAI 兼容） ---------- */
@@ -399,6 +400,20 @@ const API = {
     return `你是顶级 AI 视觉设计师。请为视觉风格「${name}」写一段用于 AI 图片/视频生成的全片风格正文。
 按以下脉络写成一段连贯文字（不用小标题或列表）：整体观感与媒介（写实/二维/三维等，明确材质表现）→色彩与明暗（主辅色倾向、饱和度、肤色处理、亮暗部反差与高光过渡）→成像与材质（颗粒/锐度/柔化范围、皮肤与物件纹理）→摄影与表演倾向（观察距离、运动重量感、清晰范围）→一致性底线（全片稳定的色彩、肤色与材质，禁止元素）。
 具体可视化，避免「高级、电影感、史诗」等空泛标签；80-160 字，一段话，中文，直接输出明细文本，不要标题、解释或引号。`;
+  },
+  /* 音色明细扩写：按名称/性别/年龄/定位生成结构化声音设计（设置页音色表单「AI 生成音色明细」用） */
+  voiceExpandPrompt(b) {
+    const scales = Core.voiceScales();
+    const keys = Object.keys(scales);
+    const designTpl = keys.map(k => '"' + k + '":0').join(',');
+    const designReq = keys.map(k => '"' + k + '"（' + scales[k].label + '）取整数 0-' + (scales[k].options.length - 1) + '：' + scales[k].options.map((o, i) => i + '=' + o).join('、') + '；不适用给 null').join('；');
+    const meta = [b.name && '音色名称「' + b.name + '」', b.gender && '性别：' + b.gender, b.age && '年龄：' + b.age, b.role && '一句话定位「' + b.role + '」'].filter(Boolean).join('，');
+    return `你是顶级配音导演与声音设计师。请为音色（${meta || '未提供基础信息，请自行设计一个自然人声'}）设计一套完整声音方案，用于 AI 视频生成的配音提示词。
+只输出 JSON 对象，格式 {"intro":"人物简介","features":{"line":"声线","rhythm":"节奏","emotion":"情绪","mark":"辨识点","avoid":"避免"},"design":{${designTpl}},"emotions":[{"name":"情绪名","desc":"该情绪下的声线变化"}],"sampleText":"试音文案","keywords":["关键词"]}。
+字段要求：intro 60-100 字，写这个声音「是谁」（身份、性格、说话气质）；features 各项 15-35 字、具体可听——line 写音高质地与距离感，rhythm 写语速呼吸与句尾处理，emotion 写常态与波动时的声音表现，mark 写 3 个左右最独特听感，avoid 写与该音色冲突的发声方式（如气泡音、朗诵腔）；不用「高级、有磁性」等空泛词。
+design 各项：${designReq}。
+emotions 给 4-6 行，情绪名优先从「愤怒、哭泣委屈、惊恐慌张、冷笑不屑、疲惫绝望、激昂热血」中选贴合该音色的，可按定位补充「平静、温柔」等日常情绪；desc 写具体声线变化（音高/语速/气息/力度），不超过 30 字。
+sampleText 40-60 字，贴合该音色气质的对照朗读内容；keywords 5-8 个中文短语。${JSON_SAFE}`;
   },
   scriptPrompt(basics, productName, format) {
     const maxChars = Math.floor((basics.durationTarget || 30) * 4.5);
@@ -940,7 +955,7 @@ ${soundLine}
 【画面质感】光源位置/方向/色温随空间固定，切换机位不重置灯位与影子，低照度写明真实光源与可见范围、不凭空补光；材质细节真实，景深自然，底部留出字幕安全区，画面无文字水印。
 ${neg}`;
   },
-  /* 模块五：单镜头提示词 AI 优化（架构师角色，保留 @图片N 引用与一致性锚点；商品过程模式禁止加入人物） */
+  /* 模块五：单镜头提示词 AI 优化（架构师角色，保留 @图片N/@音频N 引用与一致性锚点；商品过程模式禁止加入人物） */
   promptOptimizePrompt(doc, shot, base) {
     const process = Core.isProcess(doc);
     const knowledge = Core.isKnowledge(doc);
@@ -951,10 +966,10 @@ ${neg}`;
     const contReq = next ? '结尾为下一镜头（' + String(next.scene || next.dialogue || '').slice(0, 30) + '）预留衔接状态。' : '结尾画面保持稳定，便于收尾。';
     const actionDesc = process ? '起始画面/工艺动作（手部操作）起点方向过程与结束' : '起始画面/人物动作起点方向过程与结束';
     const keepReq = process
-      ? `保留产品名「${pname}」与 @图片N 引用标记（如有），保留字幕安全区与无水印要求；本镜无人出镜（允许手部操作特写），不要加入人物角色与人脸特写。`
+      ? `保留产品名「${pname}」与 @图片N / @音频N 引用标记（如有），保留字幕安全区与无水印要求；本镜无人出镜（允许手部操作特写），不要加入人物角色与人脸特写。`
       : knowledge
-        ? `保留角色名「${charNames}」，保留 @图片N 引用标记（如有），保留字幕安全区与无水印要求；不要加入商品推销、带货话术与品牌植入。`
-        : `保留角色名「${charNames}」与产品名「${pname}」，保留 @图片N 引用标记（如有），保留字幕安全区与无水印要求。`;
+        ? `保留角色名「${charNames}」，保留 @图片N / @音频N 引用标记（如有），保留字幕安全区与无水印要求；不要加入商品推销、带货话术与品牌植入。`
+        : `保留角色名「${charNames}」与产品名「${pname}」，保留 @图片N / @音频N 引用标记（如有），保留字幕安全区与无水印要求。`;
     const negReq = process
       ? '加入负面约束：禁止完整人物出镜与人脸特写（手部操作除外）、产品外观/包装/配色/Logo漂移、手部畸形/多余手指/动作瞬移断裂/穿模、背景闪烁/空间结构变化/道具位置无故改变/光线突变、无意义抖动/突然变焦/无目的环绕；运动符合物理逻辑。'
       : '加入负面约束：禁止人物变脸/五官漂移/年龄发型服装变化、肢体畸形/多余手指/动作瞬移断裂/穿模、背景闪烁/空间结构变化/道具位置无故改变/光线突变、无意义抖动/突然变焦/无目的环绕；运动符合物理逻辑。';

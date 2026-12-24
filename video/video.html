@@ -27,7 +27,7 @@
     <span id="stats" class="text-xs text-slate-600" data-name="stats"></span>
     <label class="flex min-w-0 max-w-full items-center gap-1.5 text-xs text-slate-600" data-name="model-label">默认模型
       <select id="f-video-model" class="min-w-0 flex-1 max-w-[300px] rounded-lg border border-slate-200 px-2 py-1.5 text-xs" data-name="model-select">
-        <option value="">跟随设置配置</option>
+        <option value="">未指定（生成前必选）</option>
       </select>
     </label>
     <a href="settings.html#models" class="text-[11px] text-sky-600 hover:underline" data-name="model-manage-link">管理目录</a>
@@ -72,27 +72,43 @@ const V_META = {
 function refsFor(s) {
   return Core.videoRefPlan(doc, s).map(it => it.url).filter(u => /^https?:\/\//.test(u || ''));
 }
+/* 音频参考下发口径：本镜生效模型「音频数量上限」>0 时，把说话人音色的试音样本随请求下发；
+ * 样本清单来自 Core.videoAudioPlan（有口播 + 音色带扩展名的公网音频直链才有条目），按模型上限截断 */
+function audiosFor(s) {
+  const meta = shotMeta(s);
+  if (!meta || !(meta.maxAudios > 0)) return [];
+  return Core.videoAudioPlan(doc, s).slice(0, meta.maxAudios);
+}
 function promptFor(s) {
-  const v2 = (Core.activeVideoProfile() || {}).videoMode === 'v2';
   // 第六步按段编辑的提示词：优先按段序聚合成完整镜头提示词（1 镜头仍生成 1 条视频）
   const segs = Array.isArray(s.prompt.segs) ? s.prompt.segs : [];
   const hasSegText = segs.some(x => x && String(x.text || '').trim());
   const base = hasSegText
-    ? API.assembleShotPrompt(doc, s, v2).trim()
+    ? API.assembleShotPrompt(doc, s, true).trim()
     : (s.prompt.text || '').trim();
-  if (!base) return API.shotVideoPrompt(doc, s, v2);
-  if (v2 && !base.includes('@图片')) {
-    const head = Core.videoRefPlan(doc, s).map((it, i) => '@图片' + (i + 1) + ' 是' + it.label).join('，') + '。\n';
-    return head + base;
+  let text;
+  if (!base) text = API.shotVideoPrompt(doc, s, true);
+  else {
+    text = base;
+    if (!text.includes('@图片')) {
+      const head = Core.videoRefPlan(doc, s).map((it, i) => '@图片' + (i + 1) + ' 是' + it.label).join('，') + '。\n';
+      text = head + text;
+    }
   }
-  return base;
+  /* 音频引用与实际下发严格一致：模型不支持 / 无样本时不加引用，保持纯文字音色描述 */
+  const auds = audiosFor(s);
+  if (auds.length && !text.includes('@音频')) {
+    text = auds.map((it, i) => '@音频' + (i + 1) + ' 是' + it.label).join('，') + '。\n' + text;
+  }
+  return text;
 }
 function curMeta() { return Core.videoModelMeta(doc.generation.videoModel); }
 /* 镜头级模型覆盖：镜头单独选择 > 项目默认模型 > 设置配置模型 */
 function shotModel(s) { return (s.video && s.video.model) || doc.generation.videoModel || ''; }
 function shotMeta(s) { return Core.videoModelMeta(shotModel(s)); }
-/* 目录模型约束校验（按本镜生效模型）：时长上限 / 参考图数量 / 仅图生视频；返回空串表示通过 */
+/* 目录模型约束校验（按本镜生效模型）：未选模型 / 时长上限 / 参考图数量 / 仅图生视频；返回空串表示通过 */
 function modelIssue(s) {
+  if (!shotModel(s)) return s.id + ' 未选择生成模型：请在上方选择默认模型，或在镜头卡片单独选择';
   const meta = shotMeta(s);
   if (!meta) return '';
   if (s.duration > meta.maxDuration) return s.id + '（' + meta.id + '）时长 ' + s.duration + 's 超出该模型上限 ' + meta.maxDuration + 's';
@@ -118,13 +134,19 @@ function cardHtml(s) {
       ? '<div class="flex h-full w-full flex-col items-center justify-center gap-2 text-xs text-amber-600" data-name="vg-loading-' + s.id + '"><i data-lucide="loader-2" class="h-6 w-6 animate-spin" data-name="vg-loading-icon-' + s.id + '"></i><span id="vg-prog-' + s.id + '" data-name="vg-prog-' + s.id + '">任务排队 / 生成中…</span></div>'
       : '<div class="flex h-full w-full items-center justify-center text-xs ' + (lk ? 'text-slate-300' : 'text-slate-400') + '" data-name="vg-ph-' + s.id + '">' + (lk ? '试产通过后解锁' : v.status === 'failed' ? '生成失败，可重试' : '未生成') + '</div>';
   /* 镜头级模型选择：默认跟随项目默认模型，可单独覆盖；附本镜费用预估与约束提示 */
-  const v1 = (Core.activeVideoProfile() || {}).videoMode === 'v1';
   const sm = shotMeta(s);
-  const followLabel = '跟随默认' + (doc.generation.videoModel ? '（' + doc.generation.videoModel + '）' : '（设置配置）');
+  const followLabel = '跟随默认' + (doc.generation.videoModel ? '（' + doc.generation.videoModel + '）' : '（未指定，需选择）');
   const modelOpts = '<option value="">' + Core.esc(followLabel) + '</option>' + Core.videoModels().map(m =>
     '<option value="' + Core.esc(m.id) + '"' + ((v.model || '') === m.id ? ' selected' : '') + '>' + Core.esc(m.id + ' · ' + m.minDuration + '-' + m.maxDuration + 's · ¥' + m.price + '/' + (m.billing === 'second' ? '秒' : '次')) + '</option>').join('');
   const shotCost = sm && v.status !== 'success' ? (sm.billing === 'second' ? '预估 ¥' + (sm.price * Number(s.duration || 0)).toFixed(2) : '预估 ¥' + sm.price.toFixed(2) + '/次') : '';
   const issue = modelIssue(s);
+  /* 音频参考状态：已下发显示 @音频N 与音色名；模型支持但拿不到样本时提示原因（不阻塞生成，回退文字音色描述） */
+  const auds = audiosFor(s);
+  const audioHint = auds.length
+    ? '<p class="mx-4 pt-0.5 text-[10px] text-emerald-600" data-name="vg-audio-' + s.id + '">♪ 音色参考随提示词下发：' + auds.map((it, i) => '@音频' + (i + 1) + '（' + Core.esc(it.type) + '）').join('、') + '</p>'
+    : (sm && sm.maxAudios > 0 && String(s.dialogue || '').trim()
+      ? '<p class="mx-4 pt-0.5 text-[10px] text-slate-400" data-name="vg-audio-' + s.id + '">该模型支持音频参考，但说话人音色未设置可下发的试音样本（需带音频扩展名的公网直链），本次仅用文字音色描述</p>'
+      : '');
   return `
   <section class="overflow-hidden rounded-2xl border ${v.status === 'success' ? 'border-emerald-200' : v.status === 'failed' ? 'border-rose-200' : 'border-sky-100'} bg-white shadow-sm ${lk ? 'opacity-70' : ''}" data-name="vg-card-${s.id}">
     <div class="flex items-center gap-2 px-4 pt-3" data-name="vg-head-${s.id}">
@@ -139,10 +161,11 @@ function cardHtml(s) {
     <p class="mx-4 mt-0.5 min-h-[1rem] text-[10px] text-slate-400" id="vg-msg-${s.id}" data-name="vg-msg-${s.id}">${v.taskId && v.status === 'generating' ? '任务 ' + Core.esc(v.taskId) : ''}</p>
     <div class="flex flex-wrap items-center gap-1.5 px-4 pt-1" data-name="vg-model-row-${s.id}">
       <span class="shrink-0 text-[10px] text-slate-400">模型</span>
-      <select data-mshot="${s.id}" class="min-w-0 flex-1 rounded-lg border border-slate-200 px-1.5 py-1 text-[11px]" data-name="vg-model-${s.id}" ${v1 ? 'disabled' : ''}>${modelOpts}</select>
+      <select data-mshot="${s.id}" class="min-w-0 flex-1 rounded-lg border border-slate-200 px-1.5 py-1 text-[11px]" data-name="vg-model-${s.id}">${modelOpts}</select>
       <span class="shrink-0 text-[10px] text-slate-400" data-name="vg-cost-${s.id}">${shotCost}</span>
     </div>
     <p class="mx-4 min-h-[0.875rem] pt-0.5 text-[10px] ${issue ? 'text-amber-600' : 'text-slate-300'}" data-name="vg-issue-${s.id}">${Core.esc(issue)}</p>
+    ${audioHint}
     <div class="flex flex-wrap items-center gap-2 px-4 py-3" data-name="vg-ops-${s.id}">
       ${mainBtn}${pilotBtn}
       ${v.url ? '<a href="' + Core.esc(v.url) + '" target="_blank" rel="noopener" class="ml-auto text-[11px] text-sky-600 hover:underline" data-name="vg-open-' + s.id + '">视频 URL</a>' : ''}
@@ -153,7 +176,7 @@ function render() {
   document.getElementById('proj-chip').textContent = doc.name + '（' + doc.id + '）';
   const vp = Core.activeVideoProfile();
   document.getElementById('mode-chip').textContent = vp
-    ? (vp.videoMode === 'v1' ? 'v1 · ' + (vp.v1Model || '未填模型') : 'v2 · ' + (doc.generation.videoModel || vp.videoModel || '未填模型'))
+    ? (doc.generation.videoModel || '未选默认模型')
     : '未启用视频配置';
   const sel = document.getElementById('f-video-model');
   /* 选项来自设置页「视频模型目录」；项目默认或镜头单独选的模型被删除时归一为跟随上级 */
@@ -162,14 +185,11 @@ function render() {
   if (doc.generation.videoModel && !models.some(m => m.id === doc.generation.videoModel)) { doc.generation.videoModel = ''; dirty = true; }
   doc.shots.forEach(s => { if (s.video.model && !models.some(m => m.id === s.video.model)) { s.video.model = ''; dirty = true; } });
   if (dirty) Core.save(doc);
-  sel.innerHTML = '<option value="">跟随设置配置</option>' + models.map(m =>
+  sel.innerHTML = '<option value="">未指定（生成前必选）</option>' + models.map(m =>
     '<option value="' + Core.esc(m.id) + '">' + Core.esc(m.id + ' · ' + m.minDuration + '-' + m.maxDuration + 's · ¥' + m.price + '/' + (m.billing === 'second' ? '秒' : '次')) + '</option>').join('');
   sel.value = doc.generation.videoModel || '';
-  sel.disabled = !!(vp && vp.videoMode === 'v1');
   const meta = curMeta();
-  document.getElementById('model-hint').textContent = vp && vp.videoMode === 'v1'
-    ? '当前配置为 v1（veo/omni），目录模型需 v2 配置'
-    : meta ? meta.note : '默认模型供未单独设置的镜头使用；每个镜头卡片可单独覆盖';
+  document.getElementById('model-hint').textContent = meta ? meta.note : '默认模型供未单独设置的镜头使用；每个镜头卡片可单独覆盖';
   const over = doc.shots.filter(s => modelIssue(s));
   const queue = doc.shots.filter(s => s.video.status !== 'success');
   /* 费用按各镜生效模型分别计价后汇总；跟随配置且目录无记录的镜头不计价 */
@@ -247,7 +267,7 @@ async function runShot(s) {
   try {
     if (!(s.video.taskId && s.video.status === 'generating')) {
       setMsg(sid, '提交任务…');
-      const taskId = await API.submitVideo({ prompt: promptFor(s), refs: refsFor(s), duration: s.duration, ratio: doc.basics.ratio, model: shotModel(s) });
+      const taskId = await API.submitVideo({ prompt: promptFor(s), refs: refsFor(s), audios: audiosFor(s).map(it => it.url), duration: s.duration, ratio: doc.basics.ratio, model: shotModel(s) });
       doc = Core.setVideoTask(doc, sid, taskId);
       render();
     }
@@ -263,7 +283,7 @@ async function runShot(s) {
       doc = Core.setVideoSuccess(doc, sid, m.url, { transferred: m.ok, srcUrl: m.srcUrl || '' });
       render(); UI.stepper(doc, 8);
       UI.toast(sid + ' 视频已生成（v' + Core.shotById(doc, sid).video.version + '）' + (m.ok && !m.already ? '，已转存 R2 永久链接' : ''), 'success');
-      if (!m.ok && !m.skipped) UI.toast(sid + ' 转存 R2 失败，已保留原链接：' + m.error + '（可在设置→数据与诊断补转存）', 'error');
+      if (!m.ok && !m.skipped) UI.toast(sid + ' 转存 R2 失败，已保留原链接：' + m.error + '（可在设置→数据诊断补转存）', 'error');
       return true;
     }
     if (t.status === 'timeout') {
@@ -306,7 +326,7 @@ document.getElementById('f-conc').onchange = (ev) => { doc.generation.concurrenc
 document.getElementById('f-video-model').onchange = (ev) => {
   doc.generation.videoModel = ev.target.value; Core.save(doc); render();
   const meta = curMeta();
-  UI.toast(meta ? '生成模型已切换：' + meta.id + '（单镜上限 ' + meta.maxDuration + 's）' : '已恢复跟随设置配置的模型', 'success');
+  UI.toast(meta ? '生成模型已切换：' + meta.id + '（单镜上限 ' + meta.maxDuration + 's）' : '已清除项目默认模型：未单独选模型的镜头生成前需先选择', 'success');
 };
 document.getElementById('btn-batch').onclick = async () => {
   if (running) return;

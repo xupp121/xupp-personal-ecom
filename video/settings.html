@@ -22,24 +22,24 @@
   </div>
   <div class="mb-4 flex flex-wrap items-center gap-2" data-name="settings-tabs">
     <button id="tab-services" type="button" class="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-medium text-white shadow" data-name="tab-services-btn"><i data-lucide="settings" class="h-4 w-4" data-name="tab-services-icon"></i>生成服务<span id="tab-services-badge" class="hidden rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700" data-name="tab-services-badge">0 项未配置</span></button>
-    <button id="tab-models" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:border-sky-300" data-name="tab-models-btn"><i data-lucide="clapperboard" class="h-4 w-4" data-name="tab-models-icon"></i>视频模型目录</button>
-    <button id="tab-voices" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:border-sky-300" data-name="tab-voices-btn"><i data-lucide="audio-lines" class="h-4 w-4" data-name="tab-voices-icon"></i>音色库</button>
+    <button id="tab-models" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:border-sky-300" data-name="tab-models-btn"><i data-lucide="clapperboard" class="h-4 w-4" data-name="tab-models-icon"></i>模型目录</button>
+    <button id="tab-voices" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:border-sky-300" data-name="tab-voices-btn"><i data-lucide="audio-lines" class="h-4 w-4" data-name="tab-voices-icon"></i>音色管理</button>
     <button id="tab-prefs" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:border-sky-300" data-name="tab-prefs-btn"><i data-lucide="palette" class="h-4 w-4" data-name="tab-prefs-icon"></i>创作偏好</button>
-    <button id="tab-data" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:border-sky-300" data-name="tab-data-btn"><i data-lucide="hard-drive" class="h-4 w-4" data-name="tab-data-icon"></i>数据与诊断<span id="tab-data-badge" class="hidden rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-600" data-name="tab-data-badge">0 条错误</span></button>
+    <button id="tab-data" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:border-sky-300" data-name="tab-data-btn"><i data-lucide="hard-drive" class="h-4 w-4" data-name="tab-data-icon"></i>数据诊断<span id="tab-data-badge" class="hidden rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-600" data-name="tab-data-badge">0 条错误</span></button>
   </div>
   <div id="panel-services" class="space-y-4" data-name="panel-services">
-    <p class="text-xs text-slate-400" data-name="services-intro">按创作流程配置：AI 脚本 → 图片生成 → 视频生成；可选模型与计价约束在「视频模型目录」标签页维护。每类支持多个配置，同一时间仅一个生效。</p>
+    <p class="text-xs text-slate-400" data-name="services-intro">按创作流程配置：AI 脚本 → 图片生成 → 视频生成；可选模型与计价约束在「模型目录」标签页维护。每类支持多个配置，同一时间仅一个生效。</p>
     <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="ai-card">
-      <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="ai-card-title"><i data-lucide="sparkles" class="h-4 w-4 text-violet-600" data-name="ai-title-icon"></i>AI 脚本生成（多配置直连）</h2>
+      <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="ai-card-title"><i data-lucide="sparkles" class="h-4 w-4 text-violet-600" data-name="ai-title-icon"></i>脚本生成</h2>
       <p class="mb-4 text-xs text-slate-400" data-name="ai-card-sub">供「脚本」页 AI 生成使用。可保存多个配置，随时切换，只有一个生效；请求地址填完整 URL，填什么就请求什么</p>
       <div id="ai-profile-list" class="mb-4 grid gap-2" data-name="ai-profile-list"></div>
       <button id="btn-add-profile" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-violet-400 hover:text-violet-600" data-name="add-profile-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-profile-icon"></i>添加配置</button>
       <div id="ai-profile-form" class="mt-4 hidden rounded-xl border border-violet-200 bg-violet-50 p-4" data-name="ai-profile-form">
         <h3 class="mb-3 text-xs font-bold text-violet-700" data-name="form-title">新建 / 编辑配置</h3>
         <div class="grid gap-3 sm:grid-cols-2" data-name="form-fields">
-          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">配置名称 *</span><input id="pf-name" type="text" placeholder="如：鑫旺 Neko / 本地代理" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-400 focus:outline-none"></label>
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">厂商名称 *</span><input id="pf-name" type="text" placeholder="如：某某厂商" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-400 focus:outline-none"></label>
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">模型 ID *</span><input id="pf-model" type="text" placeholder="claude-opus-4-6" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-400 focus:outline-none"></label>
-          <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">请求地址 *</span><input id="pf-baseUrl" type="text" placeholder="完整 URL，如 https://api.790053500.com/v1/chat/completions" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-400 focus:outline-none"><span class="mt-1 block text-[11px] leading-4 text-slate-400" data-name="pf-baseurl-hint">OpenAI 兼容 chat/completions 格式，不支持 /v1/responses。中转站不允许浏览器直连（报 Failed to fetch）时，改填自己的 Worker 中转地址 …/api/ai/chat（可点下方「一键填入 Worker 中转」）；上游由下方「中转上游地址」或 Worker 的 AI_UPSTREAM 变量指定，两者均空会报「未配置上游地址」</span></label>
+          <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">请求地址 *</span><input id="pf-baseUrl" type="text" placeholder="完整 URL，如 https://api.790053500.com/v1/chat/completions" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-400 focus:outline-none"><span class="mt-1 block text-[11px] leading-4 text-slate-400" data-name="pf-baseurl-hint">OpenAI 兼容 chat/completions 格式，不支持 /v1/responses。中转站不允许浏览器直连（报 Failed to fetch）时，改填自己的 Worker 中转地址 …/api/ai/chat；上游由下方「中转上游地址」或 Worker 的 AI_UPSTREAM 变量指定，两者均空会报「未配置上游地址」</span></label>
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">API Key *</span><input id="pf-apiKey" type="password" placeholder="sk-..." class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-400 focus:outline-none"></label>
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">Access Token（中转代理用，可选）</span><input id="pf-accessToken" type="text" placeholder="直连公网 API 请留空" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-400 focus:outline-none"><span class="mt-1 block text-[11px] leading-4 text-slate-400" data-name="pf-token-hint">走 Worker / 本地代理中转时填对应访问口令（Worker 中转 = 云端存储的访问口令）；直连公网 API 请留空，填写会附加 X-Access-Token 请求头，可能被对方跨域白名单拦截</span></label>
           <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">中转上游地址（仅走 Worker / 本地代理中转时生效）</span><input id="pf-upstream" type="text" placeholder="如 https://api.790053500.com/v1/chat/completions；留空 = 用 AI_UPSTREAM 变量，两者均空报错" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-400 focus:outline-none"><span class="mt-1 block text-[11px] leading-4 text-slate-400" data-name="pf-upstream-hint">走中转必须指定上游：在此填供应商完整 https chat/completions 地址，或在 Worker 设置中配置变量 AI_UPSTREAM（本字段优先）。无内置默认上游，两者均空会报「未配置上游地址」。API Key 需填该供应商的 Key；直连公网 API 时此字段不生效</span></label>
@@ -47,19 +47,18 @@
         <div class="mt-3 flex gap-2">
           <button id="pf-save" type="button" class="rounded-lg bg-violet-600 px-4 py-2 text-xs font-medium text-white hover:bg-violet-700">保存配置</button>
           <button id="pf-cancel" type="button" class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600 hover:border-slate-300">取消</button>
-          <button id="pf-fill-worker" type="button" class="ml-auto rounded-lg border border-violet-200 bg-violet-50 px-4 py-2 text-xs text-violet-600 hover:bg-violet-100" title="中转站不允许浏览器直连时，改走自己的 Worker /api/ai/chat 转发；原直连地址会自动移入「中转上游地址」（上游由该字段或 Worker 的 AI_UPSTREAM 变量指定，两者均空会报错）">一键填入 Worker 中转</button>
         </div>
       </div>
     </section>
     <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="img-card">
-      <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="img-card-title"><i data-lucide="image" class="h-4 w-4 text-sky-600" data-name="img-title-icon"></i>图片生成（多配置）</h2>
+      <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="img-card-title"><i data-lucide="image" class="h-4 w-4 text-sky-600" data-name="img-title-icon"></i>图片生成</h2>
       <p class="mb-4 text-xs text-slate-400" data-name="img-card-sub">供定妆图 / 产品图 / 分镜图生成使用。请求地址填完整 URL，填什么就请求什么，不自动拼接</p>
       <div id="img-profile-list" class="mb-4 grid gap-2" data-name="img-profile-list"></div>
       <button id="btn-add-img" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-sky-400 hover:text-sky-600" data-name="add-img-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-img-icon"></i>添加图片配置</button>
       <div id="img-profile-form" class="mt-4 hidden rounded-xl border border-sky-200 bg-sky-50 p-4" data-name="img-profile-form">
         <h3 class="mb-3 text-xs font-bold text-sky-700">新建 / 编辑图片配置</h3>
         <div class="grid gap-3 sm:grid-cols-2">
-          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">配置名称 *</span><input id="imgf-name" type="text" placeholder="如：fdai 图片" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none"></label>
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">厂商名称 *</span><input id="imgf-name" type="text" placeholder="如：某某厂商" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none"></label>
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">图片模型 *</span><input id="imgf-model" type="text" placeholder="nano_banana_pro" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none"></label>
           <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">请求地址 *</span><input id="imgf-baseUrl" type="text" placeholder="https://apinocf.fdai.xyz/v1/images/generations" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none"></label>
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">API Key *</span><input id="imgf-apiKey" type="password" placeholder="sk-..." class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none"></label>
@@ -72,40 +71,28 @@
       </div>
     </section>
     <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="video-card">
-      <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="video-card-title"><i data-lucide="video" class="h-4 w-4 text-indigo-600" data-name="video-title-icon"></i>视频生成（多配置）</h2>
+      <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="video-card-title"><i data-lucide="video" class="h-4 w-4 text-indigo-600" data-name="video-title-icon"></i>视频生成</h2>
       <p class="mb-4 text-xs text-slate-400" data-name="video-card-sub">供「视频生成」页使用。请求地址填完整 URL，填什么就请求什么。任务查询自动在末尾追加 /{task_id}</p>
       <div id="video-profile-list" class="mb-4 grid gap-2" data-name="video-profile-list"></div>
       <button id="btn-add-video" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-indigo-400 hover:text-indigo-600" data-name="add-video-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-video-icon"></i>添加视频配置</button>
       <div id="video-profile-form" class="mt-4 hidden rounded-xl border border-indigo-200 bg-indigo-50 p-4" data-name="video-profile-form">
         <h3 class="mb-3 text-xs font-bold text-indigo-700">新建 / 编辑视频配置</h3>
         <div class="grid gap-3 sm:grid-cols-2">
-          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">配置名称 *</span><input id="vidf-name" type="text" placeholder="如：fdai 视频" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"></label>
-          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">接口版本</span><select id="vidf-videoMode" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"><option value="v2">v2（默认）</option><option value="v1">v1（veo/omni）</option></select></label>
+          <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">厂商名称 *</span><input id="vidf-name" type="text" placeholder="如：某某厂商" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"></label>
           <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">请求地址 *（视频提交）</span><input id="vidf-baseUrl" type="text" placeholder="https://apinocf.fdai.xyz/v1/videos" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"></label>
           <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">API Key *</span><input id="vidf-apiKey" type="password" placeholder="sk-..." class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"></label>
-          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">v2 视频模型</span><input id="vidf-videoModel" type="text" list="video-model-options" placeholder="video1-pro-720p" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"></label>
-          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">v1 视频模型</span><input id="vidf-v1Model" type="text" placeholder="veo_3_1-fast" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"></label>
-          <p class="text-[11px] leading-4 text-slate-400 sm:col-span-2">v2 模型输入会联想「视频模型目录」标签页中的模型；v1 仅用于 veo / omni 系列。</p>
+          <p class="text-[11px] leading-4 text-slate-400 sm:col-span-2">模型在「模型目录」标签页管理，生成时在视频生成页选择（项目默认或镜头单独选）；支持 @图片N / @音频N 素材引用。</p>
         </div>
         <div class="mt-3 flex gap-2">
           <button id="vidf-save" type="button" class="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-700">保存</button>
           <button id="vidf-cancel" type="button" class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600">取消</button>
         </div>
       </div>
-      <datalist id="video-model-options" data-name="video-model-options">
-        <option value="grok_video_1.0-720p-15s"></option>
-        <option value="grok_video_1.5-720p-15s"></option>
-        <option value="grok_video_1.5-720p-fast-15s"></option>
-        <option value="happywan-720p"></option>
-        <option value="kling4.0"></option>
-        <option value="minimax_h3_flash-fg-903-768p"></option>
-        <option value="minimax_h3-903-768p"></option>
-      </datalist>
     </section>
   </div>
   <div id="panel-models" class="hidden space-y-4" data-name="panel-models">
     <section id="model-card" class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="model-card">
-      <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="model-card-title"><i data-lucide="clapperboard" class="h-4 w-4 text-indigo-600" data-name="model-title-icon"></i>视频模型目录（生成时可选）</h2>
+      <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="model-card-title"><i data-lucide="clapperboard" class="h-4 w-4 text-indigo-600" data-name="model-title-icon"></i>视频模型目录</h2>
       <p class="mb-4 text-xs text-slate-400" data-name="model-card-sub">视频生成页「生成模型」下拉与「生成服务」里的 v2 模型候选都来自此目录。单价用于费用预估；时长 / 参考图约束用于生成前校验与镜头时长钳制；音频上限标记模型是否支持音频输入（0 = 不支持）。请按账号实际开通的模型增删改，模型 ID 必须与 API 完全一致。</p>
       <div id="model-list" class="mb-4 grid gap-2" data-name="model-list"></div>
       <div class="flex flex-wrap gap-2" data-name="model-btn-row">
@@ -120,7 +107,7 @@
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">单镜最短时长（秒）</span><input id="mf-minDur" type="number" min="1" step="1" value="4" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-mindur-input"></label>
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">单镜最长时长（秒）*</span><input id="mf-maxDur" type="number" min="1" step="1" value="15" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-maxdur-input"></label>
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">参考图数量上限（0 = 未注明不限制）</span><input id="mf-maxImages" type="number" min="0" step="1" value="0" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-maximages-input"></label>
-          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">音频数量上限（0 = 不支持）</span><input id="mf-maxAudios" type="number" min="0" step="1" value="0" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-maxaudios-input"></label>
+        <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">音频数量上限（0 = 不支持；&gt;0 时生成随提示词下发说话人音色样本作 @音频N 参考）</span><input id="mf-maxAudios" type="number" min="0" step="1" value="0" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-maxaudios-input"></label>
           <label class="flex items-center gap-2 pt-5 text-xs text-slate-600" data-name="mf-reqimg-label"><input id="mf-reqImg" type="checkbox" class="h-4 w-4 rounded border-slate-300" data-name="mf-reqimg-checkbox">仅支持图生视频（必须带参考图）</label>
           <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">备注（可选，显示在生成页模型提示）</span><input id="mf-note" type="text" placeholder="如：720p，最多 7 张参考图，支持文生视频" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-note-input"></label>
         </div>
@@ -128,15 +115,15 @@
           <button id="mf-save" type="button" class="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-700" data-name="mf-save-btn">保存模型</button>
           <button id="mf-cancel" type="button" class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600" data-name="mf-cancel-btn">取消</button>
         </div>
-        <p class="mt-2 text-[11px] leading-4 text-slate-400" data-name="model-form-note">修改模型 ID 相当于删旧建新：已选旧 ID 的项目会恢复「跟随设置配置」。</p>
+      <p class="mt-2 text-[11px] leading-4 text-slate-400" data-name="model-form-note">修改模型 ID 相当于删旧建新：已选旧 ID 的项目会恢复「未指定」，生成前需重新选择模型。</p>
       </div>
-      <p class="mt-3 text-[11px] leading-4 text-slate-400" data-name="model-note">时长上限影响「目标镜头数量」默认值与镜头时长钳制；删除模型后，已选该模型的项目恢复「跟随设置配置」，已生成的视频不受影响。</p>
+      <p class="mt-3 text-[11px] leading-4 text-slate-400" data-name="model-note">时长上限影响「目标镜头数量」默认值与镜头时长钳制；删除模型后，已选该模型的项目恢复「未指定」，生成前需重新选择，已生成的视频不受影响。</p>
     </section>
   </div>
   <div id="panel-voices" class="hidden space-y-4" data-name="panel-voices">
     <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="voice-card">
-      <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="voice-card-title"><i data-lucide="audio-lines" class="h-4 w-4 text-indigo-600" data-name="voice-title-icon"></i>音色库（角色 / 旁白共用）</h2>
-      <p class="mb-4 text-xs text-slate-400" data-name="voice-card-sub">角色档案「声音设定」与脚本页「旁白音色」下拉都从这里取候选；音色明细提示词自动注入视频提示词【声音设计】段。音色随设置存你的 D1；MP3 试音样本上传 R2 只存 URL，仅供人工试听挑选，不发送给生成模型。</p>
+      <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="voice-card-title"><i data-lucide="audio-lines" class="h-4 w-4 text-indigo-600" data-name="voice-title-icon"></i>音色库</h2>
+    <p class="mb-4 text-xs text-slate-400" data-name="voice-card-sub">角色档案「声音设定」与脚本页「旁白音色」下拉都从这里取候选；音色明细提示词自动注入视频提示词【声音设计】段。音色随设置存你的 D1；MP3 试音样本上传 R2 只存 URL，供试听挑选；生成视频时若所选模型支持音频参考（模型目录「音频数量上限」&gt;0），样本会作为 @音频N 音色参考随提示词下发，让口播贴合该声线。</p>
       <div id="voice-list" class="mb-4 grid gap-2" data-name="voice-list"></div>
       <div class="flex flex-wrap gap-2" data-name="voice-btn-row">
         <button id="btn-add-voice" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-indigo-400 hover:text-indigo-600" data-name="add-voice-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-voice-icon"></i>添加音色</button>
@@ -149,6 +136,10 @@
           <label class="block" data-name="vf-gender-label"><span class="mb-1 block text-xs font-medium text-slate-600">性别</span><select id="vf-gender" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="vf-gender-select"><option value="">未设置</option><option value="男">男</option><option value="女">女</option><option value="不限">不限</option></select></label>
           <label class="block" data-name="vf-age-label"><span class="mb-1 block text-xs font-medium text-slate-600">年龄 / 年龄段</span><input id="vf-age" type="text" placeholder="如：31岁 / 中年" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="vf-age-input"></label>
           <label class="block" data-name="vf-role-label"><span class="mb-1 block text-xs font-medium text-slate-600">一句话定位</span><input id="vf-role" type="text" placeholder="如：克制夜班主播" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="vf-role-input"></label>
+        </div>
+        <div class="mt-3 flex flex-wrap items-center gap-2" data-name="vf-ai-row">
+          <button id="btn-vf-ai" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-white px-3 py-2 text-xs text-violet-600 hover:bg-violet-50" data-name="vf-ai-btn"><i data-lucide="wand-2" class="h-4 w-4" data-name="vf-ai-icon"></i>AI 生成音色明细</button>
+          <span class="text-[11px] text-slate-400" data-name="vf-ai-hint">按上方名称 / 性别 / 年龄 / 定位生成下方人物简介、声音特征、基础设计、情绪行、试音文案与关键词，使用「生成服务」中生效的 AI 配置；生成后可手动修改再保存</span>
         </div>
         <div class="mt-3 grid gap-3 lg:grid-cols-2" data-name="vf-persona-features">
           <label class="block" data-name="vf-intro-label"><span class="mb-1 block text-xs font-medium text-slate-600">人物简介（这个声音「是谁」，供档案展示与 AI 选角参考）</span><textarea id="vf-intro" rows="6" placeholder="如：夜班电台主播，习惯在寂静里陪伴听众。疲倦但有精神，克制而温柔。" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm leading-6 focus:border-indigo-400 focus:outline-none" data-name="vf-intro-input"></textarea></label>
@@ -201,12 +192,12 @@
           <label class="block" data-name="vf-keywords-label"><span class="mb-1 block text-xs font-medium text-slate-600">声音关键词（逗号分隔，自动并入明细提示词，≤12 个）</span><input id="vf-keywords" type="text" placeholder="如：中低音，柔和略暗，细腻轻砂感，近距离交谈感，平稳气息" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="vf-keywords-input"></label>
         </div>
         <div class="mt-3 rounded-xl border border-indigo-100 bg-white p-3" data-name="vf-sample-card">
-          <p class="text-xs font-bold text-slate-700" data-name="vf-sample-title">试音样本（MP3 / 音频，仅人工试听，不参与生成）</p>
+      <p class="text-xs font-bold text-slate-700" data-name="vf-sample-title">试音样本 *（MP3 / 音频；必须成功转存 R2 才能保存；供试听，所选视频模型支持音频参考时随生成下发）</p>
           <div class="mt-2 grid gap-3 md:grid-cols-2" data-name="vf-sample-modes">
             <div class="rounded-lg border border-slate-200 bg-slate-50 p-3" data-name="vf-sample-local">
               <p class="text-[11px] font-bold text-slate-600" data-name="vf-sample-local-title">本地上传</p>
               <input id="vf-file" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac" class="mt-1.5 block w-full text-xs text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-600 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-white hover:file:bg-indigo-700" data-name="vf-file-input">
-              <p class="mt-1.5 text-[11px] leading-4 text-slate-400" data-name="vf-sample-local-note">≤4MB；保存音色时上传到你的 R2，D1 只存 URL（需已登录驾驶舱启用云端存储）</p>
+              <p class="mt-1.5 text-[11px] leading-4 text-slate-400" data-name="vf-sample-local-note">≤4MB；保存音色时上传到你的 R2（上传失败会阻止保存），D1 只存 URL（需已登录驾驶舱启用云端存储）</p>
             </div>
             <div class="rounded-lg border border-slate-200 bg-slate-50 p-3" data-name="vf-sample-url">
               <p class="text-[11px] font-bold text-slate-600" data-name="vf-sample-url-title">公网 URL</p>
@@ -214,7 +205,7 @@
                 <input id="vf-url" type="url" placeholder="https://example.com/voice-sample.mp3" class="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs focus:border-indigo-400 focus:outline-none" data-name="vf-url-input">
                 <button id="btn-vf-url-play" type="button" class="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700" data-name="vf-url-play-btn">试听</button>
               </div>
-              <p class="mt-1.5 text-[11px] leading-4 text-slate-400" data-name="vf-sample-url-note">保存音色时自动转存 R2 永久链接；转存失败保留原 URL</p>
+              <p class="mt-1.5 text-[11px] leading-4 text-slate-400" data-name="vf-sample-url-note">保存音色时自动转存 R2 永久链接；转存失败会阻止保存</p>
             </div>
           </div>
           <div class="mt-2 flex flex-wrap items-center gap-2 text-[11px]" data-name="vf-sample-state-row">
@@ -243,7 +234,7 @@
   <div id="panel-prefs" class="hidden space-y-4" data-name="panel-prefs">
     <p class="text-xs text-slate-400" data-name="prefs-intro">创作偏好影响新项目的风格措辞与下拉候选；已创建的项目不受影响。</p>
     <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="style-card">
-      <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="style-card-title"><i data-lucide="palette" class="h-4 w-4 text-amber-500" data-name="style-title-icon"></i>视觉风格（名称 + 明细提示词）</h2>
+      <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="style-card-title"><i data-lucide="palette" class="h-4 w-4 text-amber-500" data-name="style-title-icon"></i>视觉风格</h2>
       <p class="mb-4 text-xs text-slate-400" data-name="style-card-sub">名称用于项目基础页下拉；明细提示词会注入选题、脚本、定妆图、三视图、产品图、分镜与视频等全部 AI 提示词，统一整条链路的画面语言。只填名称时 AI 仅按名称自由理解，效果不稳定。</p>
       <div id="style-list" class="mb-4 grid gap-2" data-name="style-list"></div>
       <div class="flex flex-wrap gap-2" data-name="style-add-row">
@@ -460,7 +451,7 @@ document.getElementById('btn-add-img').onclick = () => openImgForm(null);
 document.getElementById('imgf-cancel').onclick = () => { document.getElementById('img-profile-form').classList.add('hidden'); imgEditId = null; };
 document.getElementById('imgf-save').onclick = () => {
   const name = document.getElementById('imgf-name').value.trim(), baseUrl = document.getElementById('imgf-baseUrl').value.trim(), apiKey = document.getElementById('imgf-apiKey').value.trim(), model = document.getElementById('imgf-model').value.trim(), priceRaw = document.getElementById('imgf-price').value.trim();
-  if (!name || !baseUrl || !apiKey || !model) { UI.toast('名称、URL、Key、模型必填', 'error'); return; }
+  if (!name || !baseUrl || !apiKey || !model) { UI.toast('厂商名称、URL、Key、模型必填', 'error'); return; }
   if (/\/responses\/?$/.test(baseUrl)) { UI.toast('请求地址应填图片生成端点（…/v1/images/generations）；/v1/responses 是对话接口格式，本配置不适用', 'error'); return; }
   const price = priceRaw === '' ? '' : Number(priceRaw);
   if (price !== '' && (!isFinite(price) || price < 0)) { UI.toast('单价须为不小于 0 的数字（¥/次），或留空', 'error'); return; }
@@ -472,7 +463,7 @@ document.getElementById('imgf-save').onclick = () => {
 /* ========== 视频配置 ========== */
 function renderVideoProfiles() {
   renderList('video-profile-list', Core.videoProfiles(), Core.prefs().activeVideoProfile, {
-    subFn: p => p.baseUrl + ' · ' + (p.videoMode === 'v1' ? p.v1Model : p.videoModel),
+    subFn: p => p.baseUrl,
     activeClass: 'border-indigo-300 bg-indigo-50', badgeClass: 'bg-indigo-600', activateClass: 'border-indigo-200 text-indigo-600 hover:bg-indigo-100',
     activateFn: id => Core.activateVideoProfile(id), deleteFn: id => Core.deleteVideoProfile(id),
     editFn: id => openVideoForm(id),
@@ -483,16 +474,16 @@ let vidEditId = null;
 function openVideoForm(id) {
   vidEditId = id || null;
   document.getElementById('video-profile-form').classList.remove('hidden');
-  if (id) { const p = Core.videoProfiles().find(x => x.id === id); if (p) { document.getElementById('vidf-name').value = p.name; document.getElementById('vidf-baseUrl').value = p.baseUrl; document.getElementById('vidf-apiKey').value = p.apiKey; document.getElementById('vidf-videoMode').value = p.videoMode || 'v2'; document.getElementById('vidf-videoModel').value = p.videoModel || ''; document.getElementById('vidf-v1Model').value = p.v1Model || ''; } }
-  else { ['vidf-name','vidf-baseUrl','vidf-apiKey','vidf-videoModel','vidf-v1Model'].forEach(i => document.getElementById(i).value = ''); document.getElementById('vidf-videoMode').value = 'v2'; }
+  if (id) { const p = Core.videoProfiles().find(x => x.id === id); if (p) { document.getElementById('vidf-name').value = p.name; document.getElementById('vidf-baseUrl').value = p.baseUrl; document.getElementById('vidf-apiKey').value = p.apiKey; } }
+  else { ['vidf-name','vidf-baseUrl','vidf-apiKey'].forEach(i => document.getElementById(i).value = ''); }
 }
 document.getElementById('btn-add-video').onclick = () => openVideoForm(null);
 document.getElementById('vidf-cancel').onclick = () => { document.getElementById('video-profile-form').classList.add('hidden'); vidEditId = null; };
 document.getElementById('vidf-save').onclick = () => {
   const name = document.getElementById('vidf-name').value.trim(), baseUrl = document.getElementById('vidf-baseUrl').value.trim(), apiKey = document.getElementById('vidf-apiKey').value.trim();
-  if (!name || !baseUrl || !apiKey) { UI.toast('名称、URL、Key 必填', 'error'); return; }
+  if (!name || !baseUrl || !apiKey) { UI.toast('厂商名称、URL、Key 必填', 'error'); return; }
   if (vidEditId) clearTestStatus(vidEditId); // 配置已修改，旧测试结果作废
-  Core.saveVideoProfile({ id: vidEditId || Core.uid('vid'), name, baseUrl, apiKey, videoMode: document.getElementById('vidf-videoMode').value, videoModel: document.getElementById('vidf-videoModel').value.trim(), v1Model: document.getElementById('vidf-v1Model').value.trim() });
+  Core.saveVideoProfile({ id: vidEditId || Core.uid('vid'), name, baseUrl, apiKey });
   document.getElementById('video-profile-form').classList.add('hidden'); vidEditId = null; fill(); UI.toast('视频配置已保存', 'success');
 };
 
@@ -504,7 +495,7 @@ function renderModels() {
   const formOpen = !form.classList.contains('hidden');
   if (el.contains(form)) form.remove(); // 行内编辑表单先摘出，避免被 innerHTML 重建销毁
   if (!models.length) {
-    el.innerHTML = '<p class="text-xs text-slate-400 py-2">目录为空：视频生成页只能「跟随设置配置」。可点击下方「添加模型」。</p>';
+    el.innerHTML = '<p class="text-xs text-slate-400 py-2">目录为空：请先添加模型，视频生成页选择模型后才能生成。</p>';
   } else {
     el.innerHTML = models.map(m => {
       const facts = [
@@ -533,12 +524,10 @@ function renderModels() {
   else document.querySelector('[data-name="model-btn-row"]').after(form);
   el.querySelectorAll('[data-medit]').forEach(b => b.onclick = () => openModelForm(b.dataset.medit));
   el.querySelectorAll('[data-mdel]').forEach(b => b.onclick = async () => {
-    const ok = await UI.confirm({ title: '删除模型「' + b.dataset.mdel + '」？', body: '已选该模型的项目将恢复「跟随设置配置」；已生成的视频不受影响。', ok: '删除', danger: true });
+    const ok = await UI.confirm({ title: '删除模型「' + b.dataset.mdel + '」？', body: '已选该模型的项目将恢复「未指定」，生成前需重新选择模型；已生成的视频不受影响。', ok: '删除', danger: true });
     if (!ok) return;
     Core.deleteVideoModel(b.dataset.mdel); fill(); UI.toast('模型已删除', 'success');
   });
-  // 同步刷新视频配置表单的 v2 模型候选
-  document.getElementById('video-model-options').innerHTML = models.map(m => '<option value="' + Core.esc(m.id) + '"></option>').join('');
 }
 let modelEditId = null;
 function openModelForm(id) {
@@ -722,7 +711,7 @@ function updateVfSampleState() {
     el.className = 'font-medium text-sky-600';
     a.src = vfSample.url;
   } else {
-    el.textContent = '未设置（选择文件或填入 URL 后试听）';
+    el.textContent = '未设置（必填：选择本地文件或填入公网 URL，保存时须成功转存 R2）';
     el.className = 'text-slate-400';
     a.pause(); a.removeAttribute('src');
   }
@@ -772,6 +761,42 @@ document.getElementById('btn-vf-compose').onclick = () => {
   vfDescTouched = false;
   UI.toast('已按字段重新合成明细', 'success');
 };
+/* AI 生成音色明细：按名称/性别/年龄/定位生成下方全部设计字段，明细按新字段自动重新合成 */
+document.getElementById('btn-vf-ai').onclick = async () => {
+  const basics = {
+    name: document.getElementById('vf-name').value.trim(),
+    gender: document.getElementById('vf-gender').value,
+    age: document.getElementById('vf-age').value.trim(),
+    role: document.getElementById('vf-role').value.trim()
+  };
+  if (!basics.name && !basics.role) { UI.toast('请先填写音色名称或一句话定位', 'error'); return; }
+  if (!Core.activeProfile()) { UI.toast('请先在「生成服务」添加并启用 AI 脚本配置', 'error'); return; }
+  const btn = document.getElementById('btn-vf-ai');
+  UI.busy(btn, true, '生成中…');
+  try {
+    const text = await API.aiChat([{ role: 'user', content: API.voiceExpandPrompt(basics) }], { maxTokens: 2000 });
+    const o = API.extractObject(text);
+    const set = (id, val) => { document.getElementById(id).value = val == null ? '' : String(val); };
+    if (o.intro) set('vf-intro', o.intro);
+    const f = o.features || {};
+    ['line', 'rhythm', 'emotion', 'mark', 'avoid'].forEach(k => { if (f[k]) set('vf-' + k, f[k]); });
+    const d = o.design || {};
+    Object.keys(Core.voiceScales()).forEach(k => {
+      const n = d[k];
+      const on = n !== null && n !== undefined && n !== '' && isFinite(Number(n));
+      document.getElementById('vf-' + k + '-on').checked = on;
+      if (on) document.getElementById('vf-' + k).value = Core.clamp(Math.round(Number(n)), 0, Core.voiceScales()[k].options.length - 1);
+      updateVfSliderVal(k);
+    });
+    if (Array.isArray(o.emotions)) renderVfEmotions(o.emotions.map(e => ({ name: String((e && e.name) || '').trim(), desc: String((e && e.desc) || '').trim() })).filter(e => e.name && e.desc).slice(0, 12));
+    if (o.sampleText) set('vf-sampletext', o.sampleText);
+    if (Array.isArray(o.keywords)) set('vf-keywords', o.keywords.map(k => String(k || '').trim()).filter(Boolean).slice(0, 12).join('，'));
+    vfDescTouched = false;
+    vfAutoCompose();
+    UI.toast('音色明细已生成，可手动修改后保存', 'success');
+  } catch (e) { UI.toast('AI 生成失败：' + e.message, 'error'); }
+  UI.busy(btn, false);
+};
 /* 本地 MP3：仅本页试听，保存音色时才上传 R2 */
 document.getElementById('vf-file').onchange = ev => {
   const file = ev.target.files[0];
@@ -809,20 +834,25 @@ document.getElementById('vf-save').onclick = async ev => {
   if (!entry.desc) entry.desc = Core.composeVoiceDesc(entry);
   if (!entry.desc) { UI.toast('音色明细提示词为空：填写声音特征等字段自动合成，或直接填写明细', 'error'); return; }
   const urlInput = document.getElementById('vf-url').value.trim();
-  let sample = vfSampleCleared ? { url: '', origin: '', name: '' } : Object.assign({}, vfSample);
+  /* 试音样本必填，且必须是 R2 永久链接：本地上传 / URL 转存失败一律阻止保存（样本会作为 @音频N 音色参考随视频生成下发，临时外链不可靠） */
+  let sample = null;
   UI.busy(btn, true, '保存中…');
   try {
     if (vfPendingLocal) {
       const m = await Core.transferMedia(vfPendingLocal.dataUrl, { projectId: 'voices', kind: 'voice' });
-      if (!m.ok) { UI.toast('MP3 上传 R2 失败：' + (m.skipped ? '请先登录驾驶舱启用云端存储' : m.error), 'error'); return; }
+      if (!m.ok) { UI.toast('试音样本上传 R2 失败，无法保存：' + (m.skipped ? '请先登录驾驶舱启用云端存储' : m.error), 'error'); return; }
       sample = { url: m.url, origin: 'r2', name: vfPendingLocal.name };
-    } else if (!vfSampleCleared && urlInput && urlInput !== vfSample.url) {
+    } else if (urlInput) {
       if (!/^https?:\/\//.test(urlInput)) { UI.toast('样本 URL 须为 http(s) 公网音频直链', 'error'); return; }
-      const m = await Core.transferMedia(urlInput, { projectId: 'voices', kind: 'voice' });
-      sample = { url: m.url, origin: m.ok ? 'r2' : 'url', name: '' };
-      if (!m.ok && !m.skipped) UI.toast('样本转存 R2 失败，已保留原 URL：' + m.error, 'error');
-    } else if (!vfSampleCleared && !urlInput && vfSample.url) {
-      sample = { url: '', origin: '', name: '' }; // URL 输入被清空 = 移除样本（旧 R2 文件由 saveVoice 入清理队列）
+      if (!vfSampleCleared && urlInput === vfSample.url && vfSample.origin === 'r2') {
+        sample = Object.assign({}, vfSample); // 已是 R2 永久链接，直接沿用
+      } else {
+        const m = await Core.transferMedia(urlInput, { projectId: 'voices', kind: 'voice' });
+        if (!m.ok) { UI.toast('试音样本转存 R2 失败，无法保存：' + (m.skipped ? '请先登录驾驶舱启用云端存储' : m.error), 'error'); return; }
+        sample = { url: m.url, origin: 'r2', name: '' };
+      }
+    } else {
+      UI.toast('试音样本必填：请上传本地音频或填入公网 URL，并成功转存 R2 后再保存', 'error'); return;
     }
     entry.sample = sample;
     const r = Core.saveVoice(entry);
@@ -851,25 +881,9 @@ function openForm(id) {
 }
 document.getElementById('btn-add-profile').onclick = () => openForm(null);
 document.getElementById('pf-cancel').onclick = () => { document.getElementById('ai-profile-form').classList.add('hidden'); editingId = null; };
-/* 一键填入 Worker 中转：复用云端存储的 Worker 地址与访问口令，绕开中转站不允许浏览器直连（CORS）的问题 */
-document.getElementById('pf-fill-worker').onclick = () => {
-  const c = cloudCfg();
-  if (!c.workerUrl || !c.token) { UI.toast('请先登录驾驶舱，本页会自动继承云端连接，再点本按钮', 'error'); return; }
-  /* 若当前请求地址是直连的公网 API，先移入「中转上游地址」保留原供应商；/responses 端点自动换成 chat/completions */
-  const cur = document.getElementById('pf-baseUrl').value.trim().replace(/\/+$/, '');
-  let note = '';
-  if (/^https?:\/\//.test(cur) && !/\/api\/ai\/chat$/.test(cur)) {
-    let up = cur;
-    if (/\/responses$/.test(up)) { up = up.replace(/\/responses$/, '/chat/completions'); note = '；原地址是 /responses 端点，已自动改为 /chat/completions 存入中转上游地址，请确认该供应商支持此格式'; }
-    document.getElementById('pf-upstream').value = up;
-  }
-  document.getElementById('pf-baseUrl').value = c.workerUrl.replace(/\/+$/, '') + '/api/ai/chat';
-  document.getElementById('pf-accessToken').value = c.token;
-  UI.toast('已填入 Worker 中转地址与口令；API Key 仍填上游供应商的 sk- Key，模型 ID 不变，保存后点「测试」' + note, 'success');
-};
 document.getElementById('pf-save').onclick = () => {
   const name = document.getElementById('pf-name').value.trim(), baseUrl = document.getElementById('pf-baseUrl').value.trim(), apiKey = document.getElementById('pf-apiKey').value.trim(), model = document.getElementById('pf-model').value.trim(), accessToken = document.getElementById('pf-accessToken').value.trim(), upstream = document.getElementById('pf-upstream').value.trim();
-  if (!name || !baseUrl || !apiKey || !model) { UI.toast('名称、URL、Key、模型必填', 'error'); return; }
+  if (!name || !baseUrl || !apiKey || !model) { UI.toast('厂商名称、URL、Key、模型必填', 'error'); return; }
   if (upstream) {
     if (!/^https:\/\//.test(upstream)) { UI.toast('中转上游地址必须是 https 完整 URL（如 https://api.xxx.com/v1/chat/completions）', 'error'); return; }
     if (/\/responses\/?$/.test(upstream)) { UI.toast('中转上游地址不支持 /responses 端点，请填该供应商的 …/v1/chat/completions 地址', 'error'); return; }

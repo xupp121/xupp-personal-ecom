@@ -559,9 +559,20 @@ const Core = {
         const base = (raw.fdaiBase || 'https://apinocf.fdai.xyz').replace(/\/$/, '');
         raw.imgProfiles = [{ id: 'img-migrated', name: 'fdai 图片', baseUrl: base + '/v1/images/generations', apiKey: raw.fdaiKey || '', model: raw.imgModel || 'nano_banana_pro' }];
         raw.activeImgProfile = 'img-migrated';
-        raw.videoProfiles = [{ id: 'vid-migrated', name: 'fdai 视频', baseUrl: base + '/v1/videos', apiKey: raw.fdaiKey || '', videoMode: raw.videoMode || 'v2', videoModel: raw.videoModel || 'video1-pro-720p', v1Model: raw.v1Model || 'veo_3_1-fast' }];
+        raw.videoProfiles = [{ id: 'vid-migrated', name: 'fdai 视频', baseUrl: base + '/v1/videos', apiKey: raw.fdaiKey || '' }];
         raw.activeVideoProfile = 'vid-migrated';
         delete raw.fdaiKey; delete raw.fdaiBase; delete raw.imgModel; delete raw.videoMode; delete raw.videoModel; delete raw.v1Model;
+        Store.set('alien:prefs', JSON.stringify(raw));
+      }
+      // 接口级 v1 与配置级默认模型已移除：模型一律在「视频模型目录」选择（项目默认或镜头单独选，生成前必选）。
+      // 旧配置一次性清掉 videoMode/v1Model/videoModel 字段；原依赖配置默认模型的项目生成前会提示重新选择
+      if (Array.isArray(raw.videoProfiles) && raw.videoProfiles.some(p => p && (p.videoMode !== undefined || p.v1Model !== undefined || p.videoModel !== undefined))) {
+        raw.videoProfiles = raw.videoProfiles.map(p => {
+          if (!p) return p;
+          const q = Object.assign({}, p);
+          delete q.videoMode; delete q.v1Model; delete q.videoModel;
+          return q;
+        });
         Store.set('alien:prefs', JSON.stringify(raw));
       }
       // 视频模型目录：首次使用种入内置 7 模型；空数组视为用户主动清空，不再重种
@@ -742,8 +753,7 @@ const Core = {
   videoModelMeta(id) { return this.videoModels().find(m => m.id === id) || null; },
   /* 项目当前生效视频模型的单镜时长上限：仅用于模型能力展示与生成前校验，不参与镜头规划时长钳制 */
   videoMaxDur(doc) {
-    const vp = this.activeVideoProfile();
-    const id = (doc && doc.generation && doc.generation.videoModel) || (vp ? (vp.videoMode === 'v1' ? vp.v1Model : vp.videoModel) : '') || '';
+    const id = (doc && doc.generation && doc.generation.videoModel) || '';
     const meta = this.videoModelMeta(id);
     return meta ? meta.maxDuration : 15;
   },
@@ -751,7 +761,8 @@ const Core = {
   /* ---------- 音色库（设置页「音色库」标签页管理，随 prefs 存 D1） ----------
    * 条目 = 身份档案（性别/年龄/定位/简介）+ 声音特征 + 基础设计滑杆 + 情绪声线表 + 试音文案 + 关键词 + MP3 样本 URL + 明细提示词。
    * desc（明细提示词）是注入视频提示词【声音设计】段的正文：由结构化字段自动合成，也可手动改写；
-   * 情绪声线表按镜头情绪命中时逐镜叠加；MP3 样本仅供人工试听，不发送给生成模型。 */
+   * 情绪声线表按镜头情绪命中时逐镜叠加；MP3 样本供试听挑选，生成视频时若所选模型支持音频参考
+   * （模型目录「音频数量上限」>0），样本作为 @音频N 音色参考随提示词下发（口径 Core.videoAudioPlan）。 */
   voiceScales() { return VOICE_DESIGN_SCALES; },
   /* 条目规范化：补齐缺失字段，不改写已存值；design 各滑杆 null = 未启用 */
   normVoice(v) {
@@ -957,7 +968,7 @@ const Core = {
       if (r.base) { const c = cloudCfg(); c.mediaBase = String(r.base); saveCloudCfg(c); }
       return { url: String(r.url), ok: true, srcUrl: isData ? '' : u };
     } catch (e) {
-      this.logError('媒体转存', '转存 R2 失败，保留原 URL（可在设置→数据与诊断一键补转存）：' + e.message, u.slice(0, 200));
+      this.logError('媒体转存', '转存 R2 失败，保留原 URL（可在设置→数据诊断一键补转存）：' + e.message, u.slice(0, 200));
       return { url: u, ok: false, error: e.message, srcUrl: isData ? '' : u };
     }
   },
@@ -1620,6 +1631,21 @@ const Core = {
     if (urls.length > 1) urls.forEach((u, i) => items.push({ url: u, label: '第' + (i + 1) + '段分镜构图参考' }));
     else if (urls.length === 1) items.push({ url: urls[0], label: '分镜构图参考' });
     return items;
+  },
+  /* 视频生成音频参考口径（第八步）：本镜有口播时，取说话人（或旁白）音色的试音样本。
+   * 上游 v2 按 URL 扩展名区分图片/音频/视频，@音频N 按类型独立编号，故只认带音频扩展名的公网直链；
+   * 是否实际下发由该镜生效模型「音频数量上限」（maxAudios>0）决定（video.html 判断）；
+   * 无口播 / 未选音色 / 无样本 / URL 无音频扩展名时返回空数组，回退纯文字音色描述，不阻塞生成。 */
+  videoAudioPlan(doc, s) {
+    if (!s || !String(s.dialogue || '').trim()) return [];
+    const a = this.shotVoiceAnchor(doc, s);
+    const v = this.voiceByName(a.type);
+    const url = v && v.sample ? String(v.sample.url || '') : '';
+    if (!/^https?:\/\//.test(url) || !/\.(mp3|wav|ogg|m4a|aac|flac)(\?|#|$)/i.test(url)) return [];
+    const label = a.kind === 'dialogue'
+      ? '角色「' + a.who + '」的音色参考音频（音色：' + a.type + '），本镜该角色台词用这段音频的声线说出'
+      : '旁白的音色参考音频（音色：' + a.type + '），本镜旁白用这段音频的声线讲述';
+    return [{ url, label, who: a.who, type: a.type }];
   },
   /* 评审检查项：过程展示无角色，characterMatch 项改为「无真人出镜」检查；
    * 科普流量无产品，productMatch 项改为「科普主体与讲解一致」检查（key 均不变，数据兼容） */

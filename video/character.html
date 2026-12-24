@@ -559,7 +559,7 @@ document.getElementById('btn-add-url').onclick = async () => {
   doc = Core.addCharacterImageById(doc, c.id, m.url, document.getElementById('f-urlview').value, { transferred: m.ok, srcUrl: m.srcUrl || '' });
   document.getElementById('f-imgurl').value = ''; refresh();
   UI.toast('已添加定妆图 URL' + (m.ok && !m.already ? '（已转存 R2 永久链接）' : ''), 'success');
-  if (!m.ok && !m.skipped) UI.toast('转存 R2 失败，已保留原链接：' + m.error + '（可在设置→数据与诊断补转存）', 'error');
+  if (!m.ok && !m.skipped) UI.toast('转存 R2 失败，已保留原链接：' + m.error + '（可在设置→数据诊断补转存）', 'error');
 };
 
 /* 上传本地参考图：压缩到 ≤1200px → 转存 R2 变公网 URL → 存角色 refUploads（不参与 @图片N 下发） */
@@ -618,7 +618,7 @@ async function genImage(btn, mode) {
     doc = Core.addCharacterImageById(doc, c.id, m.url, view, { transferred: m.ok, srcUrl: m.srcUrl || '' });
     refresh();
     UI.toast((mode === 'sheet' ? '三视图定妆图已生成' : '定妆图已生成') + (hasRefs ? '（照参考图）' : '') + (m.ok && !m.already ? '（已转存 R2 永久链接）' : '（只存 URL）'), 'success');
-    if (!m.ok && !m.skipped) UI.toast('转存 R2 失败，已保留原链接：' + m.error + '（可在设置→数据与诊断补转存）', 'error');
+    if (!m.ok && !m.skipped) UI.toast('转存 R2 失败，已保留原链接：' + m.error + '（可在设置→数据诊断补转存）', 'error');
   } catch (e) { Core.logError('定妆图生成', e.message); UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
 }
 
