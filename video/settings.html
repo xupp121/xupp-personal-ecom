@@ -23,6 +23,7 @@
   <div class="mb-4 flex flex-wrap items-center gap-2" data-name="settings-tabs">
     <button id="tab-services" type="button" class="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-medium text-white shadow" data-name="tab-services-btn"><i data-lucide="settings" class="h-4 w-4" data-name="tab-services-icon"></i>生成服务<span id="tab-services-badge" class="hidden rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700" data-name="tab-services-badge">0 项未配置</span></button>
     <button id="tab-models" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:border-sky-300" data-name="tab-models-btn"><i data-lucide="clapperboard" class="h-4 w-4" data-name="tab-models-icon"></i>视频模型目录</button>
+    <button id="tab-voices" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:border-sky-300" data-name="tab-voices-btn"><i data-lucide="audio-lines" class="h-4 w-4" data-name="tab-voices-icon"></i>音色库</button>
     <button id="tab-prefs" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:border-sky-300" data-name="tab-prefs-btn"><i data-lucide="palette" class="h-4 w-4" data-name="tab-prefs-icon"></i>创作偏好</button>
     <button id="tab-data" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:border-sky-300" data-name="tab-data-btn"><i data-lucide="hard-drive" class="h-4 w-4" data-name="tab-data-icon"></i>数据与诊断<span id="tab-data-badge" class="hidden rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-600" data-name="tab-data-badge">0 条错误</span></button>
   </div>
@@ -105,7 +106,7 @@
   <div id="panel-models" class="hidden space-y-4" data-name="panel-models">
     <section id="model-card" class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="model-card">
       <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="model-card-title"><i data-lucide="clapperboard" class="h-4 w-4 text-indigo-600" data-name="model-title-icon"></i>视频模型目录（生成时可选）</h2>
-      <p class="mb-4 text-xs text-slate-400" data-name="model-card-sub">视频生成页「生成模型」下拉与「生成服务」里的 v2 模型候选都来自此目录。单价用于费用预估；时长 / 参考图约束用于生成前校验与镜头时长钳制。请按账号实际开通的模型增删改，模型 ID 必须与 API 完全一致。</p>
+      <p class="mb-4 text-xs text-slate-400" data-name="model-card-sub">视频生成页「生成模型」下拉与「生成服务」里的 v2 模型候选都来自此目录。单价用于费用预估；时长 / 参考图约束用于生成前校验与镜头时长钳制；音频上限标记模型是否支持音频输入（0 = 不支持）。请按账号实际开通的模型增删改，模型 ID 必须与 API 完全一致。</p>
       <div id="model-list" class="mb-4 grid gap-2" data-name="model-list"></div>
       <div class="flex flex-wrap gap-2" data-name="model-btn-row">
         <button id="btn-add-model" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-indigo-400 hover:text-indigo-600" data-name="add-model-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-model-icon"></i>添加模型</button>
@@ -119,6 +120,7 @@
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">单镜最短时长（秒）</span><input id="mf-minDur" type="number" min="1" step="1" value="4" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-mindur-input"></label>
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">单镜最长时长（秒）*</span><input id="mf-maxDur" type="number" min="1" step="1" value="15" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-maxdur-input"></label>
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">参考图数量上限（0 = 未注明不限制）</span><input id="mf-maxImages" type="number" min="0" step="1" value="0" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-maximages-input"></label>
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">音频数量上限（0 = 不支持）</span><input id="mf-maxAudios" type="number" min="0" step="1" value="0" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-maxaudios-input"></label>
           <label class="flex items-center gap-2 pt-5 text-xs text-slate-600" data-name="mf-reqimg-label"><input id="mf-reqImg" type="checkbox" class="h-4 w-4 rounded border-slate-300" data-name="mf-reqimg-checkbox">仅支持图生视频（必须带参考图）</label>
           <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">备注（可选，显示在生成页模型提示）</span><input id="mf-note" type="text" placeholder="如：720p，最多 7 张参考图，支持文生视频" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-note-input"></label>
         </div>
@@ -129,6 +131,113 @@
         <p class="mt-2 text-[11px] leading-4 text-slate-400" data-name="model-form-note">修改模型 ID 相当于删旧建新：已选旧 ID 的项目会恢复「跟随设置配置」。</p>
       </div>
       <p class="mt-3 text-[11px] leading-4 text-slate-400" data-name="model-note">时长上限影响「目标镜头数量」默认值与镜头时长钳制；删除模型后，已选该模型的项目恢复「跟随设置配置」，已生成的视频不受影响。</p>
+    </section>
+  </div>
+  <div id="panel-voices" class="hidden space-y-4" data-name="panel-voices">
+    <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="voice-card">
+      <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="voice-card-title"><i data-lucide="audio-lines" class="h-4 w-4 text-indigo-600" data-name="voice-title-icon"></i>音色库（角色 / 旁白共用）</h2>
+      <p class="mb-4 text-xs text-slate-400" data-name="voice-card-sub">角色档案「声音设定」与脚本页「旁白音色」下拉都从这里取候选；音色明细提示词自动注入视频提示词【声音设计】段。音色随设置存你的 D1；MP3 试音样本上传 R2 只存 URL，仅供人工试听挑选，不发送给生成模型。</p>
+      <div id="voice-list" class="mb-4 grid gap-2" data-name="voice-list"></div>
+      <div class="flex flex-wrap gap-2" data-name="voice-btn-row">
+        <button id="btn-add-voice" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-indigo-400 hover:text-indigo-600" data-name="add-voice-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-voice-icon"></i>添加音色</button>
+      </div>
+      <audio id="voice-list-audio" class="hidden" data-name="voice-list-audio"></audio>
+      <div id="voice-form" class="mt-4 hidden rounded-xl border border-indigo-200 bg-indigo-50 p-4" data-name="voice-form">
+        <h3 id="voice-form-title" class="mb-3 text-xs font-bold text-indigo-700" data-name="voice-form-title">新建 / 编辑音色</h3>
+        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-name="vf-basic-fields">
+          <label class="block" data-name="vf-name-label"><span class="mb-1 block text-xs font-medium text-slate-600">音色名称 *</span><input id="vf-name" type="text" placeholder="如：程砚 / 沉稳男声" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="vf-name-input"></label>
+          <label class="block" data-name="vf-gender-label"><span class="mb-1 block text-xs font-medium text-slate-600">性别</span><select id="vf-gender" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="vf-gender-select"><option value="">未设置</option><option value="男">男</option><option value="女">女</option><option value="不限">不限</option></select></label>
+          <label class="block" data-name="vf-age-label"><span class="mb-1 block text-xs font-medium text-slate-600">年龄 / 年龄段</span><input id="vf-age" type="text" placeholder="如：31岁 / 中年" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="vf-age-input"></label>
+          <label class="block" data-name="vf-role-label"><span class="mb-1 block text-xs font-medium text-slate-600">一句话定位</span><input id="vf-role" type="text" placeholder="如：克制夜班主播" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="vf-role-input"></label>
+        </div>
+        <div class="mt-3 grid gap-3 lg:grid-cols-2" data-name="vf-persona-features">
+          <label class="block" data-name="vf-intro-label"><span class="mb-1 block text-xs font-medium text-slate-600">人物简介（这个声音「是谁」，供档案展示与 AI 选角参考）</span><textarea id="vf-intro" rows="6" placeholder="如：夜班电台主播，习惯在寂静里陪伴听众。疲倦但有精神，克制而温柔。" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm leading-6 focus:border-indigo-400 focus:outline-none" data-name="vf-intro-input"></textarea></label>
+          <div class="space-y-2" data-name="vf-features">
+            <label class="block" data-name="vf-line-label"><span class="mb-1 block text-xs font-medium text-slate-600">声线</span><input id="vf-line" type="text" placeholder="如：中低音，柔和略暗，细腻轻砂感，近距离交谈感" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="vf-line-input"></label>
+            <label class="block" data-name="vf-rhythm-label"><span class="mb-1 block text-xs font-medium text-slate-600">节奏</span><input id="vf-rhythm" type="text" placeholder="如：中速舒展，呼吸不抢，句尾收住而非拖长" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="vf-rhythm-input"></label>
+            <label class="block" data-name="vf-emotion-label"><span class="mb-1 block text-xs font-medium text-slate-600">情绪</span><input id="vf-emotion" type="text" placeholder="如：陪伴时温和；触及往事时停顿加深，不故作哽咽" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="vf-emotion-input"></label>
+            <label class="block" data-name="vf-mark-label"><span class="mb-1 block text-xs font-medium text-slate-600">辨识点</span><input id="vf-mark" type="text" placeholder="如：暗暖音色，平稳气息，克制的亲近感" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="vf-mark-input"></label>
+            <label class="block" data-name="vf-avoid-label"><span class="mb-1 block text-xs font-medium text-slate-600">避免</span><input id="vf-avoid" type="text" placeholder="如：低音炮，气泡音，过量气声与朗诵腔" class="w-full rounded-lg border border-rose-200 bg-rose-50/40 px-3 py-2 text-sm focus:border-rose-400 focus:outline-none" data-name="vf-avoid-input"></label>
+          </div>
+        </div>
+        <div class="mt-3 grid gap-3 lg:grid-cols-2" data-name="vf-design-emotions">
+          <div class="rounded-xl border border-indigo-100 bg-white p-3" data-name="vf-design-card">
+            <p class="text-xs font-bold text-slate-700" data-name="vf-design-title">声音基础设计（勾选后取值自动写入明细提示词）</p>
+            <div class="mt-2" data-name="vf-pitch-row">
+              <div class="flex items-center justify-between text-xs"><label class="flex items-center gap-1.5 font-medium text-slate-600"><input id="vf-pitch-on" type="checkbox" class="h-3.5 w-3.5 rounded border-slate-300" data-name="vf-pitch-on">音区位置</label><span id="vf-pitch-val" class="text-[11px] font-medium text-indigo-600" data-name="vf-pitch-val">未设置</span></div>
+              <input id="vf-pitch" type="range" min="0" max="4" step="1" value="1" class="mt-1 w-full accent-indigo-600" disabled data-name="vf-pitch-input">
+              <div class="flex justify-between text-[10px] text-slate-400" data-name="vf-pitch-ticks"><span>偏低</span><span>中低</span><span>中</span><span>中高</span><span>偏高</span></div>
+            </div>
+            <div class="mt-2" data-name="vf-timbre-row">
+              <div class="flex items-center justify-between text-xs"><label class="flex items-center gap-1.5 font-medium text-slate-600"><input id="vf-timbre-on" type="checkbox" class="h-3.5 w-3.5 rounded border-slate-300" data-name="vf-timbre-on">音质倾向</label><span id="vf-timbre-val" class="text-[11px] font-medium text-indigo-600" data-name="vf-timbre-val">未设置</span></div>
+              <input id="vf-timbre" type="range" min="0" max="4" step="1" value="1" class="mt-1 w-full accent-indigo-600" disabled data-name="vf-timbre-input">
+              <div class="flex justify-between text-[10px] text-slate-400" data-name="vf-timbre-ticks"><span>清亮</span><span>柔和</span><span>暗哑</span><span>厚实</span><span>轻薄</span></div>
+            </div>
+            <div class="mt-2" data-name="vf-resonance-row">
+              <div class="flex items-center justify-between text-xs"><label class="flex items-center gap-1.5 font-medium text-slate-600"><input id="vf-resonance-on" type="checkbox" class="h-3.5 w-3.5 rounded border-slate-300" data-name="vf-resonance-on">共鸣结构</label><span id="vf-resonance-val" class="text-[11px] font-medium text-indigo-600" data-name="vf-resonance-val">未设置</span></div>
+              <input id="vf-resonance" type="range" min="0" max="3" step="1" value="2" class="mt-1 w-full accent-indigo-600" disabled data-name="vf-resonance-input">
+              <div class="flex justify-between text-[10px] text-slate-400" data-name="vf-resonance-ticks"><span>鼻腔</span><span>口腔</span><span>胸腔</span><span>混合</span></div>
+            </div>
+            <div class="mt-2" data-name="vf-articulation-row">
+              <div class="flex items-center justify-between text-xs"><label class="flex items-center gap-1.5 font-medium text-slate-600"><input id="vf-articulation-on" type="checkbox" class="h-3.5 w-3.5 rounded border-slate-300" data-name="vf-articulation-on">咬字方式</label><span id="vf-articulation-val" class="text-[11px] font-medium text-indigo-600" data-name="vf-articulation-val">未设置</span></div>
+              <input id="vf-articulation" type="range" min="0" max="3" step="1" value="1" class="mt-1 w-full accent-indigo-600" disabled data-name="vf-articulation-input">
+              <div class="flex justify-between text-[10px] text-slate-400" data-name="vf-articulation-ticks"><span>松弛</span><span>自然</span><span>清晰</span><span>颗粒感</span></div>
+            </div>
+            <div class="mt-2" data-name="vf-accent-row">
+              <div class="flex items-center justify-between text-xs"><label class="flex items-center gap-1.5 font-medium text-slate-600"><input id="vf-accent-on" type="checkbox" class="h-3.5 w-3.5 rounded border-slate-300" data-name="vf-accent-on">口音倾向</label><span id="vf-accent-val" class="text-[11px] font-medium text-indigo-600" data-name="vf-accent-val">未设置</span></div>
+              <input id="vf-accent" type="range" min="0" max="2" step="1" value="0" class="mt-1 w-full accent-indigo-600" disabled data-name="vf-accent-input">
+              <div class="flex justify-between text-[10px] text-slate-400" data-name="vf-accent-ticks"><span>无明显口音</span><span>轻微地域感</span><span>明显口音</span></div>
+            </div>
+          </div>
+          <div class="rounded-xl border border-indigo-100 bg-white p-3" data-name="vf-emotions-card">
+            <p class="text-xs font-bold text-slate-700" data-name="vf-emotions-title">情绪下的声线变化（镜头情绪同名命中时，自动叠加进该镜配音提示词）</p>
+            <div id="vf-emo-list" class="mt-2 space-y-1.5" data-name="vf-emo-list"></div>
+            <button id="btn-vf-emo-add" type="button" class="mt-2 inline-flex items-center gap-1 rounded-lg border border-dashed border-slate-300 bg-white px-2.5 py-1.5 text-[11px] text-slate-500 hover:border-indigo-400 hover:text-indigo-600" data-name="vf-emo-add-btn"><i data-lucide="plus" class="h-3.5 w-3.5" data-name="vf-emo-add-icon"></i>添加情绪行</button>
+            <p class="mt-2 text-[11px] leading-4 text-slate-400" data-name="vf-emotions-note">情绪名与镜头情绪一致才命中（如：愤怒 / 疲惫绝望，或自定义情绪名）；每行至多 12 行。</p>
+          </div>
+        </div>
+        <div class="mt-3 grid gap-3 lg:grid-cols-2" data-name="vf-text-keywords">
+          <label class="block" data-name="vf-sampletext-label"><span class="mb-1 block text-xs font-medium text-slate-600">试音文案（挑选音色时的对照朗读内容）</span><textarea id="vf-sampletext" rows="3" placeholder="如：如果你还在路上，就慢一点。今晚这首歌，等你听完再说晚安。" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm leading-6 focus:border-indigo-400 focus:outline-none" data-name="vf-sampletext-input"></textarea></label>
+          <label class="block" data-name="vf-keywords-label"><span class="mb-1 block text-xs font-medium text-slate-600">声音关键词（逗号分隔，自动并入明细提示词，≤12 个）</span><input id="vf-keywords" type="text" placeholder="如：中低音，柔和略暗，细腻轻砂感，近距离交谈感，平稳气息" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="vf-keywords-input"></label>
+        </div>
+        <div class="mt-3 rounded-xl border border-indigo-100 bg-white p-3" data-name="vf-sample-card">
+          <p class="text-xs font-bold text-slate-700" data-name="vf-sample-title">试音样本（MP3 / 音频，仅人工试听，不参与生成）</p>
+          <div class="mt-2 grid gap-3 md:grid-cols-2" data-name="vf-sample-modes">
+            <div class="rounded-lg border border-slate-200 bg-slate-50 p-3" data-name="vf-sample-local">
+              <p class="text-[11px] font-bold text-slate-600" data-name="vf-sample-local-title">本地上传</p>
+              <input id="vf-file" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac" class="mt-1.5 block w-full text-xs text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-600 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-white hover:file:bg-indigo-700" data-name="vf-file-input">
+              <p class="mt-1.5 text-[11px] leading-4 text-slate-400" data-name="vf-sample-local-note">≤4MB；保存音色时上传到你的 R2，D1 只存 URL（需已登录驾驶舱启用云端存储）</p>
+            </div>
+            <div class="rounded-lg border border-slate-200 bg-slate-50 p-3" data-name="vf-sample-url">
+              <p class="text-[11px] font-bold text-slate-600" data-name="vf-sample-url-title">公网 URL</p>
+              <div class="mt-1.5 flex gap-2" data-name="vf-sample-url-row">
+                <input id="vf-url" type="url" placeholder="https://example.com/voice-sample.mp3" class="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs focus:border-indigo-400 focus:outline-none" data-name="vf-url-input">
+                <button id="btn-vf-url-play" type="button" class="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700" data-name="vf-url-play-btn">试听</button>
+              </div>
+              <p class="mt-1.5 text-[11px] leading-4 text-slate-400" data-name="vf-sample-url-note">保存音色时自动转存 R2 永久链接；转存失败保留原 URL</p>
+            </div>
+          </div>
+          <div class="mt-2 flex flex-wrap items-center gap-2 text-[11px]" data-name="vf-sample-state-row">
+            <span class="font-medium text-slate-500">当前样本：</span><span id="vf-sample-state" class="text-slate-400" data-name="vf-sample-state">未设置</span>
+            <button id="btn-vf-sample-clear" type="button" class="rounded-md border border-rose-200 px-2 py-0.5 text-[11px] text-rose-500 hover:bg-rose-50" data-name="vf-sample-clear-btn">清除样本</button>
+          </div>
+          <audio id="vf-audio" controls class="mt-2 w-full" data-name="vf-audio"></audio>
+        </div>
+        <div class="mt-3 rounded-xl border border-indigo-100 bg-white p-3" data-name="vf-desc-card">
+          <div class="flex flex-wrap items-center justify-between gap-2" data-name="vf-desc-head">
+            <p class="text-xs font-bold text-slate-700" data-name="vf-desc-title">音色明细提示词（保存后注入视频提示词【声音设计】段）</p>
+            <button id="btn-vf-compose" type="button" class="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] text-indigo-600 hover:bg-indigo-100" data-name="vf-compose-btn">按字段重新合成</button>
+          </div>
+          <textarea id="vf-desc" rows="3" placeholder="由上方字段自动合成；也可直接填写 / 手动改写" class="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm leading-6 focus:border-indigo-400 focus:outline-none" data-name="vf-desc-input"></textarea>
+          <p class="mt-1 text-[11px] leading-4 text-slate-400" data-name="vf-desc-note">修改上方字段会自动重新合成；手动改写明细后以手动为准，不再被字段覆盖（点「按字段重新合成」可恢复自动）。</p>
+        </div>
+        <div class="mt-3 flex flex-wrap items-center gap-2" data-name="vf-save-row">
+          <button id="vf-save" type="button" class="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-700" data-name="vf-save-btn">保存音色</button>
+          <button id="vf-cancel" type="button" class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600" data-name="vf-cancel-btn">取消</button>
+          <span class="text-[11px] text-slate-400" data-name="vf-save-note">保存即写入你的 D1；改名 / 改明细会同步更新所有项目里未手动改过的引用。</span>
+        </div>
+      </div>
+      <p class="mt-3 text-[11px] leading-4 text-slate-400" data-name="voice-note">删除音色不影响已创建项目：项目保留当时复制的明细提示词；下拉候选即时更新。首次使用已把原内置 8 音色迁入本库，可自由增删改。</p>
     </section>
   </div>
   <div id="panel-prefs" class="hidden space-y-4" data-name="panel-prefs">
@@ -226,14 +335,15 @@
 <script data-name="page-logic">
 function fill() {
   document.getElementById('storage-usage').textContent = '占用 ' + UI.usageKB() + ' KB · ' + Core.list().length + ' 个项目';
-  renderImgProfiles(); renderVideoProfiles(); renderProfiles(); renderStyles(); renderModels(); renderErrLogs(); renderCloud();
+  renderImgProfiles(); renderVideoProfiles(); renderProfiles(); renderStyles(); renderModels(); renderVoices(); renderErrLogs(); renderCloud();
   updateBadges();
 }
 
-/* ========== 顶部标签页：生成服务 / 视频模型目录 / 创作偏好 / 数据与诊断 ========== */
+/* ========== 顶部标签页：生成服务 / 视频模型目录 / 音色库 / 创作偏好 / 数据与诊断 ========== */
 const TABS = {
   services: { btn: 'tab-services', panel: 'panel-services' },
   models: { btn: 'tab-models', panel: 'panel-models' },
+  voices: { btn: 'tab-voices', panel: 'panel-voices' },
   prefs: { btn: 'tab-prefs', panel: 'panel-prefs' },
   data: { btn: 'tab-data', panel: 'panel-data' }
 };
@@ -255,6 +365,7 @@ function switchTab(name, updateHash) {
 }
 document.getElementById('tab-services').onclick = () => switchTab('services');
 document.getElementById('tab-models').onclick = () => switchTab('models');
+document.getElementById('tab-voices').onclick = () => switchTab('voices');
 document.getElementById('tab-prefs').onclick = () => switchTab('prefs');
 document.getElementById('tab-data').onclick = () => switchTab('data');
 function updateBadges() {
@@ -400,6 +511,7 @@ function renderModels() {
         m.billing === 'second' ? '¥' + m.price + '/秒' : '¥' + m.price + '/次',
         m.minDuration + '-' + m.maxDuration + 's',
         m.maxImages ? '参考图 ≤' + m.maxImages + ' 张' : '图数未注明',
+        m.maxAudios ? '音频 ≤' + m.maxAudios + ' 个' : '不支持音频',
         m.requiresImage ? '仅图生视频' : '文/图生视频'
       ].join(' · ');
       const editing = formOpen && modelEditId === m.id;
@@ -440,6 +552,7 @@ function openModelForm(id) {
   document.getElementById('mf-minDur').value = m ? String(m.minDuration) : '4';
   document.getElementById('mf-maxDur').value = m ? String(m.maxDuration) : '15';
   document.getElementById('mf-maxImages').value = m ? String(m.maxImages || 0) : '0';
+  document.getElementById('mf-maxAudios').value = m ? String(m.maxAudios || 0) : '0';
   document.getElementById('mf-reqImg').checked = !!(m && m.requiresImage);
   document.getElementById('mf-note').value = m ? (m.note || '') : '';
   document.querySelector('[data-name="model-form-title"]').textContent = id ? '编辑模型「' + id + '」' : '新建模型';
@@ -455,16 +568,268 @@ document.getElementById('mf-save').onclick = () => {
   const minDur = Math.round(Number(document.getElementById('mf-minDur').value) || 4);
   const maxDur = Math.round(Number(document.getElementById('mf-maxDur').value) || 0);
   const maxImages = Math.round(Number(document.getElementById('mf-maxImages').value) || 0);
+  const maxAudios = Math.round(Number(document.getElementById('mf-maxAudios').value) || 0);
   const note = document.getElementById('mf-note').value.trim();
   if (!id) { UI.toast('模型 ID 必填，且需与 API 模型名完全一致', 'error'); return; }
   if (!isFinite(price) || price < 0) { UI.toast('单价需为 ≥ 0 的数字', 'error'); return; }
   if (minDur < 1) { UI.toast('最短时长需 ≥ 1 秒', 'error'); return; }
   if (maxDur < minDur) { UI.toast('最长时长需 ≥ 最短时长', 'error'); return; }
   if (maxImages < 0) { UI.toast('参考图上限需为 ≥ 0 的整数（0 = 未注明）', 'error'); return; }
+  if (maxAudios < 0) { UI.toast('音频上限需为 ≥ 0 的整数（0 = 不支持）', 'error'); return; }
   if (Core.videoModels().some(m => m.id === id && id !== modelEditId)) { UI.toast('模型「' + id + '」已存在，请直接编辑', 'error'); return; }
   if (modelEditId && modelEditId !== id) Core.deleteVideoModel(modelEditId); // 改名 = 删旧存新
-  Core.saveVideoModel({ id, price, billing, minDuration: minDur, maxDuration: maxDur, maxImages, requiresImage: document.getElementById('mf-reqImg').checked, note });
+  Core.saveVideoModel({ id, price, billing, minDuration: minDur, maxDuration: maxDur, maxImages, maxAudios, requiresImage: document.getElementById('mf-reqImg').checked, note });
   document.getElementById('model-form').classList.add('hidden'); modelEditId = null; fill(); UI.toast('模型已保存', 'success');
+};
+
+/* ========== 音色库（角色 / 旁白共用；存 prefs.voices → D1；MP3 样本转存 R2 只存 URL） ========== */
+let voiceEditId = null;
+let vfDescTouched = false;      // 手动改过明细后，字段变化不再覆盖
+let vfPendingLocal = null;      // {dataUrl, name} 待保存时上传 R2 的本地文件
+let vfSample = { url: '', origin: '', name: '' }; // 编辑中的当前样本
+let vfSampleCleared = false;
+let playingVoiceId = null;
+const VF_SLIDER_DEF = { pitch: 1, timbre: 1, resonance: 2, articulation: 1, accent: 0 };
+
+function stopVoiceListAudio() {
+  const a = document.getElementById('voice-list-audio');
+  a.pause(); a.removeAttribute('src'); playingVoiceId = null;
+}
+function voiceSampleBadge(v) {
+  if (!v.sample.url) return '<span class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] text-slate-400">未设置样本</span>';
+  if (v.sample.origin === 'r2') return '<span class="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-600">MP3 已存 R2</span>';
+  return '<span class="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] text-sky-600">公网 URL</span>';
+}
+function renderVoices() {
+  const voices = Core.voiceList();
+  const el = document.getElementById('voice-list');
+  const form = document.getElementById('voice-form');
+  const formOpen = !form.classList.contains('hidden');
+  if (el.contains(form)) form.remove(); // 行内编辑表单先摘出，避免被 innerHTML 重建销毁
+  stopVoiceListAudio();
+  if (!voices.length) {
+    el.innerHTML = '<p class="text-xs text-slate-400 py-2">音色库为空：角色 / 旁白下拉只剩「未设置」（生成时用通用自然人声）。可点击下方「添加音色」。</p>';
+  } else {
+    el.innerHTML = voices.map(v => {
+      const editing = formOpen && voiceEditId === v.id;
+      const meta = [v.gender, v.age, v.role].filter(Boolean).join(' · ');
+      const kws = v.keywords.slice(0, 6).map(k => '<span class="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] text-indigo-600">' + Core.esc(k) + '</span>').join('');
+      return '<div class="rounded-lg border px-3 py-2 ' + (editing ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 bg-white') + '" data-name="voice-row" data-vrow="' + Core.esc(v.id) + '">' +
+        '<div class="flex items-center gap-2">' +
+        '<div class="min-w-0 flex-1">' +
+        '<div class="flex flex-wrap items-center gap-2"><span class="text-[13px] font-medium text-slate-800">' + Core.esc(v.name) + '</span>' +
+        (meta ? '<span class="text-[11px] text-slate-500">' + Core.esc(meta) + '</span>' : '') + voiceSampleBadge(v) + '</div>' +
+        (kws ? '<div class="mt-1 flex flex-wrap gap-1">' + kws + '</div>' : '') +
+        '<p class="mt-0.5 truncate text-[11px] text-slate-400" title="' + Core.esc(v.desc) + '">' + Core.esc(v.desc) + '</p>' +
+        '</div>' +
+        '<div class="flex shrink-0 gap-1">' +
+        (v.sample.url ? '<button data-vplay="' + Core.esc(v.id) + '" class="rounded-md border border-emerald-200 px-2 py-1 text-[11px] text-emerald-600 hover:bg-emerald-50" data-name="voice-play-btn">试听</button>' : '') +
+        '<button data-vedit="' + Core.esc(v.id) + '" class="rounded-md border border-slate-200 px-2 py-1 text-[11px] text-slate-500 hover:border-indigo-300" data-name="voice-edit-btn">编辑</button>' +
+        '<button data-vdel="' + Core.esc(v.id) + '" class="rounded-md border border-rose-200 px-2 py-1 text-[11px] text-rose-500 hover:bg-rose-50" data-name="voice-del-btn">删除</button>' +
+        '</div></div></div>';
+    }).join('');
+  }
+  // 编辑表单原位跟随：编辑中插回被编辑行正下方；新建放列表末尾；关闭时收回按钮行下方
+  const row = formOpen && voiceEditId ? Array.from(el.querySelectorAll('[data-vrow]')).find(r => r.dataset.vrow === voiceEditId) : null;
+  if (row) row.after(form);
+  else if (formOpen) el.appendChild(form);
+  else document.querySelector('[data-name="voice-btn-row"]').after(form);
+  el.querySelectorAll('[data-vplay]').forEach(b => b.onclick = () => {
+    const id = b.dataset.vplay;
+    const a = document.getElementById('voice-list-audio');
+    if (playingVoiceId === id) { stopVoiceListAudio(); b.textContent = '试听'; return; }
+    const v = Core.voiceList().find(x => x.id === id);
+    if (!v || !v.sample.url) return;
+    stopVoiceListAudio();
+    el.querySelectorAll('[data-vplay]').forEach(x => x.textContent = '试听');
+    a.src = v.sample.url;
+    a.play().then(() => { playingVoiceId = id; b.textContent = '停止'; }).catch(() => UI.toast('样本播放失败：链接可能不可访问', 'error'));
+    a.onended = () => { stopVoiceListAudio(); b.textContent = '试听'; };
+  });
+  el.querySelectorAll('[data-vedit]').forEach(b => b.onclick = () => openVoiceForm(b.dataset.vedit));
+  el.querySelectorAll('[data-vdel]').forEach(b => b.onclick = async () => {
+    const v = Core.voiceList().find(x => x.id === b.dataset.vdel);
+    if (!v) return;
+    const ok = await UI.confirm({ title: '删除音色「' + v.name + '」？', body: '已创建的项目不受影响（保留当时复制的明细提示词）；角色 / 旁白下拉候选即时移除。R2 试音样本将一并清理。', ok: '删除', danger: true });
+    if (!ok) return;
+    Core.deleteVoice(v.id); fill(); UI.toast('音色已删除', 'success');
+  });
+}
+/* 情绪声线表行编辑（name + desc），行数据从 DOM 收集 */
+function collectVfEmotions() {
+  return Array.from(document.querySelectorAll('#vf-emo-list [data-erow]')).map(r => ({
+    name: r.querySelector('.vf-emo-name').value.trim(),
+    desc: r.querySelector('.vf-emo-desc').value.trim()
+  }));
+}
+function renderVfEmotions(rows) {
+  const el = document.getElementById('vf-emo-list');
+  if (!rows.length) { el.innerHTML = '<p class="text-[11px] text-slate-400">暂无情绪行（可选）：添加后，镜头情绪同名命中时自动叠加该音色专属声线变化。</p>'; return; }
+  el.innerHTML = rows.map(e =>
+    '<div class="flex items-start gap-1.5" data-erow>' +
+    '<input type="text" class="vf-emo-name w-24 shrink-0 rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-indigo-400 focus:outline-none" placeholder="情绪名" value="' + Core.esc(e.name) + '">' +
+    '<input type="text" class="vf-emo-desc min-w-0 flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-indigo-400 focus:outline-none" placeholder="该情绪下的声线变化，如：声线略暗，语速微慢，气息更沉" value="' + Core.esc(e.desc) + '">' +
+    '<button type="button" data-edel class="shrink-0 rounded-md border border-rose-200 px-2 py-1.5 text-[11px] text-rose-500 hover:bg-rose-50">删</button>' +
+    '</div>').join('');
+  el.querySelectorAll('[data-edel]').forEach((b, i) => b.onclick = () => { const rows2 = collectVfEmotions(); rows2.splice(i, 1); renderVfEmotions(rows2); });
+}
+document.getElementById('btn-vf-emo-add').onclick = () => {
+  const rows = collectVfEmotions();
+  if (rows.length >= 12) { UI.toast('情绪行至多 12 行', 'error'); return; }
+  rows.push({ name: '', desc: '' });
+  renderVfEmotions(rows);
+};
+/* 表单字段收集（sample 在保存时异步解析后覆盖） */
+function collectVoiceForm() {
+  const g = id => document.getElementById(id).value.trim();
+  const design = {};
+  Object.keys(Core.voiceScales()).forEach(k => {
+    design[k] = document.getElementById('vf-' + k + '-on').checked ? Number(document.getElementById('vf-' + k).value) : null;
+  });
+  return {
+    id: voiceEditId || Core.uid('voice'),
+    name: g('vf-name'), gender: document.getElementById('vf-gender').value, age: g('vf-age'), role: g('vf-role'),
+    intro: g('vf-intro'),
+    features: { line: g('vf-line'), rhythm: g('vf-rhythm'), emotion: g('vf-emotion'), mark: g('vf-mark'), avoid: g('vf-avoid') },
+    design,
+    emotions: collectVfEmotions(),
+    sampleText: g('vf-sampletext'),
+    keywords: g('vf-keywords').split(/[,，、;；\s]+/).filter(Boolean).slice(0, 12),
+    sample: Object.assign({}, vfSample),
+    desc: g('vf-desc')
+  };
+}
+function vfAutoCompose() {
+  if (vfDescTouched) return;
+  const c = Core.composeVoiceDesc(collectVoiceForm());
+  if (c) document.getElementById('vf-desc').value = c;
+}
+function updateVfSliderVal(k) {
+  const on = document.getElementById('vf-' + k + '-on').checked;
+  const range = document.getElementById('vf-' + k);
+  range.disabled = !on;
+  document.getElementById('vf-' + k + '-val').textContent = on ? Core.voiceScales()[k].options[Number(range.value)] : '未设置';
+}
+function updateVfSampleState() {
+  const el = document.getElementById('vf-sample-state');
+  const a = document.getElementById('vf-audio');
+  if (vfPendingLocal) {
+    el.textContent = '已选择本地文件「' + vfPendingLocal.name + '」（保存音色时上传 R2）';
+    el.className = 'font-medium text-emerald-600';
+    a.src = vfPendingLocal.dataUrl;
+  } else if (!vfSampleCleared && vfSample.url) {
+    el.textContent = (vfSample.origin === 'r2' ? 'R2 永久链接' : '公网 URL') + (vfSample.name ? '「' + vfSample.name + '」' : '') + '：' + vfSample.url;
+    el.className = 'font-medium text-sky-600';
+    a.src = vfSample.url;
+  } else {
+    el.textContent = '未设置（选择文件或填入 URL 后试听）';
+    el.className = 'text-slate-400';
+    a.pause(); a.removeAttribute('src');
+  }
+}
+function openVoiceForm(id) {
+  voiceEditId = id || null;
+  vfDescTouched = false; vfPendingLocal = null; vfSampleCleared = false;
+  const v = id ? Core.voiceList().find(x => x.id === id) : null;
+  vfSample = v ? Object.assign({}, v.sample) : { url: '', origin: '', name: '' };
+  const form = document.getElementById('voice-form');
+  form.classList.remove('hidden');
+  const set = (fid, val) => document.getElementById(fid).value = val || '';
+  set('vf-name', v && v.name); set('vf-age', v && v.age); set('vf-role', v && v.role); set('vf-intro', v && v.intro);
+  document.getElementById('vf-gender').value = (v && v.gender) || '';
+  ['line', 'rhythm', 'emotion', 'mark', 'avoid'].forEach(k => set('vf-' + k, v && v.features[k]));
+  set('vf-sampletext', v && v.sampleText);
+  set('vf-keywords', v ? v.keywords.join('，') : '');
+  set('vf-desc', v && v.desc);
+  Object.keys(Core.voiceScales()).forEach(k => {
+    const on = !!(v && v.design[k] !== null);
+    document.getElementById('vf-' + k + '-on').checked = on;
+    document.getElementById('vf-' + k).value = on ? v.design[k] : VF_SLIDER_DEF[k];
+    updateVfSliderVal(k);
+  });
+  renderVfEmotions(v ? v.emotions.map(e => Object.assign({}, e)) : []);
+  document.getElementById('vf-file').value = '';
+  set('vf-url', vfSample.url);
+  updateVfSampleState();
+  document.getElementById('voice-form-title').textContent = id ? '编辑音色「' + (v ? v.name : '') + '」' : '新建音色';
+  renderVoices(); // 表单原位插入被编辑行下方并高亮该行
+  form.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+document.getElementById('btn-add-voice').onclick = () => openVoiceForm(null);
+document.getElementById('vf-cancel').onclick = () => { document.getElementById('voice-form').classList.add('hidden'); voiceEditId = null; renderVoices(); };
+/* 字段变化 → 自动重新合成明细（手动改过明细后不再覆盖） */
+['vf-name', 'vf-age', 'vf-role', 'vf-line', 'vf-rhythm', 'vf-emotion', 'vf-mark', 'vf-avoid', 'vf-keywords'].forEach(id => document.getElementById(id).addEventListener('input', vfAutoCompose));
+document.getElementById('vf-gender').addEventListener('change', vfAutoCompose);
+Object.keys(VF_SLIDER_DEF).forEach(k => {
+  document.getElementById('vf-' + k + '-on').addEventListener('change', () => { updateVfSliderVal(k); vfAutoCompose(); });
+  document.getElementById('vf-' + k).addEventListener('input', () => { updateVfSliderVal(k); vfAutoCompose(); });
+});
+document.getElementById('vf-desc').addEventListener('input', () => { vfDescTouched = true; });
+document.getElementById('btn-vf-compose').onclick = () => {
+  const c = Core.composeVoiceDesc(collectVoiceForm());
+  if (!c) { UI.toast('暂无可合成的字段：请先填写声线 / 节奏 / 关键词或勾选基础设计滑杆', 'error'); return; }
+  document.getElementById('vf-desc').value = c;
+  vfDescTouched = false;
+  UI.toast('已按字段重新合成明细', 'success');
+};
+/* 本地 MP3：仅本页试听，保存音色时才上传 R2 */
+document.getElementById('vf-file').onchange = ev => {
+  const file = ev.target.files[0];
+  ev.target.value = '';
+  if (!file) return;
+  if (!/^audio\//.test(file.type) && !/\.(mp3|wav|ogg|m4a|aac|flac)$/i.test(file.name)) { UI.toast('请选择音频文件（MP3 / WAV / OGG / M4A 等）', 'error'); return; }
+  if (file.size > 4 * 1024 * 1024) { UI.toast('音频超过 4MB 上限，请压缩或截取一段试音（10-30 秒即可）', 'error'); return; }
+  const reader = new FileReader();
+  reader.onload = () => {
+    vfPendingLocal = { dataUrl: String(reader.result), name: file.name };
+    vfSampleCleared = false;
+    updateVfSampleState();
+    UI.toast('已选择本地试音文件，可先试听；保存音色时上传 R2', 'success');
+  };
+  reader.onerror = () => UI.toast('音频读取失败', 'error');
+  reader.readAsDataURL(file);
+};
+document.getElementById('btn-vf-url-play').onclick = () => {
+  const u = document.getElementById('vf-url').value.trim();
+  if (!/^https?:\/\//.test(u)) { UI.toast('请填写 http(s) 公网音频 URL', 'error'); return; }
+  const a = document.getElementById('vf-audio');
+  a.src = u;
+  a.play().catch(() => UI.toast('试听失败：链接可能不可访问或不是音频直链', 'error'));
+};
+document.getElementById('btn-vf-sample-clear').onclick = () => {
+  vfPendingLocal = null; vfSampleCleared = true;
+  document.getElementById('vf-url').value = '';
+  document.getElementById('vf-file').value = '';
+  updateVfSampleState();
+};
+document.getElementById('vf-save').onclick = async ev => {
+  const btn = ev.currentTarget;
+  const entry = collectVoiceForm();
+  if (!entry.name) { UI.toast('请输入音色名称', 'error'); return; }
+  if (!entry.desc) entry.desc = Core.composeVoiceDesc(entry);
+  if (!entry.desc) { UI.toast('音色明细提示词为空：填写声音特征等字段自动合成，或直接填写明细', 'error'); return; }
+  const urlInput = document.getElementById('vf-url').value.trim();
+  let sample = vfSampleCleared ? { url: '', origin: '', name: '' } : Object.assign({}, vfSample);
+  UI.busy(btn, true, '保存中…');
+  try {
+    if (vfPendingLocal) {
+      const m = await Core.transferMedia(vfPendingLocal.dataUrl, { projectId: 'voices', kind: 'voice' });
+      if (!m.ok) { UI.toast('MP3 上传 R2 失败：' + (m.skipped ? '请先登录驾驶舱启用云端存储' : m.error), 'error'); return; }
+      sample = { url: m.url, origin: 'r2', name: vfPendingLocal.name };
+    } else if (!vfSampleCleared && urlInput && urlInput !== vfSample.url) {
+      if (!/^https?:\/\//.test(urlInput)) { UI.toast('样本 URL 须为 http(s) 公网音频直链', 'error'); return; }
+      const m = await Core.transferMedia(urlInput, { projectId: 'voices', kind: 'voice' });
+      sample = { url: m.url, origin: m.ok ? 'r2' : 'url', name: '' };
+      if (!m.ok && !m.skipped) UI.toast('样本转存 R2 失败，已保留原 URL：' + m.error, 'error');
+    } else if (!vfSampleCleared && !urlInput && vfSample.url) {
+      sample = { url: '', origin: '', name: '' }; // URL 输入被清空 = 移除样本（旧 R2 文件由 saveVoice 入清理队列）
+    }
+    entry.sample = sample;
+    const r = Core.saveVoice(entry);
+    document.getElementById('voice-form').classList.add('hidden'); voiceEditId = null; fill();
+    UI.toast('音色已保存' + (r.migrated ? '，同步更新 ' + r.migrated + ' 个项目的引用' : ''), 'success');
+  } catch (e) { UI.toast(e.message, 'error'); }
+  finally { UI.busy(btn, false); }
 };
 
 /* ========== AI 配置 ========== */

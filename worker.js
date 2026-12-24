@@ -175,15 +175,15 @@ const MEDIA_CORS = {
 };
 const mediaJson = (obj, status = 200) => json(obj, status, MEDIA_CORS);
 const MEDIA_MAX_BYTES = 150 * 1024 * 1024; // 单文件上限 150MB（45s 720p 视频远小于此）
-const MEDIA_KINDS = ['image', 'video', 'character', 'product', 'storyboard'];
-const MEDIA_EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg', 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' };
+const MEDIA_KINDS = ['image', 'video', 'character', 'product', 'storyboard', 'voice'];
+const MEDIA_EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg', 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov', 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/wave': 'wav', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/aac': 'aac', 'audio/flac': 'flac', 'audio/webm': 'weba' };
 
 /* 按 URL 路径扩展名推断类型（content-type 缺失 / octet-stream 时兜底） */
 function mediaTypeFromUrl(u, kind) {
-  const m = String(u).split('?')[0].match(/\.(png|jpe?g|webp|gif|svg|mp4|mov|webm)$/i);
+  const m = String(u).split('?')[0].match(/\.(png|jpe?g|webp|gif|svg|mp4|mov|webm|mp3|wav|ogg|m4a|aac|flac)$/i);
   const ext = m ? m[1].toLowerCase() : '';
-  const map = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' };
-  return map[ext] || (kind === 'video' ? 'video/mp4' : 'image/png');
+  const map = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac' };
+  return map[ext] || (kind === 'voice' ? 'audio/mpeg' : kind === 'video' ? 'video/mp4' : 'image/png');
 }
 
 async function handleMediaTransfer(request, env) {
@@ -202,7 +202,7 @@ async function handleMediaTransfer(request, env) {
     const m = body.dataUrl.match(/^data:([^;,]+);base64,([\s\S]+)$/);
     if (!m) return mediaJson({ error: 'dataUrl 格式不合法（须 base64 编码）' }, 400);
     contentType = m[1].toLowerCase();
-    if (!/^(image|video)\//.test(contentType)) return mediaJson({ error: '仅支持图片或视频文件' }, 400);
+    if (!/^(image|video|audio)\//.test(contentType)) return mediaJson({ error: '仅支持图片、视频或音频文件' }, 400);
     let bin;
     try { bin = atob(m[2]); } catch (e) { return mediaJson({ error: 'base64 解码失败' }, 400); }
     if (bin.length > MEDIA_MAX_BYTES) return mediaJson({ error: '文件超过 150MB 上限' }, 413);
@@ -221,7 +221,7 @@ async function handleMediaTransfer(request, env) {
     contentType = String(upstream.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
     const len = Number(upstream.headers.get('content-length')) || 0;
     if (len > MEDIA_MAX_BYTES) return mediaJson({ error: '源文件超过 150MB 上限' }, 413);
-    if (contentType && !/^(image|video)\//.test(contentType) && contentType !== 'application/octet-stream') {
+    if (contentType && !/^(image|video|audio)\//.test(contentType) && contentType !== 'application/octet-stream') {
       return mediaJson({ error: '源地址返回的不是媒体文件（' + contentType + '），链接可能已过期' }, 502);
     }
     if (!contentType || contentType === 'application/octet-stream') contentType = mediaTypeFromUrl(src, kind);
@@ -252,7 +252,7 @@ async function handleMediaTransfer(request, env) {
     return mediaJson({ error: '请提供 url（http(s) 媒体直链）或 dataUrl（base64）' }, 400);
   }
 
-  const ext = MEDIA_EXT[contentType] || (kind === 'video' ? 'mp4' : 'png');
+  const ext = MEDIA_EXT[contentType] || (kind === 'voice' ? 'mp3' : kind === 'video' ? 'mp4' : 'png');
   const rand = crypto.randomUUID().replace(/-/g, '').slice(0, 16);
   const key = 'media/' + projectId + '/' + kind + '-' + Date.now().toString(36) + '-' + rand + '.' + ext;
   const obj = await env.MEDIA.put(key, payload, {

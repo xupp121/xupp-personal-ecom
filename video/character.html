@@ -81,7 +81,7 @@
             <label class="block min-w-0 sm:col-span-2" data-name="appearance-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="appearance-text">外形描述（写得越具体，定妆图越稳定）</span><textarea id="f-appearance" rows="3" placeholder="如：黑色短发、圆脸、穿亮黄色卫衣，活泼有亲和力" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="appearance-input"></textarea></label>
           </div>
           <div class="grid gap-3 sm:grid-cols-3" data-name="voice-row">
-            <label class="block min-w-0" data-name="voice-type-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="voice-type-text">声音设定（音色）</span><select id="f-voice-type" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="voice-type-select"></select></label>
+            <label class="block min-w-0" data-name="voice-type-label"><span class="mb-1 flex items-center gap-2 text-xs font-medium text-slate-600" data-name="voice-type-text">声音设定（音色）<a href="settings.html#voices" class="text-[11px] font-normal text-sky-600 hover:underline" data-name="voice-lib-link">管理音色库</a></span><select id="f-voice-type" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="voice-type-select"></select></label>
             <label class="block min-w-0 sm:col-span-2" data-name="voice-desc-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="voice-desc-text">音色明细提示词（自动并入视频提示词与导出配音清单）</span><textarea id="f-voice-desc" rows="2" placeholder="如：青年女声，柔和温润，音色清甜不尖，语速舒缓，轻声叙述，呼吸自然，像耳边低语" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="voice-desc-input"></textarea></label>
           </div>
           <button id="btn-more" type="button" class="inline-flex items-center gap-1 justify-self-start text-xs text-slate-500 hover:text-sky-600" data-name="more-toggle"><i data-lucide="chevron-down" id="more-chevron" class="h-3.5 w-3.5 transition-transform" data-name="more-chevron"></i>更多设定（可选：性格气质 / 造型细节）</button>
@@ -335,8 +335,8 @@ function switchChar(id) {
 /* 离页兜底：未失焦的待保存修改在跳转/关页前落库，不丢字 */
 window.addEventListener('pagehide', () => { try { flushSave(); } catch (e) { } });
 
-/* 音色预设：选项来自内置音色库；选中预设自动带出明细提示词（可再手动修改） */
-document.getElementById('f-voice-type').innerHTML = '<option value="">未设置（生成时用通用自然人声）</option>' + VOICE_DEFAULTS.map(v => '<option value="' + v.name + '" data-name="voice-opt-' + v.name + '">' + v.name + '</option>').join('');
+/* 音色预设：选项来自设置页「音色库」（存 D1，可增删改）；选中预设自动带出明细提示词（可再手动修改） */
+document.getElementById('f-voice-type').innerHTML = '<option value="">未设置（生成时用通用自然人声）</option>' + Core.voiceList().map(v => '<option value="' + Core.esc(v.name) + '" data-name="voice-opt">' + Core.esc(v.name) + '</option>').join('');
 document.getElementById('f-voice-type').addEventListener('change', () => {
   const desc = Core.voiceDesc(document.getElementById('f-voice-type').value);
   if (desc) document.getElementById('f-voice-desc').value = desc;
@@ -441,10 +441,10 @@ function recoProfile(r) {
   const head = r.role && !/身份\s*[:：]/.test(d) ? '身份：' + r.role : '';
   return { appearance: r.appearance || '', personality: r.personality || '', details: [head, d].filter(Boolean).join('；') };
 }
-/* 音色推荐：voiceType 只接受内置音色库名称（避免脏值进下拉框）；明细控长 ≤200 字 */
+/* 音色推荐：voiceType 只接受音色库名称（避免脏值进下拉框）；明细控长 ≤200 字 */
 function recoVoice(r) {
   const t = String(r.voiceType || '').trim();
-  const type = VOICE_DEFAULTS.some(v => v.name === t) ? t : '';
+  const type = Core.voiceList().some(v => v.name === t) ? t : '';
   return { type, desc: String(r.voice || '').trim().slice(0, 200) };
 }
 

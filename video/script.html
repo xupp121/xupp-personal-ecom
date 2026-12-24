@@ -45,6 +45,7 @@
       <div class="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5" data-name="narrator-row">
         <label class="flex items-center gap-2 text-xs font-medium text-slate-600" data-name="narrator-label">旁白音色
           <select id="f-narrator-type" class="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs" data-name="narrator-select"></select>
+          <a href="settings.html#voices" class="text-[11px] font-normal text-sky-600 hover:underline" data-name="narrator-lib-link">管理音色库</a>
         </label>
         <input id="f-narrator-desc" type="text" placeholder="音色明细提示词，如：中年男性，低沉醇厚烟嗓，语速中等偏慢，冷静克制，叙事感强" class="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs focus:border-sky-400 focus:outline-none" data-name="narrator-desc-input">
         <span id="narrator-hint" class="w-full text-[11px] leading-4 text-slate-400" data-name="narrator-hint">旁白音色仅在无角色可用时生效（过程展示模式全片旁白 / 项目未建角色）；已建角色的口播与画外音一律使用角色自己的声音设定（页面 3）</span>
@@ -289,8 +290,8 @@ document.getElementById('btn-confirm').onclick = async () => {
 };
 ta.addEventListener('input', renderMeta);
 document.getElementById('f-format').onchange = (ev) => { doc.script.format = ev.target.value; Core.save(doc); };
-/* 旁白音色：预设来自内置音色库，选中自动带出明细；明细可手动改，改动即保存 */
-document.getElementById('f-narrator-type').innerHTML = '<option value="">未设置（通用自然人声）</option>' + VOICE_DEFAULTS.map(v => '<option value="' + v.name + '" data-name="narrator-opt-' + v.name + '">' + v.name + '</option>').join('');
+/* 旁白音色：预设来自设置页「音色库」（存 D1，可增删改），选中自动带出明细；明细可手动改，改动即保存 */
+document.getElementById('f-narrator-type').innerHTML = '<option value="">未设置（通用自然人声）</option>' + Core.voiceList().map(v => '<option value="' + Core.esc(v.name) + '" data-name="narrator-opt">' + Core.esc(v.name) + '</option>').join('');
   function saveNarratorVoice() {
     if (!doc) return;
     doc.script.narratorVoice = { type: document.getElementById('f-narrator-type').value, desc: document.getElementById('f-narrator-desc').value.trim() };

@@ -65,8 +65,8 @@ const STYLE_DEFAULTS = [
   { name: '萌系', desc: '可爱萌系风格：圆润柔和造型，明亮糖果色，大眼睛Q版比例，柔软材质与毛绒质感，光线明快均匀，氛围轻松治愈，避免写实恐怖元素' }
 ];
 const STYLES = STYLE_DEFAULTS.map(d => d.name);
-/* 配音 skill 内置库：音色身份归角色/旁白，情绪归镜头，环境音归场景；
- * 组装提示词时按镜头裁剪拼装（情绪只取 1 个、一镜一说话人），不整段堆砌 */
+/* 配音 skill 内置音色种子：首次使用迁入音色库（prefs.voices，随 D1 同步），之后以库为准可增删改；
+ * 音色身份归角色/旁白，情绪归镜头，环境音归场景；组装提示词时按镜头裁剪拼装（情绪只取 1 个、一镜一说话人） */
 const VOICE_DEFAULTS = [
   { name: '沉稳男声', desc: '中年男性，低沉醇厚烟嗓，轻微磁性，语速中等偏慢，冷静克制，叙事感强，平缓讲述故事，轻微换气，情绪内敛，不夸张' },
   { name: '少年男声', desc: '18岁少年男声，清澈明亮，干净有朝气，语速稍快，情绪饱满，自然对话感，轻微少年沙哑，真实说话感，无朗读腔' },
@@ -81,6 +81,14 @@ const VOICE_DEFAULTS = [
 const VOICE_BASE = '人声干净，无杂音，无喷麦，立体声，自然呼吸感，轻微停顿，偶尔轻微换气，真实口语，不是朗读，不生硬，无机械AI音，采样率48000Hz，清晰人声';
 /* 音频负面词：防止 AI 电音、机械音、朗读腔；只禁与画面无关的突兀音效，不禁正常动作/场景音效 */
 const VOICE_NEG = '机械音，AI电子音，生硬朗读，断句错误，喷麦，杂音，电流噪音，回声过大，音调忽高忽低，唱歌，与画面无关的突兀音效，尖锐刺耳，语速忽快忽慢，机器人合成感';
+/* 音色「声音基础设计」滑杆刻度：null = 未启用（不参与明细合成）；启用后取值自动写入音色明细提示词 */
+const VOICE_DESIGN_SCALES = {
+  pitch: { label: '音区位置', options: ['偏低', '中低', '中', '中高', '偏高'], phrase: v => '音区' + v },
+  timbre: { label: '音质倾向', options: ['清亮', '柔和', '暗哑', '厚实', '轻薄'], phrase: v => '音质' + v },
+  resonance: { label: '共鸣结构', options: ['鼻腔', '口腔', '胸腔', '混合'], phrase: v => v + '共鸣为主' },
+  articulation: { label: '咬字方式', options: ['松弛', '自然', '清晰', '颗粒感'], phrase: v => '咬字' + v },
+  accent: { label: '口音倾向', options: ['无明显口音', '轻微地域感', '明显口音'], phrase: v => v }
+};
 /* 动作音效模板：画面可见动作与物体交互的同步真实音效，音量低于人声但清晰可辨 */
 const SFX_BASE = '动作音效：画面中每个可见动作与物体交互都配时间点严格同步的真实音效，按实际画面匹配（如脚步与衣物摩擦、拿取/放下/轻放碰撞、开合瓶盖与撕开包装、倾倒液体与搅拌、切割揉捏、擦拭按压、开关门窗），材质声真实可辨（玻璃/陶瓷/金属/木料/液体/织物各不相同），音量低于人声但清晰可辨，不添加画面外音源';
 /* 情绪台词库：每镜只选 1 个核心情绪，多了 AI 声音容易崩坏 */
@@ -100,16 +108,16 @@ const AMBIENT_DEFAULTS = [
   { key: '古风山林', match: /山林|林间|古风|竹林|溪|山间|庭院|古代/, desc: '林间风声，鸟叫，溪水微弱流动声，音量低' }
 ];
 const AMBIENT_FALLBACK = '贴合画面场景的真实环境底噪，自然持续';
-/* fdai 内置视频模型（种子目录）：计费与约束按官方备注；maxImages 0 = 未注明
+/* fdai 内置视频模型（种子目录）：计费与约束按官方备注；maxImages 0 = 未注明；maxAudios 0 = 不支持音频
  * 实际生效目录存 prefs.videoModels，可在设置页「视频模型目录」增删改 */
 const VIDEO_MODELS_DEFAULT = [
-  { id: 'grok_video_1.0-720p-15s', price: 0.75, billing: 'call', minDuration: 4, maxDuration: 10, maxImages: 0, requiresImage: false, note: 'Grok 1.0 · 720p：单图15s、多图10s，实际只出10秒；本系统带参考图，按 10s 上限' },
-  { id: 'grok_video_1.5-720p-15s', price: 1.3, billing: 'call', minDuration: 4, maxDuration: 15, maxImages: 5, requiresImage: true, note: 'Grok 1.5 · 720p：仅图生视频，最多 5 张参考图（grok-video2 分组只能参考 1 张）' },
-  { id: 'grok_video_1.5-720p-fast-15s', price: 0.9, billing: 'call', minDuration: 4, maxDuration: 15, maxImages: 7, requiresImage: false, note: 'Grok 1.5 fast · 720p：文生视频 / 图生视频，最多 7 张参考图' },
-  { id: 'happywan-720p', price: 0.2741, billing: 'second', minDuration: 4, maxDuration: 45, maxImages: 50, requiresImage: false, note: 'happywan · 720p：普通分组 2-45s / 官分组 4-45s，50图10视频10音频；按秒计费' },
-  { id: 'kling4.0', price: 1.3, billing: 'call', minDuration: 4, maxDuration: 10, maxImages: 10, requiresImage: false, note: '可灵 4.0 · 720p：4-10s，10 图' },
-  { id: 'minimax_h3_flash-fg-903-768p', price: 0.049, billing: 'second', minDuration: 4, maxDuration: 15, maxImages: 9, requiresImage: false, note: 'MiniMax H3 原生快速版 · 768p：峰谷价，9图3音频；时长未注明，暂按 4-15s，以 API 为准' },
-  { id: 'minimax_h3-903-768p', price: 0.12, billing: 'second', minDuration: 4, maxDuration: 15, maxImages: 9, requiresImage: false, note: 'MiniMax H3 漫剧电商优化版 · 768p：9图3视频3音频；按秒计费；时长未注明，暂按 4-15s，以 API 为准' }
+  { id: 'grok_video_1.0-720p-15s', price: 0.75, billing: 'call', minDuration: 4, maxDuration: 10, maxImages: 0, maxAudios: 0, requiresImage: false, note: 'Grok 1.0 · 720p：单图15s、多图10s，实际只出10秒；本系统带参考图，按 10s 上限' },
+  { id: 'grok_video_1.5-720p-15s', price: 1.3, billing: 'call', minDuration: 4, maxDuration: 15, maxImages: 5, maxAudios: 0, requiresImage: true, note: 'Grok 1.5 · 720p：仅图生视频，最多 5 张参考图（grok-video2 分组只能参考 1 张）' },
+  { id: 'grok_video_1.5-720p-fast-15s', price: 0.9, billing: 'call', minDuration: 4, maxDuration: 15, maxImages: 7, maxAudios: 0, requiresImage: false, note: 'Grok 1.5 fast · 720p：文生视频 / 图生视频，最多 7 张参考图' },
+  { id: 'happywan-720p', price: 0.2741, billing: 'second', minDuration: 4, maxDuration: 45, maxImages: 50, maxAudios: 10, requiresImage: false, note: 'happywan · 720p：普通分组 2-45s / 官分组 4-45s，50图10视频10音频；按秒计费' },
+  { id: 'kling4.0', price: 1.3, billing: 'call', minDuration: 4, maxDuration: 10, maxImages: 10, maxAudios: 0, requiresImage: false, note: '可灵 4.0 · 720p：4-10s，10 图' },
+  { id: 'minimax_h3_flash-fg-903-768p', price: 0.049, billing: 'second', minDuration: 4, maxDuration: 15, maxImages: 9, maxAudios: 3, requiresImage: false, note: 'MiniMax H3 原生快速版 · 768p：峰谷价，9图3音频；时长未注明，暂按 4-15s，以 API 为准' },
+  { id: 'minimax_h3-903-768p', price: 0.12, billing: 'second', minDuration: 4, maxDuration: 15, maxImages: 9, maxAudios: 3, requiresImage: false, note: 'MiniMax H3 漫剧电商优化版 · 768p：9图3视频3音频；按秒计费；时长未注明，暂按 4-15s，以 API 为准' }
 ];
 const HIGH_RISK_WORDS = ['治愈', '根治', '包治', '抗癌', '防癌', '降血压', '降血糖', '治疗', '疗效', '消炎', '杀菌', '减肥', '丰胸', '壮阳', '国家级', '最高级', '最佳', '最好', '第一', '顶级', '绝对', '永久', '神效', '立竿见影', '无副作用', '官方指定', '特供', '专供', '100%有效', '稳赚', '暴富'];
 
@@ -117,7 +125,7 @@ const DEFAULT_PREFS = {
   imgProfiles: [], activeImgProfile: '',
   videoProfiles: [], activeVideoProfile: '',
   aiProfiles: [], activeAiProfile: '',
-  styles: [], videoModels: []
+  styles: [], videoModels: [], voices: []
 };
 /* 每次返回全新默认对象：避免浅拷贝共享数组被 save* 方法原地 push 污染（否则清空数据后会残留幽灵配置） */
 function freshPrefs() {
@@ -561,6 +569,11 @@ const Core = {
         raw.videoModels = VIDEO_MODELS_DEFAULT.map(m => Object.assign({}, m));
         Store.set('alien:prefs', JSON.stringify(raw));
       }
+      // 音色库：首次使用把原内置 8 音色迁为初始条目（仅名称+明细，结构化字段留空）；空数组视为主动清空，不再重种
+      if (!Array.isArray(raw.voices)) {
+        raw.voices = VOICE_DEFAULTS.map((v, i) => ({ id: 'voice-' + (i + 1), name: v.name, desc: v.desc }));
+        Store.set('alien:prefs', JSON.stringify(raw));
+      }
       return Object.assign(freshPrefs(), raw);
     } catch (e) { return freshPrefs(); }
   },
@@ -704,7 +717,8 @@ const Core = {
   activateVideoProfile(id) { const p = this.prefs(); p.activeVideoProfile = id; this.savePrefs(p); },
 
   /* ---------- 视频模型目录（设置页可管理） ---------- */
-  videoModels() { const l = this.prefs().videoModels; return Array.isArray(l) ? l : []; },
+  /* 旧数据缺 maxAudios 时补 0（不支持音频），不改写已存值 */
+  videoModels() { const l = this.prefs().videoModels; return (Array.isArray(l) ? l : []).map(m => (m && m.maxAudios === undefined) ? Object.assign({}, m, { maxAudios: 0 }) : m); },
   saveVideoModel(m) {
     const p = this.prefs();
     if (!Array.isArray(p.videoModels)) p.videoModels = [];
@@ -732,6 +746,113 @@ const Core = {
     const id = (doc && doc.generation && doc.generation.videoModel) || (vp ? (vp.videoMode === 'v1' ? vp.v1Model : vp.videoModel) : '') || '';
     const meta = this.videoModelMeta(id);
     return meta ? meta.maxDuration : 15;
+  },
+
+  /* ---------- 音色库（设置页「音色库」标签页管理，随 prefs 存 D1） ----------
+   * 条目 = 身份档案（性别/年龄/定位/简介）+ 声音特征 + 基础设计滑杆 + 情绪声线表 + 试音文案 + 关键词 + MP3 样本 URL + 明细提示词。
+   * desc（明细提示词）是注入视频提示词【声音设计】段的正文：由结构化字段自动合成，也可手动改写；
+   * 情绪声线表按镜头情绪命中时逐镜叠加；MP3 样本仅供人工试听，不发送给生成模型。 */
+  voiceScales() { return VOICE_DESIGN_SCALES; },
+  /* 条目规范化：补齐缺失字段，不改写已存值；design 各滑杆 null = 未启用 */
+  normVoice(v) {
+    const o = v || {};
+    const f = o.features || {};
+    const d = o.design || {};
+    const s = o.sample || {};
+    const design = {};
+    Object.keys(VOICE_DESIGN_SCALES).forEach(k => {
+      const n = d[k];
+      design[k] = (n === null || n === undefined || n === '') ? null : this.clamp(Math.round(Number(n) || 0), 0, VOICE_DESIGN_SCALES[k].options.length - 1);
+    });
+    return {
+      id: String(o.id || this.uid('voice')),
+      name: String(o.name || '').trim(),
+      gender: String(o.gender || ''),
+      age: String(o.age || '').trim(),
+      role: String(o.role || '').trim(),
+      intro: String(o.intro || '').trim(),
+      features: { line: String(f.line || '').trim(), rhythm: String(f.rhythm || '').trim(), emotion: String(f.emotion || '').trim(), mark: String(f.mark || '').trim(), avoid: String(f.avoid || '').trim() },
+      design,
+      emotions: (Array.isArray(o.emotions) ? o.emotions : []).map(e => ({ name: String((e && e.name) || '').trim(), desc: String((e && e.desc) || '').trim() })).filter(e => e.name && e.desc).slice(0, 12),
+      sampleText: String(o.sampleText || '').trim(),
+      keywords: (Array.isArray(o.keywords) ? o.keywords : []).map(k => String(k || '').trim()).filter(Boolean).slice(0, 12),
+      sample: { url: String(s.url || '').trim(), origin: String(s.origin || ''), name: String(s.name || '').trim() },
+      desc: String(o.desc || '').trim()
+    };
+  },
+  voiceList() { return (this.prefs().voices || []).map(v => this.normVoice(v)).filter(v => v.name); },
+  voiceByName(name) { const n = String(name || '').trim(); return this.voiceList().find(v => v.name === n) || null; },
+  /* 由结构化字段合成明细提示词；全部留空时返回空串（调用方回退手动明细） */
+  composeVoiceDesc(v) {
+    const o = this.normVoice(v);
+    const f = o.features;
+    const genderWord = o.gender === '男' ? '男声' : o.gender === '女' ? '女声' : '';
+    const designParts = [];
+    Object.keys(VOICE_DESIGN_SCALES).forEach(k => {
+      const idx = o.design[k];
+      if (idx !== null) designParts.push(VOICE_DESIGN_SCALES[k].phrase(VOICE_DESIGN_SCALES[k].options[idx]));
+    });
+    const segs = [
+      [genderWord, o.age].filter(Boolean).join('，'),
+      f.line, f.rhythm, f.mark,
+      designParts.join('，'),
+      f.emotion,
+      o.keywords.join('，'),
+      f.avoid ? '避免' + f.avoid.replace(/^避免[:：]?/, '') : ''
+    ].filter(Boolean);
+    return segs.length ? segs.join('；') + '。' : '';
+  },
+  /* 保存（新建/编辑）：改名或改明细时同步迁移项目引用——角色/旁白按名称引用音色，
+   * 未手动改过的明细副本跟随库更新，手动改过的保留（与视觉风格改名迁移同一口径） */
+  saveVoice(v) {
+    const entry = this.normVoice(v);
+    if (!entry.name) throw new Error('请输入音色名称');
+    if (entry.name.length > 12) throw new Error('音色名称不超过 12 个字');
+    if (!entry.desc) throw new Error('音色明细提示词为空：请填写声音特征等字段自动合成，或直接填写明细');
+    const p = this.prefs();
+    if (!Array.isArray(p.voices)) p.voices = [];
+    const idx = p.voices.findIndex(x => x && x.id === entry.id);
+    if (p.voices.some(x => x && x.name === entry.name && x.id !== entry.id)) throw new Error('音色「' + entry.name + '」已存在');
+    const old = idx >= 0 ? this.normVoice(p.voices[idx]) : null;
+    if (idx >= 0) p.voices[idx] = entry; else p.voices.push(entry);
+    this.savePrefs(p);
+    let migrated = 0;
+    if (old && (old.name !== entry.name || old.desc !== entry.desc)) {
+      NB.keys('alien:project:').forEach(k => {
+        const d = this.load(k.slice(14));
+        if (!d) return;
+        let touched = false;
+        const fix = vc => {
+          if (!vc || vc.type !== old.name) return;
+          vc.type = entry.name;
+          if (!vc.desc || vc.desc === old.desc) vc.desc = entry.desc;
+          touched = true;
+        };
+        (d.characters || []).forEach(c => fix(c.voice));
+        if (d.character) fix(d.character.voice);
+        if (d.script) fix(d.script.narratorVoice);
+        if (touched) { this.save(d); migrated++; }
+      });
+    }
+    // 样本被替换/清除：旧 R2 文件入清理队列（fire-and-forget，内部引用检查防误删）
+    if (old && old.sample.url && old.sample.url !== entry.sample.url) this.cleanupMedia([old.sample.url]);
+    return { voice: entry, migrated };
+  },
+  deleteVoice(id) {
+    const p = this.prefs();
+    const old = (p.voices || []).find(x => x && x.id === id);
+    p.voices = (p.voices || []).filter(x => x && x.id !== id);
+    this.savePrefs(p);
+    if (old && old.sample && old.sample.url) this.cleanupMedia([old.sample.url]);
+    return p.voices;
+  },
+  /* 镜头情绪命中音色情绪声线表时，返回该音色的专属声线变化（叠加进该镜配音提示词） */
+  voiceEmotionDesc(typeName, emotionName) {
+    const e = String(emotionName || '').trim();
+    if (!e) return '';
+    const v = this.voiceByName(typeName);
+    const row = v && v.emotions.find(x => x.name === e);
+    return row ? row.desc : '';
   },
 
   /* ---------- 工具 ---------- */
@@ -826,7 +947,7 @@ const Core = {
     const isData = u.startsWith('data:');
     if (!isData && !/^https?:\/\//i.test(u)) return { url: u, ok: false, skipped: true };
     if (!isData && /\.m3u8(\?|$)/i.test(u)) return { url: u, ok: false, skipped: true };
-    if (isData && u.length > 6 * 1024 * 1024) return { url: u, ok: false, error: '本机图片过大（>6MB），无法转存，请压缩后重试' };
+    if (isData && u.length > 6 * 1024 * 1024) return { url: u, ok: false, error: '本机文件过大（>6MB），无法上传，请压缩后重试' };
     try {
       const payload = isData ? { dataUrl: u } : { url: u };
       payload.projectId = mt.projectId || '';
@@ -939,6 +1060,7 @@ const Core = {
         if (s.video && s.video.prevUrl) urls.add(s.video.prevUrl);
       });
     });
+    this.voiceList().forEach(v => { if (v.sample.url) urls.add(v.sample.url); }); // 音色试音样本（存 prefs，不在项目文档里）
     return urls;
   },
   /* 入队并尽力立即清理（fire-and-forget 调用，内部吞错留痕） */
@@ -1802,7 +1924,7 @@ const Core = {
     return (cast[0] && cast[0].name) || (chars[0] && chars[0].name) || (doc.character && doc.character.name) || '主播';
   },
   /* ---------- 配音 skill：音色 / 情绪 / 环境音组装 ---------- */
-  voiceDesc(name) { const v = VOICE_DEFAULTS.find(x => x.name === name); return v ? v.desc : ''; },
+  voiceDesc(name) { const v = this.voiceByName(name); return v ? v.desc : ''; },
   emotionDesc(name) { const e = EMOTION_DEFAULTS.find(x => x.name === name); return e ? e.desc : ''; },
   /* 环境音：镜头手动填写优先，否则按画面描述关键词匹配，兜底安静背景 */
   ambientFor(shot) {
@@ -1824,11 +1946,11 @@ const Core = {
     if (sp) {
       const v = sp.voice || {};
       const desc = String(v.desc || '').trim() || this.voiceDesc(v.type);
-      return { who: sp.name || '角色', kind: 'dialogue', desc: desc || '自然真实人声，符合角色年龄与性别，真实说话感' };
+      return { who: sp.name || '角色', kind: 'dialogue', type: v.type || '', desc: desc || '自然真实人声，符合角色年龄与性别，真实说话感' };
     }
     const nv = (doc.script && doc.script.narratorVoice) || {};
     const desc = String(nv.desc || '').trim() || this.voiceDesc(nv.type);
-    return { who: '旁白', kind: 'narration', desc: desc || '自然真实旁白人声，叙事感强，平缓讲述' };
+    return { who: '旁白', kind: 'narration', type: nv.type || '', desc: desc || '自然真实旁白人声，叙事感强，平缓讲述' };
   },
   /* 本镜完整配音提示词：音色锚点 + 情绪 + 对话/旁白措辞 + 基础模板 + 环境音 + 动作音效 + 自动配乐 + 音量层次 + 负面词
    * 供视频提示词【声音设计】段与导出配音清单共用；无台词镜头返回空串 */
@@ -1836,8 +1958,11 @@ const Core = {
     if (!shot || !String(shot.dialogue || '').trim()) return '';
     const a = this.shotVoiceAnchor(doc, shot);
     const parts = [a.desc];
+    /* 情绪：通用情绪库 + 所选音色情绪声线表命中项叠加（音色专属变化优先描述） */
+    const vEmo = this.voiceEmotionDesc(a.type, shot.emotion);
     const emo = this.emotionDesc(shot.emotion);
-    if (emo) parts.push('本镜情绪：' + emo);
+    const merged = [vEmo, emo].filter(Boolean).join('；');
+    if (merged) parts.push('本镜情绪：' + merged);
     parts.push(a.kind === 'dialogue' ? '像真人面对面说话，不是念稿子' : '叙事感强，平缓讲述故事');
     parts.push(VOICE_BASE);
     parts.push('环境音：' + this.ambientFor(shot) + '，环境音真实持续、清晰可辨，音量低于人声');

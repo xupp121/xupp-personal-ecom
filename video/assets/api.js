@@ -804,7 +804,10 @@ ${charReq}
     const excludeReq = exclude.length
       ? '\n8. 已有候选角色：' + exclude.join('、') + '。本批必须推荐全新角色，姓名严禁与已有候选重复；并在身份定位、年龄段、气质路线、造型风格上与已有候选明显差异化，提供不同路线的选角方案供挑选。'
       : '';
-    const voiceReq = '\n7. 每个角色同时推荐音色（供 AI 视频同步配音与后期配音使用）：voiceType 从内置音色库选一个（沉稳男声/少年男声/温柔女声/御姐女声/长辈女声/讲师男声/知性女声/搞怪男声），voice 为 40-80 字音色明细（年龄段/音质/语速/语气/呼吸感），必须与角色年龄、身份、性格匹配；多角色之间音色必须明显区分（性别/年龄/音质），避免同框串音。';
+    const voiceNames = Core.voiceList().map(v => v.name);
+    const voiceReq = voiceNames.length
+      ? '\n7. 每个角色同时推荐音色（供 AI 视频同步配音与后期配音使用）：voiceType 从音色库选一个（' + voiceNames.join('/') + '），voice 为 40-80 字音色明细（年龄段/音质/语速/语气/呼吸感），必须与角色年龄、身份、性格匹配；多角色之间音色必须明显区分（性别/年龄/音质），避免同框串音。'
+      : '\n7. 每个角色同时推荐音色明细（供 AI 视频同步配音与后期配音使用）：voiceType 留空（音色库为空），voice 为 40-80 字音色明细（年龄段/音质/语速/语气/呼吸感），必须与角色年龄、身份、性格匹配；多角色之间音色必须明显区分（性别/年龄/音质），避免同框串音。';
     const infoLine = knowledge
       ? `科普主题：${b.topic || '待定'}；核心知识点：${b.sellingPoints || '未提供'}；目标用户：${b.audience || '大众科普受众'}；账号定位：${b.positioning || '垂直科普知识账号'}`
       : `产品：${b.productName || doc.product.name || '待定'}；卖点：${b.sellingPoints || '未提供'}；题材：${b.topic || '带货短视频'}；目标用户：${b.audience || '大众带货受众'}；账号定位：${b.positioning || '垂直带货账号'}`;
@@ -818,7 +821,7 @@ ${charReq}
 4. 多个角色之间外形差异明显（发型、服装颜色区分），避免同框混淆；性格气质与台词风格匹配。
 5. 每个角色说明推荐理由：为什么适合该选题、目标用户与${knowledge ? '科普讲解的可信度、专业感与亲和力' : '带货转化'}。
 6. 避免广告法极限词与医疗功效宣称。${voiceReq}${excludeReq}
-只输出紧凑单行 JSON 数组（不要缩进换行、不要代码块标记），${people} 个元素，格式 [{"name":"角色姓名","slot":"A","role":"身份定位","appearance":"外貌描述","personality":"性格气质","details":"身份：…；年龄：…岁；身高体型：…；发型：…；面部特征：…；服装：…；鞋子及配饰：…","voiceType":"沉稳男声","voice":"音色明细提示词","reason":"推荐理由"}]。字段字数上限：name≤8字、role≤15字、appearance≤80字、personality≤20字、details≤120字、voiceType≤6字、voice≤80字、reason≤40字。不要其他文字。
+只输出紧凑单行 JSON 数组（不要缩进换行、不要代码块标记），${people} 个元素，格式 [{"name":"角色姓名","slot":"A","role":"身份定位","appearance":"外貌描述","personality":"性格气质","details":"身份：…；年龄：…岁；身高体型：…；发型：…；面部特征：…；服装：…；鞋子及配饰：…","voiceType":"沉稳男声","voice":"音色明细提示词","reason":"推荐理由"}]。字段字数上限：name≤8字、role≤15字、appearance≤80字、personality≤20字、details≤120字、voiceType≤12字、voice≤80字、reason≤40字。不要其他文字。
 剧本正文：\n${(doc.script.text || '（暂无剧本正文，按选题与项目信息设计）').slice(0, 2000)}`;
   },
   /* 第六步：单段视频叙事提示词（与第五步分镜编排段 / 第七步分镜图一一对应）
