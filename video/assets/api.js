@@ -63,7 +63,14 @@ function sseToCompletion(txt) {
 
 const API = {
   imgHeaders() { const p = Core.activeImgProfile(); return { 'Authorization': 'Bearer ' + (p ? p.apiKey : ''), 'Content-Type': 'application/json' }; },
-  videoHeaders() { const p = Core.activeVideoProfile(); return { 'Authorization': 'Bearer ' + (p ? p.apiKey : ''), 'Content-Type': 'application/json' }; },
+  /* 模型级独立 API Key（可选）：配置了走该 Key（同厂商不同分组计价场景），留空回退「视频生成」启用配置的 Key；
+   * 解析收口在 API.videoHeaders(modelId)，提交与轮询共用 */
+  videoHeaders(modelId) {
+    const p = Core.activeVideoProfile();
+    const m = modelId ? Core.videoModelMeta(modelId) : null;
+    const key = (m && String(m.apiKey || '').trim()) || (p ? p.apiKey : '');
+    return { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' };
+  },
   headers() { return this.imgHeaders(); },
   async http(url, opts) {
     let r;
@@ -171,16 +178,16 @@ const API = {
     // images 数组混装图片/音频/视频 URL（上游按扩展名区分类型），音频追加在图片之后；
     // prompt 中 @图片N / @音频N 各按类型独立编号，与实际下发顺序严格一致（是否下发由页面按模型 maxAudios 决定）
     const body = { model: mid, prompt, images: urls.concat(this.httpUrls(audios)), duration: Math.max(1, Math.round(duration || 5)), aspect_ratio: ratio || '16:9' };
-    const b = await this.http(p.baseUrl, { method: 'POST', headers: this.videoHeaders(), body: JSON.stringify(body) });
+    const b = await this.http(p.baseUrl, { method: 'POST', headers: this.videoHeaders(mid), body: JSON.stringify(body) });
     if (!b.task_id) throw new Error('视频接口未返回 task_id');
     return b.task_id;
   },
 
   /* ---------- 任务查询 / 轮询 ---------- */
-  async queryTask(taskId) {
+  async queryTask(taskId, model) {
     const p = Core.activeVideoProfile();
     if (!p) throw new Error('无激活的视频配置');
-    const b = await this.http(p.baseUrl.replace(/\/$/, '') + '/' + encodeURIComponent(taskId), { method: 'GET', headers: this.videoHeaders() });
+    const b = await this.http(p.baseUrl.replace(/\/$/, '') + '/' + encodeURIComponent(taskId), { method: 'GET', headers: this.videoHeaders(model) });
     return this.normalizeTask(b);
   },
   normalizeTask(b) {
@@ -210,12 +217,12 @@ const API = {
   /* 轮询：5s 起步指数退避（5→10→20→30s 封顶），减少长任务的无效请求；
    * 超时返回 status='timeout'（区别于 failed）：任务可能仍在服务端生成，
    * 由调用方保留 taskId 供「恢复查询」续等原任务，避免重新提交重复扣费 */
-  async pollTask(taskId, { onProgress, interval = 5000, maxInterval = 30000, timeout = 600000 } = {}) {
+  async pollTask(taskId, { onProgress, interval = 5000, maxInterval = 30000, timeout = 600000, model = '' } = {}) {
     const t0 = Date.now();
     let wait = interval;
     for (;;) {
       let t;
-      try { t = await this.queryTask(taskId); } catch (e) { t = { status: 'running', progress: 0, url: '', raw: { error: e.message } }; }
+      try { t = await this.queryTask(taskId, model); } catch (e) { t = { status: 'running', progress: 0, url: '', raw: { error: e.message } }; }
       if (onProgress) onProgress(t);
       if (t.status === 'success' || t.status === 'failed') return t;
       if (Date.now() - t0 > timeout) return { status: 'timeout', progress: t.progress || 0, url: '', raw: { error: '轮询超时，任务可能仍在服务端生成，可恢复查询原任务' } };

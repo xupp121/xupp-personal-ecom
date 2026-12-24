@@ -728,8 +728,13 @@ const Core = {
   activateVideoProfile(id) { const p = this.prefs(); p.activeVideoProfile = id; this.savePrefs(p); },
 
   /* ---------- 视频模型目录（设置页可管理） ---------- */
-  /* 旧数据缺 maxAudios 时补 0（不支持音频），不改写已存值 */
-  videoModels() { const l = this.prefs().videoModels; return (Array.isArray(l) ? l : []).map(m => (m && m.maxAudios === undefined) ? Object.assign({}, m, { maxAudios: 0 }) : m); },
+  /* 旧数据缺 maxAudios 时补 0（不支持音频），不改写已存值；
+   * 返回按模型 ID 字母序（忽略大小写、数字自然序），目录列表与生成页下拉共用此顺序；存储顺序不变 */
+  videoModels() {
+    const l = this.prefs().videoModels;
+    return (Array.isArray(l) ? l : []).map(m => (m && m.maxAudios === undefined) ? Object.assign({}, m, { maxAudios: 0 }) : m)
+      .sort((a, b) => String((a && a.id) || '').localeCompare(String((b && b.id) || ''), 'en', { numeric: true, sensitivity: 'base' }));
+  },
   saveVideoModel(m) {
     const p = this.prefs();
     if (!Array.isArray(p.videoModels)) p.videoModels = [];
@@ -2189,7 +2194,8 @@ const Core = {
   },
   passPilot(doc) { doc.pilot.status = 'passed'; doc.pilot.confirmedAt = Date.now(); doc.pilot.shotId = doc.shots.length ? doc.shots[0].id : ''; return this.save(doc); },
   startBatch(doc) { doc.status = 'video_generating'; doc.generation.batchStatus = 'running'; return this.save(doc); },
-  setVideoTask(doc, sid, taskId) { const s = this.shotById(doc, sid); if (s) { s.video.taskId = taskId; s.video.status = 'generating'; this.save(doc); } return doc; },
+  /* taskModel：提交时生效的模型 ID，供轮询/恢复查询解析同一把 Key（模型级独立 Key 场景，提交后换模型不影响续查原任务） */
+  setVideoTask(doc, sid, taskId, taskModel) { const s = this.shotById(doc, sid); if (s) { s.video.taskId = taskId; s.video.taskModel = taskModel || ''; s.video.status = 'generating'; this.save(doc); } return doc; },
   setVideoSuccess(doc, sid, url, extra) {
     const s = this.shotById(doc, sid); if (!s) return doc;
     const old = s.video.url;

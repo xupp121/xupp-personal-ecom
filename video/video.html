@@ -268,14 +268,15 @@ async function runShot(s) {
     if (!(s.video.taskId && s.video.status === 'generating')) {
       setMsg(sid, '提交任务…');
       const taskId = await API.submitVideo({ prompt: promptFor(s), refs: refsFor(s), audios: audiosFor(s).map(it => it.url), duration: s.duration, ratio: doc.basics.ratio, model: shotModel(s) });
-      doc = Core.setVideoTask(doc, sid, taskId);
+      doc = Core.setVideoTask(doc, sid, taskId, shotModel(s));
       render();
     }
     setMsg(sid, '任务 ' + s.video.taskId);
     /* 超时上限按本镜生效模型单镜时长放宽：每秒视频 30 秒轮询预算，最低 10 分钟（45s 长视频约 22.5 分钟） */
     const t = await API.pollTask(s.video.taskId, {
       onProgress: t => setProg(sid, t.status === 'pending' ? '排队中…' : '生成中 ' + (t.progress ? t.progress + '%' : '…')),
-      interval: 5000, timeout: Math.max(600000, (shotMeta(s) ? shotMeta(s).maxDuration : 15) * 30000)
+      interval: 5000, timeout: Math.max(600000, (shotMeta(s) ? shotMeta(s).maxDuration : 15) * 30000),
+      model: s.video.taskModel || shotModel(s) /* 续查用提交时的模型解析 Key（模型级独立 Key），旧任务无记录时回退当前生效模型 */
     });
     if (t.status === 'success' && t.url) {
       setMsg(sid, '转存 R2 中…');
