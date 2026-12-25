@@ -232,7 +232,7 @@ document.getElementById('btn-ai').onclick = async (ev) => {
   const btn = ev.currentTarget;
   try {
     UI.busy(btn, true, 'AI 编剧中…');
-    const raw = await API.aiChat([{ role: 'user', content: API.screenplayPrompt(doc) }]);
+    const raw = await API.aiChat([{ role: 'user', content: API.screenplayPrompt(doc) }], { maxTokens: 4000 }); // 剧本+附录 JSON 较长，显式预算防上游默认上限截断
     let brief = null, text = raw;
     try {
       const obj = API.extractObject(raw);
@@ -253,7 +253,7 @@ document.getElementById('btn-director').onclick = async (ev) => {
   try {
     UI.busy(btn, true, '导演审查中…');
     if (ta.value.trim() !== doc.script.text) doc = Core.saveScriptText(doc, ta.value.trim()); // 审查以编辑区当前内容为准
-    const raw = await API.aiChat([{ role: 'user', content: API.directorReviewPrompt(doc) }]);
+    const raw = await API.aiChat([{ role: 'user', content: API.directorReviewPrompt(doc) }], { maxTokens: 4000 }); // 审查意见+优化稿 JSON 较长，显式预算防截断
     const obj = API.extractObject(raw);
     if (!obj || typeof obj.optimizedScript !== 'string' || !obj.optimizedScript.trim()) throw new Error('AI 未返回优化剧本，请重试');
     const note = { problems: Array.isArray(obj.problems) ? obj.problems : [], optimizedScript: obj.optimizedScript.trim(), changes: Array.isArray(obj.changes) ? obj.changes : [], majorChanges: Array.isArray(obj.majorChanges) ? obj.majorChanges : [], opinion: String(obj.opinion || ''), reviewedAt: Date.now(), adoptedAt: 0 };

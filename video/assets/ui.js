@@ -38,6 +38,7 @@ const UI = {
 <span data-name="header-title-box"><span class="block text-sm font-bold text-slate-800" data-name="header-title">AI 视频工坊</span><span class="block text-[10px] tracking-widest text-sky-600" data-name="header-subtitle">AI VIDEO STUDIO</span></span>
       </a>
       <div class="ml-auto flex flex-wrap items-center gap-2" data-name="header-meta">
+        <span id="ui-error-chip" data-name="error-chip-wrap">${this.errorChipHTML()}</span>
         ${this.storageChipHTML()}
         <a href="list.html" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="header-list-link"><i data-lucide="folder-open" class="h-4 w-4" data-name="header-list-icon"></i>我的项目</a>
         <a href="settings.html" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="header-settings-link"><i data-lucide="settings" class="h-4 w-4" data-name="header-settings-icon"></i>设置</a>
@@ -117,6 +118,38 @@ const UI = {
   },
   closeModal() { const root = document.getElementById('ui-modal-root'); if (root) root.innerHTML = ''; },
 
+  /* ---------- 全局异常提示：logError 即时横幅（不自动消失）+ 页头异常入口 ----------
+   * 任何被系统捕获的异常（AI 截断/空返回、JSON 修复、请求失败、转存失败等）都会：
+   * ① 页面顶部弹琥珀色横幅，写明异常内容，点「查看详情」看完整记录，点「知道了」才消失；
+   * ② 页头出现「异常 N」红色计数，随时可点开回看，不用去设置页翻日志。 */
+  _errSeen: 0,
+  errorChipHTML() {
+    const n = Core.getErrLogs().length;
+    if (!n) return '';
+    return '<button type="button" class="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs text-rose-700 hover:bg-rose-100" data-name="error-chip" title="点击查看异常详情"><i data-lucide="alert-triangle" class="h-3.5 w-3.5" data-name="error-chip-icon"></i>异常 ' + n + '</button>';
+  },
+  refreshErrorChip() { const el = document.getElementById('ui-error-chip'); if (el) { el.innerHTML = this.errorChipHTML(); this.icons(); } },
+  showErrModal() {
+    const logs = Core.getErrLogs().slice().reverse();
+    const rows = logs.length ? logs.map(l => '<div class="rounded-lg border border-slate-100 bg-slate-50/60 px-3 py-2" data-name="errlog-row"><div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-400"><span>' + Core.fmt(l.at) + '</span><span>' + Core.esc(l.page || '') + '</span><span class="font-medium text-rose-600">' + Core.esc(l.scope || '') + '</span></div><div class="mt-0.5 text-xs leading-5 text-slate-700">' + Core.esc(l.message || '') + '</div>' + (l.extra ? '<div class="mt-0.5 break-all text-[10px] leading-4 text-slate-400">' + Core.esc(l.extra) + '</div>' : '') + '</div>').join('') : '<p class="py-6 text-center text-xs text-slate-400">暂无异常记录</p>';
+    this.modal('<h3 class="mb-1 text-sm font-bold text-slate-800">异常详情（最近 ' + logs.length + ' 条，本机记录）</h3><p class="mb-3 text-[11px] leading-4 text-slate-400">写明「已自动重试 / 已修复 / 已保留」的异常系统已自行处理，可放心继续；其余请按提示操作或重试。</p><div class="grid max-h-[55vh] gap-2 overflow-y-auto" data-name="errlog-list">' + rows + '</div><div class="mt-3 flex justify-end"><button type="button" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs text-rose-600 hover:bg-rose-100" data-name="errlog-clear">清空日志</button></div>');
+  },
+  _onError(detail) {
+    this._errSeen++;
+    this.refreshErrorChip();
+    let bar = document.getElementById('ui-error-banner');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'ui-error-banner';
+      bar.setAttribute('data-name', 'error-banner');
+      bar.className = 'fixed left-1/2 top-3 z-50 w-[min(92vw,560px)] -translate-x-1/2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 shadow-lg';
+      document.body.appendChild(bar);
+    }
+    const msg = String(detail && detail.message || '未知异常');
+    bar.innerHTML = '<div class="flex items-start gap-2"><i data-lucide="alert-triangle" class="mt-0.5 h-4 w-4 shrink-0 text-amber-600" data-name="error-banner-icon"></i><div class="min-w-0 flex-1 text-xs leading-5 text-amber-800"><b>检测到异常' + (this._errSeen > 1 ? '（本页第 ' + this._errSeen + ' 次）' : '') + '：</b>' + Core.esc(msg.length > 160 ? msg.slice(0, 160) + '…' : msg) + '<div class="mt-1.5 flex gap-2"><button type="button" class="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-medium text-amber-700 hover:bg-amber-100" data-name="error-banner-detail">查看详情</button><button type="button" class="rounded-lg px-2.5 py-1 text-[11px] text-amber-600 hover:text-amber-800" data-name="error-banner-dismiss">知道了</button></div></div></div>';
+    this.icons();
+  },
+
   needFdaiKey() {
     if (!Core.activeImgProfile()) { this.toast('请先在「设置」页添加并启用图片配置', 'error'); return false; }
     return true;
@@ -151,4 +184,25 @@ const UI = {
     }
     last.set(btn, now);
   }, true);
+})();
+
+/* 全局异常提示接线：Core.logError 广播 → 横幅 + 页头计数；点击统一走事件委托（动态重渲染后仍生效） */
+(function () {
+  if (typeof window === 'undefined') return;
+  window.addEventListener('alien-error', (e) => { try { UI._onError(e.detail); } catch (err) { /* 提示失败不影响主流程 */ } });
+  document.addEventListener('click', (e) => {
+    const t = e.target && e.target.closest ? e.target.closest('[data-name="error-chip"],[data-name="errlog-clear"],[data-name="error-banner-detail"],[data-name="error-banner-dismiss"]') : null;
+    if (!t) return;
+    const name = t.getAttribute('data-name');
+    if (name === 'error-chip' || name === 'error-banner-detail') {
+      if (name === 'error-banner-detail') { const bar = document.getElementById('ui-error-banner'); if (bar) bar.remove(); }
+      UI.showErrModal();
+    } else if (name === 'error-banner-dismiss') {
+      const bar = document.getElementById('ui-error-banner'); if (bar) bar.remove();
+    } else if (name === 'errlog-clear') {
+      Core.clearErrLogs(); UI.refreshErrorChip(); UI.closeModal();
+      const bar = document.getElementById('ui-error-banner'); if (bar) bar.remove();
+      UI.toast('异常日志已清空', 'success');
+    }
+  });
 })();

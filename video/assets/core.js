@@ -952,8 +952,11 @@ const Core = {
     try {
       const list = JSON.parse(localStorage.getItem('alien:errlog') || '[]');
       const page = (typeof location !== 'undefined' && location.pathname || '').split('/').pop() || '';
-      list.push({ at: Date.now(), page, scope: String(scope || ''), message: String(message || '').slice(0, 500), extra: extra ? String(extra).slice(0, 300) : '' });
+      const entry = { at: Date.now(), page, scope: String(scope || ''), message: String(message || '').slice(0, 500), extra: extra ? String(extra).slice(0, 300) : '' };
+      list.push(entry);
       localStorage.setItem('alien:errlog', JSON.stringify(list.slice(-50)));
+      /* 异常即时可见：广播给 UI 层弹持久横幅 + 页头异常计数，不让异常只躺在日志里等用户翻 */
+      if (typeof window !== 'undefined' && window.dispatchEvent && typeof CustomEvent !== 'undefined') window.dispatchEvent(new CustomEvent('alien-error', { detail: entry }));
     } catch (e) { /* 日志失败不影响主流程 */ }
   },
   getErrLogs() { try { return JSON.parse(localStorage.getItem('alien:errlog') || '[]'); } catch (e) { return []; } },

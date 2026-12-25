@@ -501,7 +501,9 @@ async function genRecos(btn) {
   if (!doc.script.text && !doc.idea) { UI.toast('请先在页面 1 选定选题，或在页面 2 生成 / 填写剧本，再推荐角色', 'error'); return; }
   try {
     UI.busy(btn, true, '选角导演推荐中…');
-    const raw = await API.aiChat([{ role: 'user', content: API.characterRecommendPrompt(doc, (doc.charRecos || []).map(r => r.name)) }]);
+    const want = doc.script.format === 'duo' ? 2 : doc.script.format === 'trio' ? 3 : 1;
+    /* 显式输出预算：多角色 JSON 较长，上游默认 max_tokens 不足会截断第 2/3 个对象（截断抢救只剩首个） */
+    const raw = await API.aiChat([{ role: 'user', content: API.characterRecommendPrompt(doc, (doc.charRecos || []).map(r => r.name)) }], { maxTokens: 1000 + want * 800 });
     const arr = API.extractJSON(raw);
     const recos = (Array.isArray(arr) ? arr : []).map((r, i) => ({
       name: String(r.name || '').trim(), role: String(r.role || '').trim(),
@@ -515,11 +517,10 @@ async function genRecos(btn) {
     doc = Core.addCharRecos(doc, recos);
     recoHidden = false;
     renderRecos(); UI.icons();
-    const want = doc.script.format === 'duo' ? 2 : doc.script.format === 'trio' ? 3 : 1;
     const cut = recos.length < want ? '；AI 输出被截断，仅恢复 ' + recos.length + '/' + want + ' 个，可再生成一批补齐' : '';
     UI.toast((fresh
       ? '本批推荐 ' + recos.length + ' 个（新增 ' + fresh + '、同名更新 ' + (recos.length - fresh) + '），候选共 ' + doc.charRecos.length + ' 条'
-      : '本批与已有候选同名，已原位更新；再生成一批会自动避开已有姓名') + cut, 'success');
+      : '本批与已有候选同名，已原位更新；再生成一批会自动避开已有姓名') + cut, cut ? 'error' : 'success');
   } catch (e) { Core.logError('AI推荐角色', e.message); UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
 }
 
