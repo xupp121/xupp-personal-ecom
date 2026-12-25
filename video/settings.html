@@ -810,8 +810,8 @@ document.getElementById('btn-voice-pack').onclick = async () => {
   UI.busy(btn, false);
   const list = Array.isArray(obj) ? obj : (obj && Array.isArray(obj.voices) ? obj.voices : null);
   if (!list || !list.length) { UI.toast('音色包格式异常：应为数组或含 voices 数组', 'error'); return; }
-  const mins = Math.max(1, Math.ceil(list.length / 30)); // 每个样本转存约 1–2 秒，按包大小估算
-  const okc = await UI.confirm({ title: '导入豆包中文音色包？', body: '共 <b>' + list.length + '</b> 个音色，试听样本逐个转存 R2，约需 ' + mins + '–' + mins * 2 + ' 分钟；同名音色自动跳过，中断后重新点击可继续补齐。', ok: '开始导入' });
+  const lo = Math.max(1, Math.ceil(list.length / 60)), hi = Math.max(lo + 1, Math.ceil(list.length / 30)); // 每个样本转存约 1–2 秒，按包大小估算
+  const okc = await UI.confirm({ title: '导入豆包中文音色包？', body: '共 <b>' + list.length + '</b> 个音色，试听样本逐个转存 R2，约需 ' + lo + '–' + hi + ' 分钟；同名音色自动跳过，中断后重新点击可继续补齐。', ok: '开始导入' });
   if (!okc) return;
   await importVoicePack(list, btn);
 };
