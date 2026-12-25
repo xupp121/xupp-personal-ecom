@@ -42,6 +42,7 @@
           <h2 class="flex items-center gap-2 text-sm font-bold text-slate-800"><i data-lucide="users" class="h-4 w-4 text-indigo-600"></i>角色列表</h2>
           <div class="flex items-center gap-1.5" data-name="char-list-actions">
             <button id="btn-recommend" type="button" title="按选题与剧本生成角色推荐" class="inline-flex items-center gap-1 rounded-lg border border-violet-300 bg-violet-50 px-2.5 py-1.5 text-xs font-medium text-violet-700 hover:bg-violet-100" data-name="recommend-btn"><i data-lucide="sparkles" class="h-3.5 w-3.5" data-name="recommend-icon"></i>AI 推荐</button>
+            <button id="btn-import-lib" type="button" title="从设置页角色库导入角色模板（档案 + 音色 + 定妆图），导入时选择角色位" class="inline-flex items-center gap-1 rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100" data-name="import-lib-btn"><i data-lucide="import" class="h-3.5 w-3.5" data-name="import-lib-icon"></i>从角色库导入</button>
             <button id="btn-add-char" type="button" class="inline-flex items-center gap-1 rounded-lg border border-dashed border-slate-300 px-2.5 py-1.5 text-xs text-slate-500 hover:border-indigo-400 hover:text-indigo-600"><i data-lucide="plus" class="h-3.5 w-3.5"></i>添加</button>
           </div>
         </div>
@@ -170,12 +171,14 @@ function currentChar() { return (doc.characters || []).find(c => c.id === curren
 function renderCharList() {
   const chars = doc.characters || [];
   const list = document.getElementById('char-list');
-  list.innerHTML = chars.map(c => {
+  list.innerHTML = chars.map((c, ci) => {
     const active = c.id === currentCharId;
     const imgOk = (c.refImages || []).some(i => /^https?:\/\//.test(i.url || ''));
     const badge = imgOk ? '<span class="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-700">就绪</span>' : '<span class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">缺定妆图</span>';
+    /* 角色位徽标：剧本说话人 角色A/B/C 按列表顺序对应（第 1 个 = 角色A），与第五步分镜清单顺序一致 */
+    const slot = ci < 3 ? '<span class="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600" title="按列表顺序对应剧本说话人：本角色 = 角色' + String.fromCharCode(65 + ci) + '">' + String.fromCharCode(65 + ci) + ' 位</span>' : '';
     return '<div class="flex items-center gap-2 rounded-xl border px-3 py-2.5 ' + (active ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 bg-white') + '">' +
-      '<button data-switch="' + c.id + '" class="flex-1 text-left"><div class="flex items-center gap-2">' + badge + '<span class="text-sm font-medium text-slate-800 truncate">' + Core.esc(c.name || '未命名') + '</span>' +
+      '<button data-switch="' + c.id + '" class="flex-1 text-left"><div class="flex items-center gap-2">' + slot + badge + '<span class="text-sm font-medium text-slate-800 truncate">' + Core.esc(c.name || '未命名') + '</span>' +
       (c.locked ? '<span class="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-700">已锁定</span>' : '') + '</div>' +
       '<div class="mt-0.5 text-xs text-slate-400">' + (c.refImages || []).length + ' 张定妆图</div></button>' +
       (chars.length > 1 ? '<button data-delchar="' + c.id + '" class="rounded-md border border-rose-200 px-2 py-1 text-[10px] text-rose-500 hover:bg-rose-50">删除</button>' : '') +
@@ -359,6 +362,63 @@ document.getElementById('btn-add-char').onclick = () => {
   currentCharId = doc.characters[doc.characters.length - 1].id;
   render(); UI.toast('已添加新角色', 'success');
 };
+
+/* ---------- 从角色库导入：角色位由用户显式选择（剧本说话人 角色A/B/C 按角色列表顺序对应） ---------- */
+function slotLetter(i) { return i < 3 ? String.fromCharCode(65 + i) : ''; }
+function isBlankChar(c) { return !!c && !c.name && !c.locked && !(c.refImages || []).length && !c.profile.appearance && !c.profile.personality && !(c.profile.details || ''); }
+function openImportLib() {
+  flushSave();
+  const lib = Core.charLibList();
+  if (!lib.length) { UI.toast('角色库为空：请先在设置页「角色管理」添加角色模板', 'error'); return; }
+  const chars = doc.characters || [];
+  const blank = chars.length === 1 && isBlankChar(chars[0]);
+  const nextLetter = slotLetter(chars.length);
+  const opts = ['<option value="">' + (blank ? '填入空白角色卡（角色A 位）' : '追加为角色 ' + (chars.length + 1) + (nextLetter ? '（剧本 角色' + nextLetter + ' 说话人）' : '（无剧本说话人位，仅出镜）')) + '</option>']
+    .concat(chars.map((c, i) => '<option value="' + Core.esc(c.id) + '">替换 角色' + (i + 1) + '「' + Core.esc(c.name || '未命名') + '」' + (slotLetter(i) ? '（角色' + slotLetter(i) + ' 位' + (c.locked ? '，已锁定' : '') + '）' : '') + '</option>'));
+  UI.modal(
+    '<h3 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="imp-title"><i data-lucide="import" class="h-4 w-4 text-indigo-600" data-name="imp-title-icon"></i>从角色库导入</h3>' +
+    '<p class="mb-3 text-[11px] leading-4 text-slate-400" data-name="imp-hint">剧本用 角色A/B/C 标注说话人，<b>按角色列表顺序对应</b>（第 1 个 = 角色A，第 2 个 = 角色B…）。先选导入到哪个角色位，再点下方角色的「导入」；导入后是独立的项目副本，修改不影响库。替换会保留该角色的镜头引用，旧定妆图自动清理（库仍引用的不会删）。</p>' +
+    '<div class="mb-3 flex flex-wrap items-center gap-2" data-name="imp-slot-row"><span class="shrink-0 text-xs font-medium text-slate-600" data-name="imp-slot-label">导入到</span><select id="imp-slot" class="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs focus:border-indigo-400 focus:outline-none" data-name="imp-slot-select">' + opts.join('') + '</select></div>' +
+    '<input id="imp-kw" type="text" placeholder="搜索角色库：名称 / 定位 / 简介 / 外形关键词" class="mb-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:border-indigo-400 focus:outline-none" data-name="imp-kw-input">' +
+    '<div id="imp-list" class="grid max-h-[46vh] gap-2 overflow-y-auto" data-name="imp-list"></div>'
+  );
+  const listEl = document.getElementById('imp-list');
+  const renderImp = () => {
+    const kw = document.getElementById('imp-kw').value.trim().toLowerCase().replace(/\s+/g, '');
+    const rows = kw ? lib.filter(c => [c.name, c.role, c.intro, c.profile.appearance, c.voice.type].join(' ').toLowerCase().replace(/\s+/g, '').includes(kw)) : lib;
+    if (!rows.length) { listEl.innerHTML = '<p class="py-3 text-center text-xs text-slate-400" data-name="imp-empty">没有匹配的角色，换个关键词试试</p>'; return; }
+    listEl.innerHTML = rows.map(c => {
+      const meta = [c.gender, c.age, c.role].filter(Boolean).join(' · ');
+      const thumbs = c.refImages.slice(0, 3).map(im => '<img src="' + Core.esc(im.url) + '" alt="" class="h-10 w-10 rounded-md border border-slate-200 object-cover" loading="lazy">').join('');
+      return '<div class="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2" data-name="imp-row">' +
+        (thumbs ? '<div class="flex shrink-0 gap-1">' + thumbs + '</div>' : '') +
+        '<div class="min-w-0 flex-1"><div class="flex flex-wrap items-center gap-1.5"><span class="text-[13px] font-medium text-slate-800">' + Core.esc(c.name) + '</span>' +
+        (c.pinned ? '<span class="rounded-full border border-amber-300 bg-amber-50 px-1.5 text-[10px] text-amber-600">置顶</span>' : '') +
+        (meta ? '<span class="text-[11px] text-slate-500">' + Core.esc(meta) + '</span>' : '') +
+        (c.voice.type ? '<span class="rounded-full border border-sky-200 bg-sky-50 px-1.5 text-[10px] text-sky-600">音色：' + Core.esc(c.voice.type) + '</span>' : '') +
+        '<span class="text-[10px] text-slate-400">' + c.refImages.length + ' 张定妆图</span></div>' +
+        (c.intro || c.profile.appearance ? '<p class="mt-0.5 truncate text-[11px] text-slate-400" title="' + Core.esc(c.intro || c.profile.appearance) + '">' + Core.esc(c.intro || c.profile.appearance) + '</p>' : '') +
+        '</div><button data-imp="' + Core.esc(c.id) + '" class="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-indigo-700" data-name="imp-btn">导入</button></div>';
+    }).join('');
+    listEl.querySelectorAll('[data-imp]').forEach(b => b.onclick = () => doImport(b.dataset.imp));
+  };
+  const doImport = (libId) => {
+    const entry = lib.find(c => c.id === libId);
+    if (!entry) return;
+    const targetId = document.getElementById('imp-slot').value;
+    try {
+      const r = Core.importCharLib(doc, entry, targetId);
+      doc = r.doc; currentCharId = r.charId;
+      UI.closeModal(); render(); UI.stepper(doc, 3);
+      const idx = doc.characters.findIndex(c => c.id === r.charId);
+      const letter = slotLetter(idx);
+      UI.toast((targetId ? '已替换为' : '已导入') + '「' + entry.name + '」：角色' + (idx + 1) + (letter ? '（剧本 角色' + letter + ' 说话人）' : '（仅出镜）') + '，档案 / 音色 / 定妆图已带入', 'success');
+    } catch (e) { Core.logError('角色库导入', e.message); UI.toast(e.message, 'error'); }
+  };
+  document.getElementById('imp-kw').addEventListener('input', renderImp);
+  renderImp();
+}
+document.getElementById('btn-import-lib').onclick = openImportLib;
 
 /* ---------- AI 推荐角色（选角导演）：基于选题 + 剧本 + 人物设定 + 口播人数 ---------- */
 /* 按角色位分组（slot A/B/C）；旧数据无 slot 时按姓名各自成组，行为退化为逐个添加 */

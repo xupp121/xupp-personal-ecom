@@ -125,7 +125,7 @@ const DEFAULT_PREFS = {
   imgProfiles: [], activeImgProfile: '',
   videoProfiles: [], activeVideoProfile: '',
   aiProfiles: [], activeAiProfile: '',
-  styles: [], videoModels: [], voices: []
+  styles: [], videoModels: [], voices: [], characters: []
 };
 /* 每次返回全新默认对象：避免浅拷贝共享数组被 save* 方法原地 push 污染（否则清空数据后会残留幽灵配置） */
 function freshPrefs() {
@@ -943,6 +943,15 @@ const Core = {
     // 编辑表单不含置顶状态：未显式传入时保留原置顶，避免编辑名称/明细把置顶冲掉
     if (old && v && v.pinned === undefined) { entry.pinned = old.pinned; entry.pinnedAt = old.pinnedAt; }
     if (idx >= 0) p.voices[idx] = entry; else p.voices.push(entry);
+    // 全局角色库的音色引用同步迁移：改名跟随，未手动改过的明细副本跟随更新（与项目引用同一口径）
+    if (old && (old.name !== entry.name || old.desc !== entry.desc)) {
+      (p.characters || []).forEach(c => {
+        const vc = c && c.voice;
+        if (!vc || vc.type !== old.name) return;
+        vc.type = entry.name;
+        if (!vc.desc || vc.desc === old.desc) vc.desc = entry.desc;
+      });
+    }
     this.savePrefs(p);
     let migrated = 0;
     if (old && (old.name !== entry.name || old.desc !== entry.desc)) {
@@ -991,6 +1000,83 @@ const Core = {
     const v = this.voiceByName(typeName);
     const row = v && v.emotions.find(x => x.name === e);
     return row ? row.desc : '';
+  },
+
+  /* ---------- 全局角色库（设置页「角色管理」；存 prefs.characters → D1） ----------
+   * 跨项目复用的角色模板：身份档案（性别/年龄/定位/简介）+ 外形/性格/造型细节 + 音色设定 + 参考图 URL。
+   * 与项目内角色档案（doc.characters）相互独立：库是模板源，项目保留自己的副本，删库条目不影响项目；
+   * 参考图转存 R2 只存 URL（projectId:'charlib'）；置顶角色排最前（可多个，最近置顶在最上）。 */
+  normCharLib(c) {
+    const o = c || {};
+    const pf = o.profile || {};
+    const vc = o.voice || {};
+    return {
+      id: String(o.id || this.uid('char')),
+      name: String(o.name || '').trim(),
+      gender: String(o.gender || ''),
+      age: String(o.age || '').trim(),
+      role: String(o.role || '').trim(),
+      intro: String(o.intro || '').trim(),
+      profile: { appearance: String(pf.appearance || '').trim(), personality: String(pf.personality || '').trim(), details: String(pf.details || '').trim() },
+      voice: { type: String(vc.type || '').trim(), desc: String(vc.desc || '').trim() },
+      refImages: (Array.isArray(o.refImages) ? o.refImages : []).map(i => ({
+        id: String((i && i.id) || this.uid('img')),
+        url: String((i && i.url) || '').trim(),
+        name: String((i && i.name) || '').trim(),
+        transferred: !!(i && i.transferred),
+        srcUrl: String((i && i.srcUrl) || ''),
+        createdAt: Number(i && i.createdAt) || 0
+      })).filter(i => i.url).slice(0, 12),
+      pinned: !!o.pinned,
+      pinnedAt: Number(o.pinnedAt) || 0,
+      createdAt: Number(o.createdAt) || 0,
+      updatedAt: Number(o.updatedAt) || 0
+    };
+  },
+  charLibList() {
+    return (this.prefs().characters || []).map(c => this.normCharLib(c)).filter(c => c.name)
+      .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.pinnedAt - a.pinnedAt);
+  },
+  /* 保存（新建/编辑）：名称唯一；被移除 / 替换的参考图旧 R2 文件入清理队列（内部引用检查防误删） */
+  saveCharLib(c) {
+    const entry = this.normCharLib(c);
+    if (!entry.name) throw new Error('请输入角色名称');
+    if (entry.name.length > 12) throw new Error('角色名称不超过 12 个字');
+    const p = this.prefs();
+    if (!Array.isArray(p.characters)) p.characters = [];
+    const idx = p.characters.findIndex(x => x && x.id === entry.id);
+    if (p.characters.some(x => x && x.name === entry.name && x.id !== entry.id)) throw new Error('角色「' + entry.name + '」已存在');
+    const old = idx >= 0 ? this.normCharLib(p.characters[idx]) : null;
+    // 编辑表单不含置顶状态：未显式传入时保留原置顶，避免编辑档案把置顶冲掉
+    if (old && c && c.pinned === undefined) { entry.pinned = old.pinned; entry.pinnedAt = old.pinnedAt; }
+    entry.createdAt = (old && old.createdAt) || Date.now();
+    entry.updatedAt = Date.now();
+    if (idx >= 0) p.characters[idx] = entry; else p.characters.push(entry);
+    this.savePrefs(p);
+    if (old) {
+      const keep = new Set(entry.refImages.map(i => i.url));
+      const gone = old.refImages.filter(i => i.url && !keep.has(i.url)).map(i => i.url);
+      if (gone.length) this.cleanupMedia(gone);
+    }
+    return entry;
+  },
+  deleteCharLib(id) {
+    const p = this.prefs();
+    const old = (p.characters || []).find(x => x && x.id === id);
+    p.characters = (p.characters || []).filter(x => x && x.id !== id);
+    this.savePrefs(p);
+    if (old) this.cleanupMedia((old.refImages || []).map(i => i && i.url).filter(Boolean)); // 仍被项目引用的自动跳过
+    return p.characters;
+  },
+  /* 置顶 / 取消置顶：只改排序标记，不动档案内容 */
+  setCharLibPinned(id, on) {
+    const p = this.prefs();
+    const raw = (p.characters || []).find(x => x && x.id === id);
+    if (!raw) throw new Error('角色不存在');
+    raw.pinned = !!on;
+    raw.pinnedAt = on ? Date.now() : 0;
+    this.savePrefs(p);
+    return this.normCharLib(raw);
   },
 
   /* ---------- 工具 ---------- */
@@ -1226,6 +1312,7 @@ const Core = {
       });
     });
     this.voiceList().forEach(v => { if (v.sample.url) urls.add(v.sample.url); }); // 音色试音样本（存 prefs，不在项目文档里）
+    this.charLibList().forEach(c => c.refImages.forEach(i => { if (i.url) urls.add(i.url); })); // 全局角色库参考图（存 prefs）
     return urls;
   },
   /* 入队并尽力立即清理（fire-and-forget 调用，内部吞错留痕） */
@@ -1941,6 +2028,51 @@ const Core = {
     if (changed && c.locked && hadDownstream) { this.invalidateAll(doc); doc.status = this.charReadyState(doc); }
     if (nameChanged) this.demotePrompts(doc); // 提示词里的角色名过时，降为草稿待复核
     return this.save(doc);
+  },
+  /* 从全局角色库导入为项目角色（独立副本，库与项目互不影响）：
+   * targetId 空 = 追加到列表末尾（首卡为空白占位时直接填充，与 AI 推荐采纳一致）；
+   * targetId 传值 = 原位替换该角色（保留 id 与角色位，镜头出场 / 说话人引用不断）。
+   * 剧本说话人 角色A/B/C 按角色列表顺序对应，导入到哪个角色位由用户在导入弹窗显式选择。
+   * 档案 + 音色 + 参考图全部复制；库图已是 R2 永久链接直接复用（三视图命名 → sheet 视角，其余 → front）；
+   * 替换时旧定妆图入清理队列（仍被库 / 其他项目引用的自动跳过）；下游失效规则与手动改档案 + 换定妆图一致。 */
+  importCharLib(doc, lib, targetId) {
+    const entry = this.normCharLib(lib);
+    if (!entry.name) throw new Error('该库角色没有名称，无法导入');
+    const profile = { appearance: entry.profile.appearance, personality: entry.profile.personality, details: entry.profile.details };
+    const voice = { type: entry.voice.type, desc: entry.voice.desc };
+    const imgs = entry.refImages.map(i => ({ id: this.uid('img'), url: i.url, view: /三视图/.test(i.name || '') ? 'sheet' : 'front', transferred: true, srcUrl: i.srcUrl || '', createdAt: Date.now() }));
+    const hadDownstream = (doc.shots || []).some(s => (s.storyboard && s.storyboard.url) || (s.video && s.video.url));
+    let c;
+    if (targetId) {
+      c = (doc.characters || []).find(x => x.id === targetId);
+      if (!c) throw new Error('目标角色不存在，请刷新后重试');
+      const oldUrls = (c.refImages || []).map(i => i.url).filter(Boolean);
+      const before = this.charPick(c);
+      const nameChanged = c.name !== entry.name;
+      c.name = entry.name; c.profile = profile; c.voice = voice; c.refImages = imgs;
+      // 已锁定角色被改，或实际下发基准图（@图片N）变化：已有分镜图 / 视频失效
+      if (hadDownstream && (c.locked || this.charPick(c) !== before)) {
+        this.invalidateAll(doc);
+        if (doc.status !== 'draft' && doc.status !== 'script_ready') doc.status = this.charReadyState(doc);
+      }
+      if (nameChanged) this.demotePrompts(doc);
+      if (oldUrls.length) this.cleanupMedia(oldUrls);
+    } else {
+      const chars = doc.characters || [];
+      const c0 = chars[0];
+      const blank = chars.length === 1 && c0 && !c0.name && !c0.locked && !(c0.refImages || []).length && !c0.profile.appearance && !c0.profile.personality && !(c0.profile.details || '');
+      if (blank) {
+        c = c0; c.name = entry.name; c.profile = profile; c.voice = voice; c.refImages = imgs;
+        if (hadDownstream) this.invalidateAll(doc);
+        this.demotePrompts(doc);
+        if (doc.status !== 'draft' && doc.status !== 'script_ready') doc.status = this.charReadyState(doc);
+      } else {
+        doc = this.addCharacter(doc, entry.name, profile, voice); // 角色数变化的失效 / 降级 / 状态推进内部已处理
+        c = doc.characters[doc.characters.length - 1];
+        c.refImages = imgs;
+      }
+    }
+    return { doc: this.save(doc), charId: c.id };
   },
   /* 单个角色实际被下发的定妆图 URL（正面单图优先，其次三视图，否则第一张），与 charFronts 规则一致 */
   charPick(c) {

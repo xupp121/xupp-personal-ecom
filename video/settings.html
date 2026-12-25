@@ -24,6 +24,7 @@
     <button id="tab-services" type="button" class="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-medium text-white shadow" data-name="tab-services-btn"><i data-lucide="settings" class="h-4 w-4" data-name="tab-services-icon"></i>生成服务<span id="tab-services-badge" class="hidden rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700" data-name="tab-services-badge">0 项未配置</span></button>
     <button id="tab-models" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:border-sky-300" data-name="tab-models-btn"><i data-lucide="clapperboard" class="h-4 w-4" data-name="tab-models-icon"></i>模型目录</button>
     <button id="tab-voices" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:border-sky-300" data-name="tab-voices-btn"><i data-lucide="audio-lines" class="h-4 w-4" data-name="tab-voices-icon"></i>音色管理</button>
+    <button id="tab-characters" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:border-sky-300" data-name="tab-characters-btn"><i data-lucide="users" class="h-4 w-4" data-name="tab-characters-icon"></i>角色管理</button>
     <button id="tab-prefs" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:border-sky-300" data-name="tab-prefs-btn"><i data-lucide="palette" class="h-4 w-4" data-name="tab-prefs-icon"></i>创作偏好</button>
     <button id="tab-data" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:border-sky-300" data-name="tab-data-btn"><i data-lucide="hard-drive" class="h-4 w-4" data-name="tab-data-icon"></i>数据诊断<span id="tab-data-badge" class="hidden rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-600" data-name="tab-data-badge">0 条错误</span></button>
   </div>
@@ -232,6 +233,68 @@
       <p class="mt-3 text-[11px] leading-4 text-slate-400" data-name="voice-note">删除音色不影响已创建项目：项目保留当时复制的明细提示词；下拉候选即时更新。首次使用已把原内置 8 音色迁入本库，可自由增删改。</p>
     </section>
   </div>
+  <div id="panel-characters" class="hidden space-y-4" data-name="panel-characters">
+    <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="char-card">
+      <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="char-card-title"><i data-lucide="users" class="h-4 w-4 text-indigo-600" data-name="char-title-icon"></i>角色库</h2>
+      <p class="mb-4 text-xs text-slate-400" data-name="char-card-sub">跨项目复用的角色模板：档案 + 音色 + 参考图，随设置存你的 D1，参考图转存 R2 只存 URL。置顶排最前（可多个）。项目内角色为独立副本，删库条目不影响已创建项目。</p>
+      <input id="char-search" type="text" placeholder="搜索：名称 / 定位 / 简介 / 外形关键词" class="mb-3 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="char-search-input">
+      <div id="char-list" class="mb-4 grid grid-cols-[minmax(0,1fr)] gap-2" data-name="char-list"></div>
+      <div class="flex flex-wrap gap-2" data-name="char-btn-row">
+        <button id="btn-add-char" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-indigo-400 hover:text-indigo-600" data-name="add-char-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-char-icon"></i>添加角色</button>
+      </div>
+      <div id="char-form" class="mt-4 hidden rounded-xl border border-indigo-200 bg-indigo-50 p-4" data-name="char-form">
+        <h3 id="char-form-title" class="mb-3 text-xs font-bold text-indigo-700" data-name="char-form-title">新建 / 编辑角色</h3>
+        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-name="cf-basic-fields">
+          <label class="block" data-name="cf-name-label"><span class="mb-1 block text-xs font-medium text-slate-600">角色名称 *</span><input id="cf-name" type="text" placeholder="如：小美店长" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="cf-name-input"></label>
+          <label class="block" data-name="cf-gender-label"><span class="mb-1 block text-xs font-medium text-slate-600">性别</span><select id="cf-gender" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="cf-gender-select"><option value="">未设置</option><option value="男">男</option><option value="女">女</option></select></label>
+          <label class="block" data-name="cf-age-label"><span class="mb-1 block text-xs font-medium text-slate-600">年龄 / 年龄段</span><input id="cf-age" type="text" placeholder="如：26岁 / 中年" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="cf-age-input"></label>
+          <label class="block" data-name="cf-role-label"><span class="mb-1 block text-xs font-medium text-slate-600">一句话定位</span><input id="cf-role" type="text" placeholder="如：活泼美妆店长" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="cf-role-input"></label>
+        </div>
+        <div class="mt-3 grid gap-3 lg:grid-cols-2" data-name="cf-intro-appearance">
+          <label class="block" data-name="cf-intro-label"><span class="mb-1 block text-xs font-medium text-slate-600">人物简介（这个角色「是谁」，供选角参考）</span><textarea id="cf-intro" rows="4" placeholder="如：社区美妆店店长，活泼亲切，语速快，擅长把成分讲得通俗易懂。" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm leading-6 focus:border-indigo-400 focus:outline-none" data-name="cf-intro-input"></textarea></label>
+          <label class="block" data-name="cf-appearance-label"><span class="mb-1 block text-xs font-medium text-slate-600">外形描述（写得越具体，定妆图越稳定）</span><textarea id="cf-appearance" rows="4" placeholder="如：黑色短发、圆脸、穿亮黄色卫衣，活泼有亲和力" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm leading-6 focus:border-indigo-400 focus:outline-none" data-name="cf-appearance-input"></textarea></label>
+        </div>
+        <div class="mt-3 grid gap-3 lg:grid-cols-2" data-name="cf-personality-details">
+          <label class="block" data-name="cf-personality-label"><span class="mb-1 block text-xs font-medium text-slate-600">性格气质</span><textarea id="cf-personality" rows="3" placeholder="如：活泼亲切，语速快，爱比划" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm leading-6 focus:border-indigo-400 focus:outline-none" data-name="cf-personality-input"></textarea></label>
+          <label class="block" data-name="cf-details-label"><span class="mb-1 block text-xs font-medium text-slate-600">造型细节（身份 / 身高体型 / 发型 / 服装 / 配饰，供三视图设定图使用）</span><textarea id="cf-details" rows="3" placeholder="如：身份：美妆店店长；身高体型：165cm 匀称；发型：棕色短发；服装：亮黄色卫衣 + 白色T恤；配饰：圆框眼镜" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm leading-6 focus:border-indigo-400 focus:outline-none" data-name="cf-details-input"></textarea></label>
+        </div>
+        <div class="mt-3 grid gap-3 sm:grid-cols-3" data-name="cf-voice-row">
+          <label class="block min-w-0" data-name="cf-voice-type-label"><span class="mb-1 flex items-center gap-2 text-xs font-medium text-slate-600" data-name="cf-voice-type-text">声音设定（音色）<button id="cf-voice-lib" type="button" class="text-[11px] font-normal text-sky-600 hover:underline" data-name="cf-voice-lib-btn">管理音色库</button></span><select id="cf-voice-type" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="cf-voice-type-select"></select></label>
+          <label class="block min-w-0 sm:col-span-2" data-name="cf-voice-desc-label"><span class="mb-1 block text-xs font-medium text-slate-600">音色明细提示词（选音色自动带入，可手动改写）</span><textarea id="cf-voice-desc" rows="2" placeholder="如：青年女声，柔和温润，音色清甜不尖，语速舒缓" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="cf-voice-desc-input"></textarea></label>
+        </div>
+        <div class="mt-3 rounded-xl border border-indigo-100 bg-white p-3" data-name="cf-img-card">
+          <p class="text-xs font-bold text-slate-700" data-name="cf-img-title">参考图 / 定妆图（可选，最多 12 张；保存角色时统一转存 R2，转存失败会阻止保存）</p>
+          <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-sky-100 bg-sky-50/60 px-3 py-2" data-name="cf-sheet-row">
+            <button id="btn-cf-sheet" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-2 text-xs font-medium text-white shadow hover:bg-sky-700" data-name="cf-sheet-btn"><i data-lucide="wand-2" class="h-3.5 w-3.5" data-name="cf-sheet-icon"></i>AI 一键生成三视图定妆图</button>
+            <label class="inline-flex items-center gap-1 text-[11px] text-slate-600" data-name="cf-gen-style-label">风格<select id="cf-gen-style" class="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs" data-name="cf-gen-style-select"></select></label>
+            <label class="inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-slate-600" title="勾选后，把下方参考图一起下发给模型，保留其长相" data-name="cf-use-ref-label"><input id="cf-use-ref" type="checkbox" checked class="h-3.5 w-3.5 rounded border-sky-300" data-name="cf-use-ref-checkbox">照参考图生成</label>
+            <span class="text-[11px] text-slate-400" data-name="cf-sheet-hint">正面 + 侧面 + 背面一张图（16:9 横版），约 10-90 秒；生成后点「保存角色」入库</span>
+          </div>
+          <div class="mt-2 grid gap-3 md:grid-cols-2" data-name="cf-img-modes">
+            <div class="rounded-lg border border-slate-200 bg-slate-50 p-3" data-name="cf-img-local">
+              <p class="text-[11px] font-bold text-slate-600" data-name="cf-img-local-title">本地上传</p>
+              <input id="cf-file" type="file" accept="image/*" class="mt-1.5 block w-full text-xs text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-600 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-white hover:file:bg-indigo-700" data-name="cf-file-input">
+              <p class="mt-1.5 text-[11px] leading-4 text-slate-400" data-name="cf-img-local-note">自动压缩到 ≤1200px；保存角色时上传到你的 R2，D1 只存 URL（需已登录驾驶舱）</p>
+            </div>
+            <div class="rounded-lg border border-slate-200 bg-slate-50 p-3" data-name="cf-img-url">
+              <p class="text-[11px] font-bold text-slate-600" data-name="cf-img-url-title">公网 URL</p>
+              <div class="mt-1.5 flex gap-2" data-name="cf-img-url-row">
+                <input id="cf-imgurl" type="url" placeholder="https://example.com/character.jpg" class="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs focus:border-indigo-400 focus:outline-none" data-name="cf-imgurl-input">
+                <button id="btn-cf-imgurl" type="button" class="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700" data-name="cf-imgurl-btn">添加</button>
+              </div>
+              <p class="mt-1.5 text-[11px] leading-4 text-slate-400" data-name="cf-img-url-note">保存角色时自动转存 R2 永久链接</p>
+            </div>
+          </div>
+          <div id="cf-img-list" class="mt-2 flex flex-wrap gap-2" data-name="cf-img-list"></div>
+        </div>
+        <div class="mt-3 flex flex-wrap items-center gap-2" data-name="cf-save-row">
+          <button id="cf-save" type="button" class="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-700" data-name="cf-save-btn">保存角色</button>
+          <button id="cf-cancel" type="button" class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600" data-name="cf-cancel-btn">取消</button>
+          <span class="text-[11px] text-slate-400" data-name="cf-save-note">保存即写入你的 D1；库为模板，项目内角色是独立副本，互不影响。</span>
+        </div>
+      </div>
+    </section>
+  </div>
   <div id="panel-prefs" class="hidden space-y-4" data-name="panel-prefs">
     <p class="text-xs text-slate-400" data-name="prefs-intro">创作偏好影响新项目的风格措辞与下拉候选；已创建的项目不受影响。</p>
     <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="style-card">
@@ -328,15 +391,16 @@
 <script data-name="page-logic">
 function fill() {
   document.getElementById('storage-usage').textContent = '占用 ' + UI.usageKB() + ' KB · ' + Core.list().length + ' 个项目';
-  renderImgProfiles(); renderVideoProfiles(); renderProfiles(); renderStyles(); renderModels(); renderVoices(); renderErrLogs(); renderCloud();
+  renderImgProfiles(); renderVideoProfiles(); renderProfiles(); renderStyles(); renderModels(); renderVoices(); renderCharacters(); renderErrLogs(); renderCloud();
   updateBadges();
 }
 
-/* ========== 顶部标签页：生成服务 / 视频模型目录 / 音色库 / 创作偏好 / 数据与诊断 ========== */
+/* ========== 顶部标签页：生成服务 / 视频模型目录 / 音色库 / 角色库 / 创作偏好 / 数据与诊断 ========== */
 const TABS = {
   services: { btn: 'tab-services', panel: 'panel-services' },
   models: { btn: 'tab-models', panel: 'panel-models' },
   voices: { btn: 'tab-voices', panel: 'panel-voices' },
+  characters: { btn: 'tab-characters', panel: 'panel-characters' },
   prefs: { btn: 'tab-prefs', panel: 'panel-prefs' },
   data: { btn: 'tab-data', panel: 'panel-data' }
 };
@@ -359,6 +423,7 @@ function switchTab(name, updateHash) {
 document.getElementById('tab-services').onclick = () => switchTab('services');
 document.getElementById('tab-models').onclick = () => switchTab('models');
 document.getElementById('tab-voices').onclick = () => switchTab('voices');
+document.getElementById('tab-characters').onclick = () => switchTab('characters');
 document.getElementById('tab-prefs').onclick = () => switchTab('prefs');
 document.getElementById('tab-data').onclick = () => switchTab('data');
 function updateBadges() {
@@ -902,6 +967,218 @@ document.getElementById('vf-save').onclick = async ev => {
   finally { UI.busy(btn, false); }
 };
 
+/* ========== 角色库（全局角色模板；存 prefs.characters → D1；参考图转存 R2 只存 URL） ========== */
+let charEditId = null;
+let cfImages = [];   // 编辑中的参考图：{id,url,name,transferred,srcUrl,createdAt,dataUrl?}；dataUrl = 待上传本地图
+let charSearchKw = '';
+
+/* 表单内参考图缩略图（本地图用 dataUrl 预览；删除只移除引用，旧 R2 文件保存时按差集清理） */
+function renderCfImages() {
+  const el = document.getElementById('cf-img-list');
+  if (!cfImages.length) { el.innerHTML = '<p class="text-[11px] text-slate-400">暂无参考图（可选）：可上传本地图或添加公网 URL，保存角色时统一转存 R2。</p>'; return; }
+  el.innerHTML = cfImages.map((im, i) =>
+    '<div class="relative" data-name="cf-img-thumb">' +
+    '<img src="' + Core.esc(im.dataUrl || im.url) + '" alt="" class="h-16 w-16 rounded-lg border border-slate-200 object-cover">' +
+    (im.dataUrl ? '<span class="absolute bottom-0 left-0 rounded-bl-lg rounded-tr-md bg-amber-500/90 px-1 text-[9px] text-white">待上传</span>' : '') +
+    '<button type="button" data-cfdel="' + i + '" class="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-[10px] leading-none text-white hover:bg-rose-600" title="移除该参考图" data-name="cf-img-del">×</button>' +
+    '</div>').join('');
+  el.querySelectorAll('[data-cfdel]').forEach(b => b.onclick = () => { cfImages.splice(Number(b.dataset.cfdel), 1); renderCfImages(); });
+}
+function renderCharacters() {
+  const all = Core.charLibList();
+  const kw = charSearchKw.trim().toLowerCase().replace(/\s+/g, '');
+  const chars = kw ? all.filter(c => [c.name, c.gender, c.age, c.role, c.intro, c.profile.appearance, c.profile.personality, c.profile.details, c.voice.type].join(' ').toLowerCase().replace(/\s+/g, '').includes(kw)) : all;
+  const el = document.getElementById('char-list');
+  const form = document.getElementById('char-form');
+  const formOpen = !form.classList.contains('hidden');
+  if (el.contains(form)) form.remove(); // 行内编辑表单先摘出，避免被 innerHTML 重建销毁
+  if (!all.length) {
+    el.innerHTML = '<p class="text-xs text-slate-400 py-2">角色库为空：可把常用角色存为模板（档案 + 音色 + 参考图），点击下方「添加角色」。</p>';
+  } else if (!chars.length) {
+    el.innerHTML = '<p class="text-xs text-slate-400 py-2">没有匹配「' + Core.esc(charSearchKw.trim()) + '」的角色，换个关键词试试。</p>';
+  } else {
+    el.innerHTML = chars.map(c => {
+      const editing = formOpen && charEditId === c.id;
+      const meta = [c.gender, c.age, c.role].filter(Boolean).join(' · ');
+      const thumbs = c.refImages.slice(0, 4).map(im => '<img src="' + Core.esc(im.url) + '" alt="" class="h-9 w-9 rounded-md border border-slate-200 object-cover" loading="lazy">').join('');
+      const sub = [c.intro, c.profile.appearance].filter(Boolean).join(' ｜ ');
+      return '<div class="rounded-lg border px-3 py-2 ' + (editing ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 bg-white') + '" data-name="char-row" data-crow="' + Core.esc(c.id) + '">' +
+        '<div class="flex flex-col gap-2 sm:flex-row sm:items-center">' +
+        (thumbs ? '<div class="flex shrink-0 gap-1">' + thumbs + (c.refImages.length > 4 ? '<span class="flex h-9 w-9 items-center justify-center rounded-md bg-slate-100 text-[10px] text-slate-500">+' + (c.refImages.length - 4) + '</span>' : '') + '</div>' : '') +
+        '<div class="min-w-0 flex-1">' +
+        '<div class="flex flex-wrap items-center gap-2"><span class="text-[13px] font-medium text-slate-800">' + Core.esc(c.name) + '</span>' +
+        (c.pinned ? '<span class="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] text-amber-600" data-name="char-pin-badge">置顶</span>' : '') +
+        (meta ? '<span class="text-[11px] text-slate-500">' + Core.esc(meta) + '</span>' : '') +
+        (c.voice.type ? '<span class="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] text-sky-600">音色：' + Core.esc(c.voice.type) + '</span>' : '') +
+        '<span class="text-[10px] text-slate-400">' + c.refImages.length + ' 张参考图</span></div>' +
+        (sub ? '<p class="mt-0.5 truncate text-[11px] text-slate-400" title="' + Core.esc(sub) + '">' + Core.esc(sub) + '</p>' : '') +
+        '</div>' +
+        '<div class="flex flex-wrap gap-1 sm:shrink-0">' +
+        '<button data-cpin="' + Core.esc(c.id) + '" class="rounded-md border px-2 py-1 text-[11px] ' + (c.pinned ? 'border-amber-300 bg-amber-50 text-amber-600 hover:bg-amber-100' : 'border-slate-200 text-slate-500 hover:border-amber-300') + '" data-name="char-pin-btn">' + (c.pinned ? '取消置顶' : '置顶') + '</button>' +
+        '<button data-cedit="' + Core.esc(c.id) + '" class="rounded-md border border-slate-200 px-2 py-1 text-[11px] text-slate-500 hover:border-indigo-300" data-name="char-edit-btn">编辑</button>' +
+        '<button data-cdel="' + Core.esc(c.id) + '" class="rounded-md border border-rose-200 px-2 py-1 text-[11px] text-rose-500 hover:bg-rose-50" data-name="char-del-btn">删除</button>' +
+        '</div></div></div>';
+    }).join('');
+  }
+  // 编辑表单原位跟随：编辑中插回被编辑行正下方；新建放列表末尾；关闭时收回按钮行下方
+  const row = formOpen && charEditId ? Array.from(el.querySelectorAll('[data-crow]')).find(r => r.dataset.crow === charEditId) : null;
+  if (row) row.after(form);
+  else if (formOpen) el.appendChild(form);
+  else document.querySelector('[data-name="char-btn-row"]').after(form);
+  el.querySelectorAll('[data-cpin]').forEach(b => b.onclick = () => {
+    const c = Core.charLibList().find(x => x.id === b.dataset.cpin);
+    if (!c) return;
+    Core.setCharLibPinned(c.id, !c.pinned);
+    renderCharacters(); // 置顶排最前（最近置顶在最上）
+  });
+  el.querySelectorAll('[data-cedit]').forEach(b => b.onclick = () => openCharForm(b.dataset.cedit));
+  el.querySelectorAll('[data-cdel]').forEach(b => b.onclick = async () => {
+    const c = Core.charLibList().find(x => x.id === b.dataset.cdel);
+    if (!c) return;
+    const ok = await UI.confirm({ title: '删除角色「' + c.name + '」？', body: '已创建的项目不受影响（项目内角色是独立副本）；该模板的 R2 参考图将一并清理（仍被项目引用的自动跳过）。', ok: '删除', danger: true });
+    if (!ok) return;
+    Core.deleteCharLib(c.id); fill(); UI.toast('角色已删除', 'success');
+  });
+}
+function openCharForm(id) {
+  charEditId = id || null;
+  const c = id ? Core.charLibList().find(x => x.id === id) : null;
+  const form = document.getElementById('char-form');
+  form.classList.remove('hidden');
+  const set = (fid, val) => document.getElementById(fid).value = val || '';
+  set('cf-name', c && c.name); set('cf-age', c && c.age); set('cf-role', c && c.role); set('cf-intro', c && c.intro);
+  document.getElementById('cf-gender').value = (c && c.gender) || '';
+  set('cf-appearance', c && c.profile.appearance); set('cf-personality', c && c.profile.personality); set('cf-details', c && c.profile.details);
+  // 音色候选与音色库同序（置顶优先）；原音色已被删除时保留原名候选，避免静默丢失设定
+  const vt = (c && c.voice.type) || '';
+  const voices = Core.voiceList();
+  const extra = vt && !voices.some(v => v.name === vt) ? '<option value="' + Core.esc(vt) + '">' + Core.esc(vt) + '（已移出音色库）</option>' : '';
+  document.getElementById('cf-voice-type').innerHTML = '<option value="">未设置（生成时用通用自然人声）</option>' + extra + voices.map(v => '<option value="' + Core.esc(v.name) + '">' + Core.esc(v.name) + '</option>').join('');
+  document.getElementById('cf-voice-type').value = vt;
+  set('cf-voice-desc', c && c.voice.desc);
+  cfImages = c ? c.refImages.map(i => Object.assign({}, i)) : [];
+  document.getElementById('cf-file').value = '';
+  document.getElementById('cf-imgurl').value = '';
+  // 三视图风格候选与视觉风格库同序；保留上次选择（仍在库中时），否则默认第一个
+  const gs = document.getElementById('cf-gen-style');
+  const styleNames = Core.styles();
+  const prevStyle = gs.value;
+  gs.innerHTML = styleNames.map(n => '<option value="' + Core.esc(n) + '">' + Core.esc(n) + '</option>').join('');
+  gs.value = styleNames.includes(prevStyle) ? prevStyle : (styleNames[0] || '');
+  document.getElementById('cf-use-ref').checked = true;
+  renderCfImages();
+  document.getElementById('char-form-title').textContent = id ? '编辑角色「' + (c ? c.name : '') + '」' : '新建角色';
+  renderCharacters(); // 表单原位插入被编辑行下方并高亮该行
+  form.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+document.getElementById('btn-add-char').onclick = () => openCharForm(null);
+document.getElementById('cf-cancel').onclick = () => { document.getElementById('char-form').classList.add('hidden'); charEditId = null; renderCharacters(); };
+document.getElementById('char-search').addEventListener('input', ev => { charSearchKw = ev.target.value; renderCharacters(); });
+document.getElementById('cf-voice-lib').onclick = () => switchTab('voices');
+UI.searchableSelect(document.getElementById('cf-voice-type')); /* 音色 100+：可搜索下拉，原 select 取值与 change 联动不变 */
+document.getElementById('cf-voice-type').addEventListener('change', () => {
+  const desc = Core.voiceDesc(document.getElementById('cf-voice-type').value);
+  if (desc) document.getElementById('cf-voice-desc').value = desc;
+});
+/* 本地参考图：压缩到 ≤1200px 先预览，保存角色时才上传 R2 */
+document.getElementById('cf-file').onchange = ev => {
+  const file = ev.target.files[0];
+  ev.target.value = '';
+  if (!file) return;
+  if (cfImages.length >= 12) { UI.toast('参考图最多 12 张', 'error'); return; }
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const scale = Math.min(1, 1200 / Math.max(img.width, img.height));
+        const cv = document.createElement('canvas');
+        cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale);
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        const dataUrl = cv.toDataURL('image/jpeg', 0.85);
+        cfImages.push({ id: Core.uid('img'), url: '', name: file.name || '', dataUrl, transferred: false, srcUrl: '', createdAt: Date.now() });
+        renderCfImages();
+        UI.toast('已选择本地图片，保存角色时上传 R2', 'success');
+      } catch (e) { UI.toast('图片处理失败：' + e.message, 'error'); }
+    };
+    img.onerror = () => UI.toast('图片读取失败', 'error');
+    img.src = reader.result;
+  };
+  reader.onerror = () => UI.toast('图片读取失败', 'error');
+  reader.readAsDataURL(file);
+};
+document.getElementById('btn-cf-imgurl').onclick = () => {
+  const url = document.getElementById('cf-imgurl').value.trim();
+  if (!/^https?:\/\//.test(url)) { UI.toast('请填写 http(s) 公网图片 URL', 'error'); return; }
+  if (cfImages.length >= 12) { UI.toast('参考图最多 12 张', 'error'); return; }
+  if (cfImages.some(i => i.url === url)) { UI.toast('该 URL 已添加', 'error'); return; }
+  cfImages.push({ id: Core.uid('img'), url, name: '', transferred: false, srcUrl: '', createdAt: Date.now() });
+  document.getElementById('cf-imgurl').value = '';
+  renderCfImages();
+};
+/* AI 一键生成三视图定妆图：同项目角色页逻辑（16:9 三视图模板 + 照参考图约束）；结果暂存表单，点「保存角色」才入库 */
+document.getElementById('btn-cf-sheet').onclick = async ev => {
+  const btn = ev.currentTarget;
+  if (!Core.activeImgProfile()) { UI.toast('请先在「生成服务」tab 添加并启用一个图片配置', 'error'); return; }
+  if (cfImages.length >= 12) { UI.toast('参考图最多 12 张，请先移除部分图片', 'error'); return; }
+  UI.busy(btn, true, '三视图生成中（约 10-90 秒）…');
+  try {
+    // 参考图：勾选「照参考图生成」时，先把本地 / 外链图转存 R2（图片接口只接受 http URL），再随提示词下发
+    const useRef = document.getElementById('cf-use-ref').checked;
+    if (useRef) {
+      for (let i = 0; i < cfImages.length; i++) {
+        const im = cfImages[i];
+        if (im.transferred && /^https?:\/\//.test(im.url)) continue;
+        const m = await Core.transferMedia(im.dataUrl || im.url, { projectId: 'charlib', kind: 'character' });
+        if (!m.ok) { UI.toast('第 ' + (i + 1) + ' 张参考图转存 R2 失败：' + (m.skipped ? '请先登录驾驶舱启用云端存储' : m.error), 'error'); return; }
+        cfImages[i] = { id: im.id, url: m.url, name: im.name || '', transferred: true, srcUrl: m.srcUrl || im.srcUrl || '', createdAt: im.createdAt || Date.now() };
+      }
+      renderCfImages();
+    }
+    const refs = useRef ? cfImages.map(i => i.url).filter(u => /^https?:\/\//.test(u || '')).slice(0, 6) : [];
+    const hasRefs = refs.length > 0;
+    const g = id => document.getElementById(id).value.trim();
+    // 库无项目上下文：用表单字段拼伪 doc（角色出镜措辞），风格取上方所选，走同一套三视图模板
+    const char = { id: charEditId || 'c1', name: g('cf-name') || '未命名角色', profile: { appearance: g('cf-appearance'), personality: g('cf-personality'), details: g('cf-details') } };
+    const doc = { basics: { style: document.getElementById('cf-gen-style').value, videoMode: 'character' }, characters: [char] };
+    const prompt = API.characterSheetPrompt(doc, char, hasRefs);
+    const url = await API.genImage(prompt, refs, '16:9');
+    const m = await Core.transferMedia(url, { projectId: 'charlib', kind: 'character' });
+    cfImages.push({ id: Core.uid('img'), url: m.url, name: '三视图定妆图', transferred: m.ok, srcUrl: m.srcUrl || '', createdAt: Date.now() });
+    renderCfImages();
+    UI.toast('三视图定妆图已生成' + (hasRefs ? '（照参考图）' : '') + (m.ok && !m.already ? '（已转存 R2 永久链接）' : '（只存 URL）') + '，点「保存角色」入库', 'success');
+    if (!m.ok && !m.skipped) UI.toast('转存 R2 失败，已保留原链接：' + m.error + '（保存角色时会自动重试）', 'error');
+  } catch (e) { Core.logError('定妆图生成', e.message); UI.toast(e.message, 'error'); }
+  finally { UI.busy(btn, false); }
+};
+document.getElementById('cf-save').onclick = async ev => {
+  const btn = ev.currentTarget;
+  const g = id => document.getElementById(id).value.trim();
+  const name = g('cf-name');
+  if (!name) { UI.toast('请输入角色名称', 'error'); return; }
+  UI.busy(btn, true, '保存中…');
+  try {
+    // 参考图统一转存 R2：本地 dataUrl / 外链都换成永久链接；任一失败阻止保存（库资产须永久可用）
+    const imgs = [];
+    for (let i = 0; i < cfImages.length; i++) {
+      const im = cfImages[i];
+      const m = await Core.transferMedia(im.dataUrl || im.url, { projectId: 'charlib', kind: 'character' });
+      if (!m.ok) { UI.toast('第 ' + (i + 1) + ' 张参考图转存 R2 失败，无法保存：' + (m.skipped ? '请先登录驾驶舱启用云端存储' : m.error), 'error'); return; }
+      imgs.push({ id: im.id, url: m.url, name: im.name || '', transferred: true, srcUrl: m.srcUrl || im.srcUrl || '', createdAt: im.createdAt || Date.now() });
+    }
+    Core.saveCharLib({
+      id: charEditId || Core.uid('char'), name,
+      gender: document.getElementById('cf-gender').value, age: g('cf-age'), role: g('cf-role'), intro: g('cf-intro'),
+      profile: { appearance: g('cf-appearance'), personality: g('cf-personality'), details: g('cf-details') },
+      voice: { type: document.getElementById('cf-voice-type').value, desc: g('cf-voice-desc') },
+      refImages: imgs
+    });
+    document.getElementById('char-form').classList.add('hidden'); charEditId = null; fill();
+    UI.toast('角色已保存', 'success');
+  } catch (e) { UI.toast(e.message, 'error'); }
+  finally { UI.busy(btn, false); }
+};
+
 /* ========== AI 配置 ========== */
 function renderProfiles() {
   renderList('ai-profile-list', Core.aiProfiles(), Core.prefs().activeAiProfile, {
@@ -1197,7 +1474,7 @@ document.getElementById('btn-errlog-clear').onclick = () => { Core.clearErrLogs(
 
 UI.header();
 fill();
-/* 按 URL hash 定位标签：#services / #models / #prefs / #data；#errlog 直达错误日志 */
+/* 按 URL hash 定位标签：#services / #models / #voices / #characters / #prefs / #data；#errlog 直达错误日志 */
 (function initTab() {
   const h = (location.hash || '').replace(/^#/, '');
   if (h === 'errlog') switchTab('data', false);
