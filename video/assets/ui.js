@@ -41,7 +41,7 @@ const UI = {
         <span id="ui-error-chip" data-name="error-chip-wrap">${this.errorChipHTML()}</span>
         ${this.storageChipHTML()}
         <a href="list.html" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="header-list-link"><i data-lucide="folder-open" class="h-4 w-4" data-name="header-list-icon"></i>我的项目</a>
-        <a href="settings.html" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="header-settings-link"><i data-lucide="settings" class="h-4 w-4" data-name="header-settings-icon"></i>设置</a>
+        <a href="settings.html" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="header-settings-link"><i data-lucide="settings" class="h-4 w-4" data-name="header-settings-icon"></i>系统设置</a>
       </div>`;
     this.icons();
     if (cloudCfg().enabled && window.__cloudOffline) this.cloudOfflineToast();

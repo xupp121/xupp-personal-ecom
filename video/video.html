@@ -179,12 +179,12 @@ function render() {
     ? (doc.generation.videoModel || '未选默认模型')
     : '未启用视频配置';
   const sel = document.getElementById('f-video-model');
-  /* 选项来自设置页「视频模型目录」；项目默认或镜头单独选的模型被删除时归一为跟随上级 */
+  /* 选项来自设置页「模型管理」；项目默认或镜头单独选的模型被删除时归一为跟随上级 */
   const models = Core.videoModels();
   let dirty = false;
   if (doc.generation.videoModel && !models.some(m => m.id === doc.generation.videoModel)) { doc.generation.videoModel = ''; dirty = true; }
   doc.shots.forEach(s => { if (s.video.model && !models.some(m => m.id === s.video.model)) { s.video.model = ''; dirty = true; } });
-  if (dirty) Core.save(doc);
+  if (dirty && !doc.archived) Core.save(doc); /* 归档只读：模型被删时仅在内存归一用于显示，不落库 */
   sel.innerHTML = '<option value="">未指定（生成前必选）</option>' + models.map(m =>
     '<option value="' + Core.esc(m.id) + '">' + Core.esc(m.id + ' · ' + m.minDuration + '-' + m.maxDuration + 's · ¥' + m.price + '/' + (m.billing === 'second' ? '秒' : '次')) + '</option>').join('');
   sel.value = doc.generation.videoModel || '';
@@ -284,7 +284,7 @@ async function runShot(s) {
       doc = Core.setVideoSuccess(doc, sid, m.url, { transferred: m.ok, srcUrl: m.srcUrl || '' });
       render(); UI.stepper(doc, 8);
       UI.toast(sid + ' 视频已生成（v' + Core.shotById(doc, sid).video.version + '）' + (m.ok && !m.already ? '，已转存 R2 永久链接' : ''), 'success');
-      if (!m.ok && !m.skipped) UI.toast(sid + ' 转存 R2 失败，已保留原链接：' + m.error + '（可在设置→数据诊断补转存）', 'error');
+      if (!m.ok && !m.skipped) UI.toast(sid + ' 转存 R2 失败，已保留原链接：' + m.error + '（可在设置→数据管理补转存）', 'error');
       return true;
     }
     if (t.status === 'timeout') {

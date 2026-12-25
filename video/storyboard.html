@@ -138,7 +138,7 @@ async function genOne(sid, segId, btn) {
     const m = await Core.transferMedia(url, { projectId: doc.id, kind: 'storyboard' });
     doc = Core.setSegStoryboard(doc, sid, segId, m.url, { transferred: m.ok, srcUrl: m.srcUrl || '' });
     render(); UI.stepper(doc, 7);
-    if (!m.ok && !m.skipped) UI.toast(sid + ' ' + segId + ' 转存 R2 失败，已保留原链接：' + m.error + '（可在设置→数据诊断补转存）', 'error');
+    if (!m.ok && !m.skipped) UI.toast(sid + ' ' + segId + ' 转存 R2 失败，已保留原链接：' + m.error + '（可在设置→数据管理补转存）', 'error');
     return true;
   } catch (e) {
     const s2 = Core.shotById(doc, sid); const b2 = sbItem(s2, segId); b2.attempts++; Core.save(doc);

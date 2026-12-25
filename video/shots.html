@@ -217,7 +217,7 @@ function syncCountHint() {
   countInput.min = r.min; countInput.max = r.max;
   const n = Core.clamp(Math.round(Number(countInput.value) || r.def), r.min, r.max);
   const per = Math.round(t / n);
-  document.getElementById('count-hint').textContent = '数量由你决定（1-20）· 每镜头 = 1 次视频生成 · 单镜约 ' + per + ' 秒，镜内分镜段数由 AI 按文案定';
+  document.getElementById('count-hint').textContent = r.min + '-' + r.max + ' 个 · 每镜 1 次生成 · 单镜约 ' + per + ' 秒';
 }
 countInput.onchange = () => {
   const r = Core.shotCountRange();
@@ -232,8 +232,7 @@ const segMaxInput = document.getElementById('f-segmax');
 function syncSegMaxHint() {
   const r = Core.segMaxRange();
   segMaxInput.min = r.min; segMaxInput.max = r.max;
-  const n = Core.clamp(Math.round(Number(segMaxInput.value) || r.def), r.min, r.max);
-  document.getElementById('segmax-hint').textContent = '范围 ' + r.min + '-' + r.max + ' · 当前每镜最多 ' + n + ' 段';
+  document.getElementById('segmax-hint').textContent = r.min + '-' + r.max + ' 段 · AI 按文案拆分';
 }
 segMaxInput.onchange = () => {
   const r = Core.segMaxRange();

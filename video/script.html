@@ -294,8 +294,11 @@ document.getElementById('f-format').onchange = (ev) => { doc.script.format = ev.
 document.getElementById('f-narrator-type').innerHTML = '<option value="">未设置（通用自然人声）</option>' + Core.voiceList().map(v => '<option value="' + Core.esc(v.name) + '" data-name="narrator-opt">' + Core.esc(v.name) + '</option>').join('');
 UI.searchableSelect(document.getElementById('f-narrator-type')); /* 音色 100+：可搜索下拉（模糊查询），原 select 取值与联动不变 */
   function saveNarratorVoice() {
-    if (!doc) return;
-    doc.script.narratorVoice = { type: document.getElementById('f-narrator-type').value, desc: document.getElementById('f-narrator-desc').value.trim() };
+    if (!doc || doc.archived) return; /* 归档只读：查看 / 离页自动保存都不写库 */
+    const nv = { type: document.getElementById('f-narrator-type').value, desc: document.getElementById('f-narrator-desc').value.trim() };
+    const old = doc.script.narratorVoice || { type: '', desc: '' };
+    if (nv.type === (old.type || '') && nv.desc === (old.desc || '')) return; /* 无改动不写库：只是查看不更新数据 */
+    doc.script.narratorVoice = nv;
     Core.save(doc);
   }
   function flushNarrator() {

@@ -28,7 +28,7 @@ const CINE_RULES = `【镜头写作铁律】
 const JSON_SAFE = '所有字符串值内如需引用词语一律用中文引号「」，禁止出现未转义的英文双引号；字符串内不要换行。';
 
 /* 视频提示词安全长度上限（字符）：muse 等单段生成模型提示词约 4000 字上限，留余量防尾部约束被截断；
- * 模型目录条目可选 maxPromptChars 字段按模型覆盖（未配置时用本默认值） */
+ * 模型管理条目可选 maxPromptChars 字段按模型覆盖（未配置时用本默认值） */
 const PROMPT_CHAR_LIMIT = 3800;
 
 /* 带货口播密度引导：目标时长×3~4 字的实际台词量（不含舞台提示），避免口播过稀疏；用「建议」保留电影感留白弹性，科普不强制 */
@@ -86,7 +86,7 @@ const API = {
       if (r.status === 429) msg = '请求过于频繁（429），请稍后重试';
       /* 网关级 5xx 且响应非 JSON（如 Cloudflare 纯文本 error code: 502）：多为中转站/上游网关瞬时故障，翻译为可读提示 */
       if ([502, 503, 504].includes(r.status) && typeof body === 'string') msg = '上游网关异常（HTTP ' + r.status + '）：中转站/上游服务暂时不可用，多为对方瞬时故障，请稍后重试或更换 AI 配置';
-      if (r.status === 524) msg = '上游响应超时（HTTP 524）：AI 生成超过网关时限（约 100 秒）。请缩短文案 / 减少镜头数，或在「生成服务」换更快的模型后重试';
+      if (r.status === 524) msg = '上游响应超时（HTTP 524）：AI 生成超过网关时限（约 100 秒）。请缩短文案 / 减少镜头数，或在「配置管理」换更快的模型后重试';
       Core.logError('API请求', 'HTTP ' + r.status + '：' + msg, url);
       const err = new Error(msg);
       err.httpStatus = r.status;
@@ -313,7 +313,7 @@ const API = {
     if (!c || !String(c).trim()) {
       const used = b && b.usage && b.usage.completion_tokens;
       Core.logError('AI对话', 'AI 未返回内容（已自动重试）', JSON.stringify(b).slice(0, 800));
-      throw new Error('AI 未返回内容（模型 ' + profile.model + (used != null ? '，仅输出 ' + used + ' token' : '') + '，已自动重试）：多为上游模型/通道异常，请重试或在「生成服务」更换模型');
+      throw new Error('AI 未返回内容（模型 ' + profile.model + (used != null ? '，仅输出 ' + used + ' token' : '') + '，已自动重试）：多为上游模型/通道异常，请重试或在「配置管理」更换模型');
     }
     if (ch.finish_reason === 'length') Core.logError('AI对话', '输出达到 token 上限被截断（finish_reason=length），本次 max_tokens=' + (payload.max_tokens || '上游默认'), 'model=' + profile.model);
     return String(c).trim();
@@ -421,6 +421,22 @@ const API = {
 design 各项：${designReq}。
 emotions 给 4-6 行，情绪名优先从「愤怒、哭泣委屈、惊恐慌张、冷笑不屑、疲惫绝望、激昂热血」中选贴合该音色的，可按定位补充「平静、温柔」等日常情绪；desc 写具体声线变化（音高/语速/气息/力度），不超过 30 字。
 keywords 5-8 个中文短语。${JSON_SAFE}`;
+  },
+  /* 角色明细扩写：按名称/性别/年龄/定位生成档案与造型字段，并从音色库匹配音色（设置页角色表单「AI 生成角色明细」用） */
+  charExpandPrompt(b) {
+    const meta = [b.name && '角色名称「' + b.name + '」', b.gender && '性别：' + b.gender, b.age && '年龄：' + b.age, b.role && '一句话定位「' + b.role + '」'].filter(Boolean).join('，');
+    const voiceEntries = Core.voiceList().map(v => {
+      const hint = [v.role, v.intro].map(s => String(s || '').trim()).filter(Boolean).join('，');
+      const sum = hint.length > 40 ? hint.slice(0, 40) + '…' : hint;
+      return v.name + (sum ? '（' + sum + '）' : '');
+    });
+    const voiceReq = voiceEntries.length
+      ? 'voiceType 从音色库选一个最贴合该角色性别、年龄、身份、性格的，只填名称、不带括号简介。音色库：' + voiceEntries.join('；') + '。'
+      : 'voiceType 留空（音色库为空）。';
+    return `你是资深影视选角导演与角色概念设计师。请为角色（${meta || '未提供基础信息，请自行设计一个真实自然的人物'}）补全角色档案，用于 AI 视频的选角、三视图定妆图与配音。
+只输出 JSON 对象，格式 {"intro":"人物简介","appearance":"外形描述","personality":"性格气质","details":"造型细节","voiceType":"音色名称","voice":"音色明细"}。
+字段要求：intro 60-100 字，写这个角色「是谁」（身份、性格、说话气质与擅长），供选角参考；appearance 40-80 字、具体可见（发型发色、脸型、体态、服装款式与颜色），写得越具体定妆图越稳定，按真实普通人设计，避免夸张造型与奇装异服；personality 20-40 字，写性格与说话气质（语速、口头习惯、肢体习惯）；details 按固定格式「身份：…；身高体型：…cm …；发型：…；服装：…；配饰：…」，身高必须给具体厘米值，发型服装与外形描述一致不冲突。
+${voiceReq}voice 为 40-80 字音色明细（年龄段/音质/语速/语气/呼吸感），与角色及所选音色定位一致。所有字段须与给定名称、性别、年龄、定位一致，不得冲突。${JSON_SAFE}`;
   },
   scriptPrompt(basics, productName, format) {
     const maxChars = Math.floor((basics.durationTarget || 30) * 4.5);

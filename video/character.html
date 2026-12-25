@@ -73,6 +73,7 @@
           <h2 class="flex min-w-0 items-center gap-2 text-sm font-bold text-slate-800"><i data-lucide="bot" class="h-4 w-4 shrink-0 text-indigo-600"></i><span id="char-title" class="truncate">角色设定</span></h2>
           <div class="flex shrink-0 items-center gap-2" data-name="profile-head-right">
             <span id="save-state" class="text-[11px] text-slate-400" data-name="save-state">修改会自动保存</span>
+            <button id="btn-save-lib" type="button" title="把当前角色的档案 / 音色 / 定妆图存入 系统设置 → 角色管理，供其他项目「从角色库导入」复用；同名库角色将覆盖更新" class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-sky-200 bg-white px-2 py-1 text-[11px] font-medium text-sky-700 hover:bg-sky-50" data-name="save-lib-btn"><i data-lucide="library" class="h-3.5 w-3.5" data-name="save-lib-icon"></i>存入角色管理</button>
             <span id="char-lock-badge" class="shrink-0"></span>
           </div>
         </div>
@@ -203,7 +204,13 @@ function fillProfile() {
   document.getElementById('f-personality').value = c.profile.personality;
   document.getElementById('f-details').value = c.profile.details || '';
   const v = c.voice || { type: '', desc: '' };
-  document.getElementById('f-voice-type').value = v.type || '';
+  const vt = document.getElementById('f-voice-type');
+  /* 已保存的音色名若不在当前音色库（被改名 / 删除），补一个临时选项保住原值；
+   * 否则下拉会落空成「未设置」，离页自动保存把清空写回去，误判档案被改而失效已有分镜图 / 视频 */
+  if (v.type && !Array.from(vt.options).some(o => o.value === v.type)) {
+    const o = document.createElement('option'); o.value = v.type; o.textContent = v.type + '（已不在音色库）'; vt.appendChild(o);
+  }
+  vt.value = v.type || '';
   document.getElementById('f-voice-desc').value = v.desc || '';
   document.getElementById('save-state').textContent = '修改会自动保存';
 }
@@ -295,6 +302,7 @@ function readProfile() {
 }
 
 function saveProfile(silent) {
+  if (doc.archived) return; /* 归档只读：查看 / 离页自动保存都不写库 */
   const c = currentChar();
   if (!c) return;
   const v = readProfile();
@@ -419,6 +427,24 @@ function openImportLib() {
   renderImp();
 }
 document.getElementById('btn-import-lib').onclick = openImportLib;
+
+/* ---------- 存入角色管理：当前项目角色 → 全局角色库（导入的反向操作，独立副本） ---------- */
+document.getElementById('btn-save-lib').onclick = async () => {
+  flushSave(); /* 未失焦的待保存修改先落库，保证存入的是最新档案 */
+  const c = currentChar();
+  if (!c) return;
+  const name = (c.name || '').trim();
+  if (!name) { UI.toast('请先填写角色名称', 'error'); return; }
+  const dup = Core.charLibList().find(x => x.name === name);
+  if (dup) {
+    const ok = await UI.confirm({ title: '角色管理已有同名角色，覆盖更新？', body: '将用当前项目的档案 / 音色 / 定妆图覆盖库模板「' + Core.esc(name) + '」；库中已填的性别 / 年龄 / 定位 / 简介与置顶状态保留。', ok: '覆盖更新' });
+    if (!ok) return;
+  }
+  try {
+    const r = Core.exportCharToLib(doc, c.id);
+    UI.toast(r.replaced ? '已更新角色管理中的「' + name + '」' : '已添加到角色管理：「' + name + '」', 'success');
+  } catch (e) { Core.logError('存入角色库', e.message); UI.toast(e.message, 'error'); }
+};
 
 /* ---------- AI 推荐角色（选角导演）：基于选题 + 剧本 + 人物设定 + 口播人数 ---------- */
 /* 按角色位分组（slot A/B/C）；旧数据无 slot 时按姓名各自成组，行为退化为逐个添加 */
@@ -623,7 +649,7 @@ document.getElementById('btn-add-url').onclick = async () => {
   doc = Core.addCharacterImageById(doc, c.id, m.url, document.getElementById('f-urlview').value, { transferred: m.ok, srcUrl: m.srcUrl || '' });
   document.getElementById('f-imgurl').value = ''; refresh();
   UI.toast('已添加定妆图 URL' + (m.ok && !m.already ? '（已转存 R2 永久链接）' : ''), 'success');
-  if (!m.ok && !m.skipped) UI.toast('转存 R2 失败，已保留原链接：' + m.error + '（可在设置→数据诊断补转存）', 'error');
+  if (!m.ok && !m.skipped) UI.toast('转存 R2 失败，已保留原链接：' + m.error + '（可在设置→数据管理补转存）', 'error');
 };
 
 /* 上传本地参考图：压缩到 ≤1200px → 转存 R2 变公网 URL → 存角色 refUploads（不参与 @图片N 下发） */
@@ -682,7 +708,7 @@ async function genImage(btn, mode) {
     doc = Core.addCharacterImageById(doc, c.id, m.url, view, { transferred: m.ok, srcUrl: m.srcUrl || '' });
     refresh();
     UI.toast((mode === 'sheet' ? '三视图定妆图已生成' : '定妆图已生成') + (hasRefs ? '（照参考图）' : '') + (m.ok && !m.already ? '（已转存 R2 永久链接）' : '（只存 URL）'), 'success');
-    if (!m.ok && !m.skipped) UI.toast('转存 R2 失败，已保留原链接：' + m.error + '（可在设置→数据诊断补转存）', 'error');
+    if (!m.ok && !m.skipped) UI.toast('转存 R2 失败，已保留原链接：' + m.error + '（可在设置→数据管理补转存）', 'error');
   } catch (e) { Core.logError('定妆图生成', e.message); UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
 }
 

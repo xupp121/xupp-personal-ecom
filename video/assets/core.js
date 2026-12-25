@@ -109,7 +109,7 @@ const AMBIENT_DEFAULTS = [
 ];
 const AMBIENT_FALLBACK = '贴合画面场景的真实环境底噪，自然持续';
 /* fdai 内置视频模型（种子目录）：计费与约束按官方备注；maxImages 0 = 未注明；maxAudios 0 = 不支持音频
- * 实际生效目录存 prefs.videoModels，可在设置页「视频模型目录」增删改 */
+ * 实际生效目录存 prefs.videoModels，可在设置页「模型管理」增删改 */
 const VIDEO_MODELS_DEFAULT = [
   { id: 'grok_video_1.0-720p-15s', price: 0.75, billing: 'call', minDuration: 4, maxDuration: 10, maxImages: 0, maxAudios: 0, requiresImage: false, note: 'Grok 1.0 · 720p：单图15s、多图10s，实际只出10秒；本系统带参考图，按 10s 上限' },
   { id: 'grok_video_1.5-720p-15s', price: 1.3, billing: 'call', minDuration: 4, maxDuration: 15, maxImages: 5, maxAudios: 0, requiresImage: true, note: 'Grok 1.5 · 720p：仅图生视频，最多 5 张参考图（grok-video2 分组只能参考 1 张）' },
@@ -667,7 +667,7 @@ const Core = {
         delete raw.fdaiKey; delete raw.fdaiBase; delete raw.imgModel; delete raw.videoMode; delete raw.videoModel; delete raw.v1Model;
         Store.set('alien:prefs', JSON.stringify(raw));
       }
-      // 接口级 v1 与配置级默认模型已移除：模型一律在「视频模型目录」选择（项目默认或镜头单独选，生成前必选）。
+      // 接口级 v1 与配置级默认模型已移除：模型一律在「模型管理」选择（项目默认或镜头单独选，生成前必选）。
       // 旧配置一次性清掉 videoMode/v1Model/videoModel 字段；原依赖配置默认模型的项目生成前会提示重新选择
       if (Array.isArray(raw.videoProfiles) && raw.videoProfiles.some(p => p && (p.videoMode !== undefined || p.v1Model !== undefined || p.videoModel !== undefined))) {
         raw.videoProfiles = raw.videoProfiles.map(p => {
@@ -678,7 +678,7 @@ const Core = {
         });
         Store.set('alien:prefs', JSON.stringify(raw));
       }
-      // 视频模型目录：首次使用种入内置 7 模型；空数组视为用户主动清空，不再重种
+      // 视频模型管理：首次使用种入内置 7 模型；空数组视为用户主动清空，不再重种
       if (!Array.isArray(raw.videoModels)) {
         raw.videoModels = VIDEO_MODELS_DEFAULT.map(m => Object.assign({}, m));
         Store.set('alien:prefs', JSON.stringify(raw));
@@ -830,7 +830,7 @@ const Core = {
   },
   activateVideoProfile(id) { const p = this.prefs(); p.activeVideoProfile = id; this.savePrefs(p); },
 
-  /* ---------- 视频模型目录（设置页可管理） ---------- */
+  /* ---------- 视频模型管理（设置页可管理） ---------- */
   /* 旧数据缺 maxAudios 时补 0（不支持音频），不改写已存值；
    * 返回按模型 ID 字母序（忽略大小写、数字自然序），目录列表与生成页下拉共用此顺序；存储顺序不变 */
   videoModels() {
@@ -870,7 +870,7 @@ const Core = {
    * 条目 = 身份档案（性别/年龄/定位/简介）+ 声音特征 + 基础设计滑杆 + 情绪声线表 + 关键词 + MP3 样本 URL + 明细提示词。
    * desc（明细提示词）是注入视频提示词【声音设计】段的正文：由结构化字段自动合成，也可手动改写；
    * 情绪声线表按镜头情绪命中时逐镜叠加；MP3 样本供试听挑选，生成视频时若所选模型支持音频参考
-   * （模型目录「音频数量上限」>0），样本作为 @音频N 音色参考随提示词下发（口径 Core.videoAudioPlan）。 */
+   * （模型管理「音频数量上限」>0），样本作为 @音频N 音色参考随提示词下发（口径 Core.videoAudioPlan）。 */
   voiceScales() { return VOICE_DESIGN_SCALES; },
   /* 条目规范化：补齐缺失字段，不改写已存值；design 各滑杆 null = 未启用 */
   normVoice(v) {
@@ -1208,7 +1208,7 @@ const Core = {
       if (r.base) { const c = cloudCfg(); c.mediaBase = String(r.base); saveCloudCfg(c); }
       return { url: String(r.url), ok: true, srcUrl: isData ? '' : u };
     } catch (e) {
-      this.logError('媒体转存', '转存 R2 失败，保留原 URL（可在设置→数据诊断一键补转存）：' + e.message, u.slice(0, 200));
+      this.logError('媒体转存', '转存 R2 失败，保留原 URL（可在设置→数据管理一键补转存）：' + e.message, u.slice(0, 200));
       return { url: u, ok: false, error: e.message, srcUrl: isData ? '' : u };
     }
   },
@@ -1694,7 +1694,10 @@ const Core = {
     });
     return d;
   },
-  save(doc) {
+  save(doc, force) {
+    // 归档项目只读：禁止任何写入（含查看时的离页自动保存），避免「只是点开看看」却改动数据 / 失效已有视频；
+    // 归档 / 取消归档开关本身用 force 放行。
+    if (doc.archived && !force) throw new Error('项目已归档（只读）：如需修改请先在列表取消归档');
     // 点击立即返回、后台落库（乐观写入）：先更新页内缓存并入队，SaveQ 异步提交 D1，不阻塞 UI。
     // 跨页陈旧写回守卫仍由 Worker 条件写入执行（提交时带 expectUpdatedAt/guard，陈旧回 409）。
     // 失败分级：瞬时故障自动重试；409 冲突本页刷新前拒绝再写；其他 4xx 明确报错；关页同步兜底落库。
@@ -1792,7 +1795,7 @@ const Core = {
     this.cleanupMedia(urls); // 物理删除本项目 R2 文件（仍被复制/导入项目引用的自动跳过）
   }, // 删除为管理操作，不限状态；二次确认由 UI 层负责
   duplicate(id) { const d = this.load(id); if (!d) throw new Error('项目不存在'); const c = JSON.parse(JSON.stringify(d)); c.id = this.newId(); c.name = d.name + '（副本）'; c.archived = false; c.createdAt = Date.now(); return this.save(c); },
-  setArchived(id, flag) { const d = this.load(id); if (!d) return; d.archived = !!flag; return this.save(d); },
+  setArchived(id, flag) { const d = this.load(id); if (!d) return; d.archived = !!flag; return this.save(d, true); },
   landing(doc) {
     let page = LANDING[doc.status] || 'list.html';
     if (this.isProcess(doc) && page === 'character.html') page = 'product.html'; // 过程展示模式跳过角色档案
@@ -2073,6 +2076,30 @@ const Core = {
       }
     }
     return { doc: this.save(doc), charId: c.id };
+  },
+  /* 项目角色存入全局角色库（importCharLib 的反向操作，独立副本，库与项目互不影响）：
+   * 同名库条目视为同一角色模板 → 复用其 id 覆盖更新（库中已填的性别/年龄/定位/简介与置顶保留）；
+   * 定妆图视角反推库图命名（sheet → 三视图定妆图，其余 → 正面定妆图），R2 永久链接直接复用；
+   * 覆盖时被替换的旧库图入清理队列（仍被项目引用的自动跳过）。 */
+  exportCharToLib(doc, charId) {
+    const c = (doc.characters || []).find(x => x.id === charId);
+    if (!c) throw new Error('角色不存在，请刷新后重试');
+    const name = String(c.name || '').trim();
+    if (!name) throw new Error('请先填写角色名称');
+    const dup = this.charLibList().find(x => x.name === name) || null;
+    const pf = c.profile || {}; const vc = c.voice || {};
+    const entry = this.saveCharLib({
+      id: dup ? dup.id : undefined,
+      name: name,
+      gender: dup ? dup.gender : '', age: dup ? dup.age : '', role: dup ? dup.role : '', intro: dup ? dup.intro : '',
+      profile: { appearance: pf.appearance || '', personality: pf.personality || '', details: pf.details || '' },
+      voice: { type: vc.type || '', desc: vc.desc || '' },
+      refImages: (c.refImages || []).filter(i => i && i.url).map(i => ({
+        url: i.url, name: i.view === 'sheet' ? '三视图定妆图' : '正面定妆图',
+        transferred: !!i.transferred, srcUrl: i.srcUrl || '', createdAt: i.createdAt || Date.now()
+      }))
+    });
+    return { entry: entry, replaced: !!dup };
   },
   /* 单个角色实际被下发的定妆图 URL（正面单图优先，其次三视图，否则第一张），与 charFronts 规则一致 */
   charPick(c) {
