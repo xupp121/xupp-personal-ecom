@@ -125,7 +125,7 @@
     <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="voice-card">
       <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="voice-card-title"><i data-lucide="audio-lines" class="h-4 w-4 text-indigo-600" data-name="voice-title-icon"></i>音色库</h2>
 <p class="mb-4 text-xs text-slate-400" data-name="voice-card-sub">角色「声音设定」与「旁白音色」的共用候选；明细自动注入视频提示词【声音设计】段。MP3 样本供试听，模型音频上限 &gt;0 时随提示词作为音色参考下发。置顶音色排最前（可多个），角色 / 旁白下拉同序。</p>
-      <div id="voice-list" class="mb-4 grid gap-2" data-name="voice-list"></div>
+      <div id="voice-list" class="mb-4 grid grid-cols-[minmax(0,1fr)] gap-2" data-name="voice-list"></div>
       <div class="flex flex-wrap gap-2" data-name="voice-btn-row">
         <button id="btn-add-voice" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-indigo-400 hover:text-indigo-600" data-name="add-voice-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-voice-icon"></i>添加音色</button>
         <button id="btn-voice-import" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="voice-import-btn"><i data-lucide="upload" class="h-3.5 w-3.5" data-name="voice-import-icon"></i>导入音色</button>
@@ -212,7 +212,7 @@
             </div>
           </div>
           <div class="mt-2 flex flex-wrap items-center gap-2 text-[11px]" data-name="vf-sample-state-row">
-            <span class="font-medium text-slate-500">当前样本：</span><span id="vf-sample-state" class="text-slate-400" data-name="vf-sample-state">未设置</span>
+            <span class="font-medium text-slate-500">当前样本：</span><span id="vf-sample-state" class="min-w-0 break-all text-slate-400" data-name="vf-sample-state">未设置</span>
             <button id="btn-vf-sample-clear" type="button" class="rounded-md border border-rose-200 px-2 py-0.5 text-[11px] text-rose-500 hover:bg-rose-50" data-name="vf-sample-clear-btn">清除样本</button>
           </div>
           <audio id="vf-audio" controls class="mt-2 w-full" data-name="vf-audio"></audio>
@@ -611,7 +611,7 @@ function renderVoices() {
       const meta = [v.gender, v.age, v.role].filter(Boolean).join(' · ');
       const kws = v.keywords.slice(0, 6).map(k => '<span class="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] text-indigo-600">' + Core.esc(k) + '</span>').join('');
       return '<div class="rounded-lg border px-3 py-2 ' + (editing ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 bg-white') + '" data-name="voice-row" data-vrow="' + Core.esc(v.id) + '">' +
-        '<div class="flex items-center gap-2">' +
+        '<div class="flex flex-col gap-2 sm:flex-row sm:items-center">' +
         '<div class="min-w-0 flex-1">' +
         '<div class="flex flex-wrap items-center gap-2"><span class="text-[13px] font-medium text-slate-800">' + Core.esc(v.name) + '</span>' +
         (v.pinned ? '<span class="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] text-amber-600" data-name="voice-pin-badge">置顶</span>' : '') +
@@ -619,7 +619,7 @@ function renderVoices() {
         (kws ? '<div class="mt-1 flex flex-wrap gap-1">' + kws + '</div>' : '') +
         '<p class="mt-0.5 truncate text-[11px] text-slate-400" title="' + Core.esc(v.desc) + '">' + Core.esc(v.desc) + '</p>' +
         '</div>' +
-        '<div class="flex shrink-0 gap-1">' +
+        '<div class="flex flex-wrap gap-1 sm:shrink-0">' +
         '<button data-vpin="' + Core.esc(v.id) + '" class="rounded-md border px-2 py-1 text-[11px] ' + (v.pinned ? 'border-amber-300 bg-amber-50 text-amber-600 hover:bg-amber-100' : 'border-slate-200 text-slate-500 hover:border-amber-300') + '" data-name="voice-pin-btn">' + (v.pinned ? '取消置顶' : '置顶') + '</button>' +
         (v.sample.url ? '<button data-vplay="' + Core.esc(v.id) + '" class="rounded-md border border-emerald-200 px-2 py-1 text-[11px] text-emerald-600 hover:bg-emerald-50" data-name="voice-play-btn">试听</button>' : '') +
         '<button data-vedit="' + Core.esc(v.id) + '" class="rounded-md border border-slate-200 px-2 py-1 text-[11px] text-slate-500 hover:border-indigo-300" data-name="voice-edit-btn">编辑</button>' +
