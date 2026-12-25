@@ -129,7 +129,6 @@
       <div class="flex flex-wrap gap-2" data-name="voice-btn-row">
         <button id="btn-add-voice" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-indigo-400 hover:text-indigo-600" data-name="add-voice-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-voice-icon"></i>添加音色</button>
         <button id="btn-voice-import" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="voice-import-btn"><i data-lucide="upload" class="h-3.5 w-3.5" data-name="voice-import-icon"></i>导入音色</button>
-        <button id="btn-voice-pack" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="voice-pack-btn" title="一键导入内置豆包中文音色包，无需选择文件"><i data-lucide="package" class="h-3.5 w-3.5" data-name="voice-pack-icon"></i>豆包音色包</button>
         <input id="voice-import-file" type="file" accept=".json,application/json" class="hidden" data-name="voice-import-file">
       </div>
       <audio id="voice-list-audio" class="hidden" data-name="voice-list-audio"></audio>
@@ -795,26 +794,6 @@ document.getElementById('voice-import-file').addEventListener('change', async ev
   if (!list || !list.length) { UI.toast('文件中没有音色数据（应为数组或含 voices 数组）', 'error'); return; }
   await importVoicePack(list, document.getElementById('btn-voice-import'));
 });
-/* 豆包音色包：同源拉取随代码部署的内置包（assets/doubao-voices-zh.json），免文件选择，
- * 适配公司网络限制网页上传文件的场景；样本转存由 Worker 服务端拉取官方 CDN，不经过本机网络 */
-document.getElementById('btn-voice-pack').onclick = async () => {
-  if (!Core.cloudState().enabled) { UI.toast('未连接云端：请先登录驾驶舱', 'error'); return; }
-  const btn = document.getElementById('btn-voice-pack');
-  UI.busy(btn, true, '拉取音色包…');
-  let obj;
-  try {
-    const res = await fetch('assets/doubao-voices-zh.json', { cache: 'no-cache' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    obj = await res.json();
-  } catch (e) { UI.busy(btn, false); UI.toast('音色包拉取失败：' + e.message + '（请确认已部署最新代码）', 'error'); return; }
-  UI.busy(btn, false);
-  const list = Array.isArray(obj) ? obj : (obj && Array.isArray(obj.voices) ? obj.voices : null);
-  if (!list || !list.length) { UI.toast('音色包格式异常：应为数组或含 voices 数组', 'error'); return; }
-  const lo = Math.max(1, Math.ceil(list.length / 60)), hi = Math.max(lo + 1, Math.ceil(list.length / 30)); // 每个样本转存约 1–2 秒，按包大小估算
-  const okc = await UI.confirm({ title: '导入豆包中文音色包？', body: '共 <b>' + list.length + '</b> 个音色，试听样本逐个转存 R2，约需 ' + lo + '–' + hi + ' 分钟；同名音色自动跳过，中断后重新点击可继续补齐。', ok: '开始导入' });
-  if (!okc) return;
-  await importVoicePack(list, btn);
-};
 document.getElementById('vf-cancel').onclick = () => { document.getElementById('voice-form').classList.add('hidden'); voiceEditId = null; renderVoices(); };
 /* 字段变化 → 自动重新合成明细（手动改过明细后不再覆盖） */
 ['vf-name', 'vf-age', 'vf-role', 'vf-line', 'vf-rhythm', 'vf-emotion', 'vf-mark', 'vf-avoid', 'vf-keywords'].forEach(id => document.getElementById(id).addEventListener('input', vfAutoCompose));
