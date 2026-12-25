@@ -163,7 +163,7 @@ function cloudHeaders(cfg, hasBody) { const h = { 'X-Access-Token': (cfg || clou
 function cloudErrText(status, text) { try { const j = JSON.parse(text); if (j && j.error) return j.error; } catch (e) { /* 非 JSON 错误体 */ } return 'HTTP ' + status; }
 /* 收集云端全部业务数据（不含连接配置），供一键迁移 / 全量备份 */
 function collectLocalItems() {
-  try { return NB.all().filter(it => it.key !== CLOUD_KEY && it.key !== 'alien:modelog'); }
+  try { return NB.all().filter(it => it.key !== CLOUD_KEY && it.key !== 'alien:modelog' && it.key !== 'alien:test-status'); }
   catch (e) { return []; }
 }
 /* online-only 下云端即事实源，无需用云端覆盖本地缓存（保留空函数兼容调用点） */
@@ -228,6 +228,56 @@ function cloudSyncRequest(method, path, body) {
   if (xhr.status < 200 || xhr.status >= 300) { const e = new Error(cloudErrText(xhr.status, xhr.responseText)); e.httpStatus = xhr.status; throw e; }
   return JSON.parse(xhr.responseText);
 }
+/* ========== 偏好会话缓存（SC）：仅 alien:prefs（含 135kB 音色库等近静态配置） ==========
+ * 诉求（用户 2026-12-25）：音色库基本不改，初始化加载一次进内存，后续换页全拿内存，编辑时刷新最新。
+ * 机制：标签页会话级 sessionStorage（换页复用、关标签自动清，非永久本地持久化）。
+ * - 首次读到 prefs（warm/getFresh/set/setMany 成功）→ 连同服务端版本号 updated_at 存入会话缓存；
+ * - 后续页面启动直接注入页内缓存，首屏零 prefs 网络往返；
+ * - 编辑写穿：乐观写入更新值、保留最近服务端版本号；服务端确认写入更新值+版本号；
+ * - 每次启动后台异步条件校验（?v=版本号）：304=未变（仅几十字节，不阻塞）；200=云端已更新→采纳最新，
+ *   值确有变化时 guarded 刷新一次让下拉/列表重渲染。跨标签/跨设备编辑最迟下次启动即同步。
+ * 项目文档不缓存，仍每次实时查 D1（实时语义不变）。sessionStorage 不可用时静默回退原有网络读。 */
+const SC = {
+  KEY: 'alien:sc:prefs',
+  FLAG: 'alien:sc:reloaded',
+  PREFS: 'alien:prefs',
+  _read() { try { return JSON.parse(sessionStorage.getItem(this.KEY) || 'null'); } catch (e) { return null; } },
+  get() { const o = this._read(); return (o && typeof o.v === 'string') ? o : null; },
+  /* updatedAt 传值=服务端确认版本；省略(undefined)=保留既有版本（乐观写入用）；null 视为未知 */
+  put(key, value, updatedAt) {
+    if (key !== this.PREFS) return;
+    try {
+      if (typeof value !== 'string') { sessionStorage.removeItem(this.KEY); return; }
+      const prev = this._read() || {};
+      const t = (updatedAt != null) ? updatedAt : (prev.t != null ? prev.t : null);
+      sessionStorage.setItem(this.KEY, JSON.stringify({ v: value, t: t, at: Date.now() }));
+    } catch (e) { /* 配额/隐私模式：回退网络读 */ }
+  },
+  remove() { try { sessionStorage.removeItem(this.KEY); } catch (e) {} },
+  clearFlag() { try { sessionStorage.removeItem(this.FLAG); } catch (e) {} },
+  /* 启动后台校验：不阻塞首屏；304 静默，200 采纳最新并在值变化时刷新一次（FLAG 防循环） */
+  revalidate() {
+    const sc = this.get(); if (!sc) return;
+    const cfg = cloudCfg(); if (!cfg.enabled) return;
+    const url = cloudBase(cfg) + '/api/kv?key=' + encodeURIComponent(this.PREFS) + (sc.t != null ? '&v=' + encodeURIComponent(sc.t) : '');
+    fetch(url, { headers: cloudHeaders(cfg, false), cache: 'no-store' })
+      .then(r => { if (r.status === 304) return null; if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(data => {
+        if (!data) return; // 304：未变
+        const v = (data.value != null) ? data.value : null;
+        const cur = NB._cache.get(this.PREFS);
+        if (v == null) { this.remove(); NB._cache.set(this.PREFS, null); return; }
+        this.put(this.PREFS, v, data.updated_at);
+        NB._cache.set(this.PREFS, v);
+        let flagged = false; try { flagged = !!sessionStorage.getItem(this.FLAG); } catch (e) {}
+        if (v !== cur && !flagged) {
+          try { sessionStorage.setItem(this.FLAG, '1'); } catch (e) {}
+          if (typeof location !== 'undefined') location.reload();
+        }
+      })
+      .catch(() => { /* 断网/失败：保留会话缓存，不阻塞、不误报 */ });
+  }
+};
 /* ========== Online-only 存储层：业务数据只存云端 D1，浏览器零持久化 ==========
  * NB 提供同步读写原语（set/setMany 立即提交、get 走页内缓存）；项目保存另经 SaveQ 乐观写入：
  * 点击立即返回、后台异步落库，瞬时失败自动重试、关页同步兜底（队列仅存内存，不落 localStorage）。
@@ -242,7 +292,7 @@ const NB = {
   _cache: new Map(),
   _prefixCache: new Map(),
   _allCache: null,
-  clearCache() { this._cache.clear(); this._prefixCache.clear(); this._allCache = null; },
+  clearCache() { this._cache.clear(); this._prefixCache.clear(); this._allCache = null; SC.remove(); },
   _invalidatePrefix(key) {
     this._prefixCache.forEach((v, p) => { if (key.startsWith(p)) this._prefixCache.delete(p); });
     this._allCache = null;
@@ -262,12 +312,31 @@ const NB = {
       const r = cloudSyncRequest('GET', '/api/kv?key=' + encodeURIComponent(key));
       const v = (r && r.value != null) ? r.value : null;
       this._cache.set(key, v);
+      SC.put(key, v, r ? r.updated_at : null); // 偏好会话缓存：连同服务端版本写入（null 值触发清除）
       if (typeof window !== 'undefined') window.__cloudOffline = false;
       return v;
     } catch (e) {
       if (typeof window !== 'undefined') window.__cloudOffline = true;
       throw e;
     }
+  },
+  /* 首屏预热：一次往返批量取回本页启动必读的多键并填充页内缓存（后续 get 全部命中，零额外往返）。
+   * 只取尚未缓存的键（不覆盖乐观写入的新值）；失败静默回退——后续各键照常单独同步读，功能不受影响。 */
+  warm(keys) {
+    if (!cloudCfg().enabled) return;
+    const need = (keys || []).filter(k => k && !this._cache.has(k));
+    if (!need.length) return;
+    try {
+      const r = cloudSyncRequest('GET', '/api/kv?keys=' + encodeURIComponent(need.join(',')));
+      ((r && r.items) || []).forEach(it => {
+        if (it && typeof it.key === 'string' && !this._cache.has(it.key)) {
+          const v = it.value != null ? it.value : null;
+          this._cache.set(it.key, v);
+          SC.put(it.key, v, it.updated_at); // 偏好会话缓存：预热取回即存，供后续换页复用
+        }
+      });
+      if (typeof window !== 'undefined') window.__cloudOffline = false;
+    } catch (e) { /* 预热失败回退逐键读，不标离线（后续真实读取会如实置位） */ }
   },
   /* 同步写单键：立即提交，返回后即已落库；成功后更新内存缓存 */
   set(key, value, expectUpdatedAt) {
@@ -276,8 +345,9 @@ const NB = {
     const body = { key, value };
     if (expectUpdatedAt != null) body.expectUpdatedAt = expectUpdatedAt; // 服务端条件写入守卫
     try {
-      cloudSyncRequest('PUT', '/api/kv', body);
+      const r = cloudSyncRequest('PUT', '/api/kv', body);
       this._cache.set(key, value);
+      SC.put(key, value, r ? r.updated_at : null); // 服务端确认写入：值+版本写穿会话缓存
       if (isNew) this._invalidatePrefix(key); else this._allCache = null;
       if (typeof window !== 'undefined') window.__cloudOffline = false;
     } catch (e) {
@@ -293,8 +363,10 @@ const NB = {
     const body = { items: items.map(it => ({ key: it.key, value: it.value })) };
     if (guard && guard.key) body.guard = guard;
     try {
-      cloudSyncRequest('POST', '/api/kv/bulk', body);
+      const r = cloudSyncRequest('POST', '/api/kv/bulk', body);
       this._applyCached(items);
+      const ver = r ? r.updated_at : null;
+      items.forEach(it => { if (it && typeof it.key === 'string') SC.put(it.key, it.value, ver); }); // 批量确认写入：写穿会话缓存
       if (typeof window !== 'undefined') window.__cloudOffline = false;
     } catch (e) {
       if (typeof window !== 'undefined' && e.httpStatus !== 409) window.__cloudOffline = true; // 409 是版本冲突，非离线
@@ -306,24 +378,31 @@ const NB = {
     items.forEach(it => {
       const isNew = !this._cache.has(it.key) || this._cache.get(it.key) === null;
       this._cache.set(it.key, it.value);
+      SC.put(it.key, it.value); // 乐观写入：值写穿会话缓存、保留最近服务端版本（启动校验据此判断云端是否已更新）
       if (isNew) this._invalidatePrefix(it.key); else this._allCache = null;
     });
   },
   /* 作废指定键的页内缓存（乐观写入被服务端永久拒绝时回退，下次读取重新查云端真值） */
-  _dropCached(keys) { keys.forEach(k => { this._cache.delete(k); this._invalidatePrefix(k); }); },
+  _dropCached(keys) { keys.forEach(k => { this._cache.delete(k); this._invalidatePrefix(k); SC.put(k, null); }); },
   /* 同步删单键 */
   del(key) {
     if (!cloudCfg().enabled) throw new Error('未连接云端：请先登录驾驶舱');
     cloudSyncRequest('DELETE', '/api/kv?key=' + encodeURIComponent(key));
     this._cache.set(key, null);
+    SC.put(key, null); // 删除同步清会话缓存
     this._invalidatePrefix(key);
   },
-  /* 同步列出某前缀下的 key（用于 reindex / newId / 导出）；页内缓存，键增删时作废 */
+  /* 同步列出某前缀下的 key（用于 reindex / newId / 导出）；页内缓存，键增删时作废。
+   * 前缀响应本就携带 value：顺带填充尚未缓存的键值（列表页卡片渲染零额外往返；不覆盖已有缓存，保护乐观写入的新值） */
   keys(prefix) {
     if (!cloudCfg().enabled) throw new Error('未连接云端：请先登录驾驶舱');
     if (this._prefixCache.has(prefix)) return this._prefixCache.get(prefix).slice();
     const r = cloudSyncRequest('GET', '/api/kv?prefix=' + encodeURIComponent(prefix));
-    const list = ((r && r.items) || []).map(it => it.key);
+    const items = (r && r.items) || [];
+    items.forEach(it => {
+      if (it && typeof it.key === 'string' && !this._cache.has(it.key)) this._cache.set(it.key, it.value != null ? it.value : null);
+    });
+    const list = items.map(it => it.key);
     this._prefixCache.set(prefix, list);
     return list.slice();
   },
@@ -514,19 +593,24 @@ function modeLog(entry) {
   } catch (e) { /* 诊断日志失败不影响主流程 */ }
 }
 /* 启动引导（online-only）：不再拉取/合并本地缓存（业务数据本就不落浏览器）。
- * 仅做两件事：连通性探测（置 __cloudOffline）、补清上次未删成的 R2 旧文件。 */
+ * 连通性探测改异步 fetch：不阻塞首屏渲染（原先同步 XHR 实测占 600ms+；首个业务读取也会如实置 __cloudOffline，徽章不会失真）。
+ * 探测成功后补清上次未删成的 R2 旧文件。 */
 function cloudBoot() {
   const cfg = cloudCfg();
   if (!cfg.enabled) return;
-  try {
-    cloudSyncRequest('GET', '/api/health'); // 连通性探测；失败走 catch
-    if (typeof window !== 'undefined') window.__cloudOffline = false;
-    const c = cloudCfg(); c.lastSyncAt = Date.now(); saveCloudCfg(c);
-    if ((c.mediaTrash || []).length) { try { Core.flushMediaTrash(); } catch (e) { /* 留队列下次重试 */ } }
-  } catch (e) {
-    if (typeof window !== 'undefined') window.__cloudOffline = true;
-    cloudNoteError('云端同步', '云端连接失败，请检查网络与登录后重试', e.message);
-  }
+  fetch(cloudBase(cfg) + '/api/health', { headers: cloudHeaders(cfg, false) })
+    .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(() => {
+      if (typeof window !== 'undefined') window.__cloudOffline = false;
+      const c = cloudCfg(); c.lastSyncAt = Date.now(); saveCloudCfg(c);
+      if ((c.mediaTrash || []).length) { try { Core.flushMediaTrash(); } catch (e) { /* 留队列下次重试 */ } }
+      if (typeof UI !== 'undefined' && UI.refreshStorageChip) UI.refreshStorageChip();
+    })
+    .catch(e => {
+      if (typeof window !== 'undefined') window.__cloudOffline = true;
+      cloudNoteError('云端同步', '云端连接失败，请检查网络与登录后重试', e.message);
+      if (typeof UI !== 'undefined' && UI.refreshStorageChip) UI.refreshStorageChip();
+    });
 }
 
 /* 自动继承驾驶舱登录态：驾驶舱与视频工坊同源，驾驶舱登录口令存于 ai-workbench-v1-token。
@@ -1003,7 +1087,7 @@ const Core = {
     const seen = new Set();
     items = items.filter(it => {
       if (!it || typeof it.key !== 'string' || typeof it.value !== 'string') return false;
-      if (!it.key.startsWith('alien:') || it.key === CLOUD_KEY || it.key === 'alien:modelog' || it.key === 'alien:index') return false;
+      if (!it.key.startsWith('alien:') || it.key === CLOUD_KEY || it.key === 'alien:modelog' || it.key === 'alien:test-status' || it.key === 'alien:index') return false;
       if (seen.has(it.key)) return false;
       seen.add(it.key); return true;
     });
@@ -2263,9 +2347,36 @@ const Core = {
 
 /* 启动引导：先于一切页面逻辑执行（core.js 是首个加载的脚本）。
  * 1) 先继承驾驶舱登录态（同源口令）自动启用云端连接；
- * 2) 云端启用时同步补推 + 全量拉取，保证页面读到的缓存与 D1 一致；未登录驾驶舱时零开销。 */
+ * 2) 连通性探测异步进行（不阻塞首屏）；
+ * 3) 首屏预热：把本页启动必读的键合并成一次往返填入页内缓存，后续渲染全部命中缓存。 */
 autoLoginFromCockpit();
 cloudBoot();
+(function bootWarm() {
+  try {
+    if (typeof location === 'undefined' || !cloudCfg().enabled) return;
+    SC.clearFlag(); // 清上次刷新守卫标记（缓存已与服务端一致，正常 304 不会再触发刷新）
+    const page = (location.pathname.split('/').pop() || '');
+    const pid = new URLSearchParams(location.search).get('id');
+    /* 偏好会话缓存命中：直接注入页内缓存，首屏零 prefs 网络往返（音色库等近静态配置换页复用） */
+    const sc = SC.get();
+    const prefsCached = !!sc;
+    if (prefsCached) NB._cache.set('alien:prefs', sc.v);
+    if (pid) {
+      /* 启动即读偏好的页面（风格/音色/模型/音频参考）：未命中会话缓存时项目+偏好一次取回；
+       * 其余项目页（产品资产/分镜编排/分镜图/评审）启动只读项目文档，偏好留到点击生成时再读 */
+      const needPrefs = { 'setup.html': 1, 'script.html': 1, 'character.html': 1, 'prompt.html': 1, 'video.html': 1 };
+      const keys = ['alien:project:' + pid];
+      if (needPrefs[page] && !prefsCached) keys.push('alien:prefs');
+      NB.warm(keys);
+    } else if (page === 'settings.html') {
+      if (!prefsCached) NB.warm(['alien:prefs']);
+    } else if (page === 'list.html') {
+      NB.warm(['alien:index']);
+      NB.keys('alien:project:'); // 前缀响应自带项目全文，顺带填缓存：列表卡片渲染零额外往返
+    }
+    if (prefsCached) SC.revalidate(); // 后台异步校验云端版本：304 静默 / 200 采纳最新（不阻塞首屏）
+  } catch (e) { /* 预热失败静默回退：各页照常逐键同步读 */ }
+})();
 if (typeof window !== 'undefined' && window.addEventListener) {
   window.addEventListener('pagehide', () => { try { Store.flushSync(); } catch (e) { /* 兜底失败已留诊断日志 */ } });
   window.addEventListener('online', () => { try { SaveQ._kick(); } catch (e) { /* 忽略 */ } }); // 网络恢复：立即补传待落库写入

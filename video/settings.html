@@ -377,11 +377,12 @@ function getTestStatus() { try { return JSON.parse(localStorage.getItem('alien:t
 function setTestStatus(id, status, error) {
   const map = getTestStatus();
   map[id] = { status, time: Date.now(), error: error || '' };
-  Store.set('alien:test-status', JSON.stringify(map));
+  /* 本机诊断状态：直写 localStorage（与 getTestStatus / errlog / modelog 同口径），不走 Store→D1，否则写读分裂徽章永远「未测试」 */
+  try { localStorage.setItem('alien:test-status', JSON.stringify(map)); } catch (e) { /* 存储满等异常不影响测试流程 */ }
 }
 function clearTestStatus(id) {
   const map = getTestStatus();
-  if (map[id]) { delete map[id]; Store.set('alien:test-status', JSON.stringify(map)); }
+  if (map[id]) { delete map[id]; try { localStorage.setItem('alien:test-status', JSON.stringify(map)); } catch (e) { /* 同上 */ } }
 }
 function statusBadge(id) {
   const s = getTestStatus()[id];

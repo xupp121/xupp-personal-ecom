@@ -398,22 +398,52 @@ async function kvReadBody(request) {
   try { return JSON.parse(raw); } catch (e) { const err = new Error('JSON 格式错误'); err.status = 400; throw err; }
 }
 
-/* GET /api/kv?key=alien:xxx — 单键实时查询（online-only 模式，每次读都查 D1） */
-async function handleKvGet(url, env) {
+/* GET 读响应条件缓存：ETag=数据版本（updated_at），Cache-Control:no-cache 强制浏览器每次带 If-None-Match 回源校验。
+ * 数据未变 → 304 空体（浏览器用本地缓存体，省大报文传输）；已变 → 200 新体。D1 仍每次实时查询，实时语义不变。 */
+function kvGetResponse(request, payload, etag) {
+  const h = Object.assign({}, KV_CORS, { 'Cache-Control': 'no-cache', 'ETag': etag });
+  if ((request.headers.get('If-None-Match') || '') === etag) return new Response(null, { status: 304, headers: h });
+  return json(payload, 200, h);
+}
+
+/* GET /api/kv?key=alien:xxx — 单键实时查询（online-only 模式，每次读都查 D1）。
+ * 可选 v=<updated_at>：客户端会话缓存版本号校验，与服务端当前版本一致即回 304 空体（省大报文，D1 仍实时查询）。 */
+async function handleKvGet(request, url, env) {
   const key = url.searchParams.get('key') || '';
   if (!kvValidKey(key)) return kvJson({ error: 'key 不合法（须 alien: 前缀，且不能是 alien:cloud）' }, 400);
   const res = await env.DB.prepare('SELECT key, value, updated_at FROM kv WHERE key = ?').bind(key).first();
-  return kvJson({ key, value: res ? res.value : null, updated_at: res ? res.updated_at : 0 });
+  const updatedAt = res ? res.updated_at : 0;
+  const etag = '"' + updatedAt + '"';
+  const vParam = url.searchParams.get('v');
+  if (vParam != null && vParam === String(updatedAt)) {
+    return new Response(null, { status: 304, headers: Object.assign({}, KV_CORS, { 'Cache-Control': 'no-cache', 'ETag': etag }) });
+  }
+  const payload = { key, value: res ? res.value : null, updated_at: updatedAt };
+  return kvGetResponse(request, payload, etag);
+}
+
+/* GET /api/kv?keys=k1,k2,… — 批量读多键（首屏预热：一次往返取回项目+偏好，替代串行多次单键读）。
+ * 缺失的键返回 value:null；单次最多 50 键；一条 IN 查询只计一次 D1 读取。 */
+async function handleKvMultiGet(request, url, env) {
+  const raw = url.searchParams.get('keys') || '';
+  const keys = [...new Set(raw.split(',').map(s => s.trim()).filter(Boolean))];
+  if (!keys.length || keys.length > 50) return kvJson({ error: 'keys 须为 1-50 个逗号分隔的键' }, 400);
+  if (keys.some(k => !kvValidKey(k))) return kvJson({ error: 'key 不合法（须 alien: 前缀，且不能是 alien:cloud）' }, 400);
+  const ph = keys.map(() => '?').join(',');
+  const res = await env.DB.prepare('SELECT key, value, updated_at FROM kv WHERE key IN (' + ph + ')').bind(...keys).all();
+  const found = new Map((res.results || []).map(r => [r.key, r]));
+  const items = keys.map(k => { const r = found.get(k); return { key: k, value: r ? r.value : null, updated_at: r ? r.updated_at : 0 }; });
+  return kvGetResponse(request, { items, count: items.length, time: Date.now() }, '"' + items.map(i => i.updated_at).join('.') + '"');
 }
 
 /* GET /api/kv?prefix=alien: — 全量拉取（启动引导 / 手动重拉） */
-async function handleKvList(url, env) {
+async function handleKvList(request, url, env) {
   const prefix = url.searchParams.get('prefix') || 'alien:';
   if (!prefix.startsWith('alien:')) return kvJson({ error: 'prefix 必须以 alien: 开头' }, 400);
   const like = prefix.replace(/[\\%_]/g, m => '\\' + m) + '%';
   const res = await env.DB.prepare("SELECT key, value, updated_at FROM kv WHERE key LIKE ? ESCAPE '\\' ORDER BY key LIMIT 5000").bind(like).all();
   const items = (res.results || []).filter(r => r.key !== 'alien:cloud');
-  return kvJson({ items, count: items.length, time: Date.now() });
+  return kvGetResponse(request, { items, count: items.length, time: Date.now() }, '"' + items.map(r => r.updated_at).join('.') + '"');
 }
 
 /* PUT /api/kv {key, value} — 单键写入 */
@@ -520,7 +550,10 @@ export default {
         await ensureSchema(env);
         if (url.pathname === '/api/health') return kvJson({ ok: true, service: 'video-studio-d1', time: Date.now(), media: !!env.MEDIA, mediaBase: String(env.R2_PUBLIC_BASE || '') });
         if (url.pathname === '/api/kv') {
-          if (request.method === 'GET') return url.searchParams.has('key') ? await handleKvGet(url, env) : await handleKvList(url, env);
+          if (request.method === 'GET') {
+            if (url.searchParams.has('keys')) return await handleKvMultiGet(request, url, env);
+            return url.searchParams.has('key') ? await handleKvGet(request, url, env) : await handleKvList(request, url, env);
+          }
           if (request.method === 'PUT') return await handleKvPut(request, env);
           if (request.method === 'DELETE') return await handleKvDelete(url, env);
           return kvJson({ error: 'method not allowed' }, 405);
