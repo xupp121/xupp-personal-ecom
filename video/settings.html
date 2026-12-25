@@ -212,7 +212,6 @@
           </div>
           <div class="mt-2 flex flex-wrap items-center gap-2 text-[11px]" data-name="vf-sample-state-row">
             <span class="font-medium text-slate-500">当前样本：</span><span id="vf-sample-state" class="min-w-0 break-all text-slate-400" data-name="vf-sample-state">未设置</span>
-            <button id="btn-vf-sample-clear" type="button" class="rounded-md border border-rose-200 px-2 py-0.5 text-[11px] text-rose-500 hover:bg-rose-50" data-name="vf-sample-clear-btn">清除样本</button>
           </div>
           <audio id="vf-audio" controls class="mt-2 w-full" data-name="vf-audio"></audio>
         </div>
@@ -582,7 +581,6 @@ let voiceEditId = null;
 let vfDescTouched = false;      // 手动改过明细后，字段变化不再覆盖
 let vfPendingLocal = null;      // {dataUrl, name} 待保存时上传 R2 的本地文件
 let vfSample = { url: '', origin: '', name: '' }; // 编辑中的当前样本
-let vfSampleCleared = false;
 let playingVoiceId = null;
 const VF_SLIDER_DEF = { pitch: 1, timbre: 1, resonance: 2, articulation: 1, accent: 0 };
 
@@ -719,7 +717,7 @@ function updateVfSampleState() {
     el.textContent = '已选择本地文件「' + vfPendingLocal.name + '」（保存音色时上传 R2）';
     el.className = 'font-medium text-emerald-600';
     a.src = vfPendingLocal.dataUrl;
-  } else if (!vfSampleCleared && vfSample.url) {
+  } else if (vfSample.url) {
     el.textContent = (vfSample.origin === 'r2' ? 'R2 永久链接' : '公网 URL') + (vfSample.name ? '「' + vfSample.name + '」' : '') + '：' + vfSample.url;
     el.className = 'font-medium text-sky-600';
     a.src = vfSample.url;
@@ -731,7 +729,7 @@ function updateVfSampleState() {
 }
 function openVoiceForm(id) {
   voiceEditId = id || null;
-  vfDescTouched = false; vfPendingLocal = null; vfSampleCleared = false;
+  vfDescTouched = false; vfPendingLocal = null;
   const v = id ? Core.voiceList().find(x => x.id === id) : null;
   vfSample = v ? Object.assign({}, v.sample) : { url: '', origin: '', name: '' };
   const form = document.getElementById('voice-form');
@@ -855,7 +853,6 @@ document.getElementById('vf-file').onchange = ev => {
   const reader = new FileReader();
   reader.onload = () => {
     vfPendingLocal = { dataUrl: String(reader.result), name: file.name };
-    vfSampleCleared = false;
     updateVfSampleState();
     UI.toast('已选择本地试音文件，可先试听；保存音色时上传 R2', 'success');
   };
@@ -868,12 +865,6 @@ document.getElementById('btn-vf-url-play').onclick = () => {
   const a = document.getElementById('vf-audio');
   a.src = u;
   a.play().catch(() => UI.toast('试听失败：链接可能不可访问或不是音频直链', 'error'));
-};
-document.getElementById('btn-vf-sample-clear').onclick = () => {
-  vfPendingLocal = null; vfSampleCleared = true;
-  document.getElementById('vf-url').value = '';
-  document.getElementById('vf-file').value = '';
-  updateVfSampleState();
 };
 document.getElementById('vf-save').onclick = async ev => {
   const btn = ev.currentTarget;
@@ -892,7 +883,7 @@ document.getElementById('vf-save').onclick = async ev => {
       sample = { url: m.url, origin: 'r2', name: vfPendingLocal.name };
     } else if (urlInput) {
       if (!/^https?:\/\//.test(urlInput)) { UI.toast('样本 URL 须为 http(s) 公网音频直链', 'error'); return; }
-      if (!vfSampleCleared && urlInput === vfSample.url && vfSample.origin === 'r2') {
+      if (urlInput === vfSample.url && vfSample.origin === 'r2') {
         sample = Object.assign({}, vfSample); // 已是 R2 永久链接，直接沿用
       } else {
         const m = await Core.transferMedia(urlInput, { projectId: 'voices', kind: 'voice' });

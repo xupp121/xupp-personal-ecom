@@ -196,9 +196,15 @@ const Cloud = {
   }
 };
 /* 在线存储写入层：core / 页面所有业务写入统一走这里（alien:cloud 除外）。
- * online-only：每次写入立即同步提交 D1，无本地缓存 / 无防抖 / 无待补传队列；失败即抛错提示。 */
+ * 无守卫单键写（设置页 prefs / index 等配置）走乐观写入：先更新页内缓存立即返回，SaveQ 后台落库 +
+ * 瞬时失败退避重试 + 关页同步兜底（与项目保存同一队列）；带陈旧守卫的条件写保持同步立即落库。 */
 const Store = {
-  set(key, value, expectUpdatedAt) { if (key === CLOUD_KEY) { saveCloudCfg(JSON.parse(value)); return; } NB.set(key, value, expectUpdatedAt); this._touchSyncInfo(); },
+  set(key, value, expectUpdatedAt) {
+    if (key === CLOUD_KEY) { saveCloudCfg(JSON.parse(value)); return; }
+    if (expectUpdatedAt != null) { NB.set(key, value, expectUpdatedAt); } // 条件写（陈旧守卫）：同步立即落库
+    else { NB._applyCached([{ key, value }]); SaveQ.enqueueKey(key, value); } // 乐观写入：秒回 + 后台落库
+    this._touchSyncInfo();
+  },
   setMany(items, guard) { NB.setMany(items, guard); this._touchSyncInfo(); },
   del(key) { if (key === CLOUD_KEY) return; NB.del(key); this._touchSyncInfo(); },
   _touchSyncInfo() {
@@ -369,6 +375,14 @@ const SaveQ = {
     this._chip();
     this._kick();
   },
+  /* 单键乐观写入（设置页 prefs / index 等配置）：与项目保存共用队列、重试与离页兜底；
+   * 同键多次写入合并只留最新。无陈旧守卫（配置类最后写入胜出），single 标记区分项目 job。 */
+  enqueueKey(key, value) {
+    if (this._conflict[key]) throw new Error(SAVE_STALE_MSG);
+    this._jobs.set(key, { id: key, items: [{ key, value }], single: true, attempts: 0 });
+    this._chip();
+    this._kick();
+  },
   _kick() { if (this._timer) { clearTimeout(this._timer); this._timer = 0; } this._run(); },
   _run() { if (!this._drainPromise) this._drainPromise = this._drain().catch(() => {}).finally(() => { this._drainPromise = null; }); return this._drainPromise; },
   _scheduleRetry(delay) { if (this._timer) clearTimeout(this._timer); this._timer = setTimeout(() => { this._timer = 0; this._run(); }, delay); },
@@ -392,9 +406,11 @@ const SaveQ = {
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
       job._ctrl = ctrl;
       const to = ctrl ? setTimeout(() => ctrl.abort(), 20000) : 0; // 20s 超时按瞬时故障重试
-      const seen = Core._seen[job.id];
+      const single = !!job.single;
+      const projKey = 'alien:project:' + job.id;
+      const seen = single ? null : Core._seen[job.id];
       const body = { items: job.items };
-      if (seen != null) body.guard = { key: 'alien:project:' + job.id, expectUpdatedAt: seen };
+      if (seen != null) body.guard = { key: projKey, expectUpdatedAt: seen };
       try {
         await this._post(body, ctrl ? ctrl.signal : undefined);
       } catch (e) {
@@ -402,7 +418,7 @@ const SaveQ = {
         this._inflight = null;
         if (job._cancelled) { this._jobs.delete(job.id); continue; } // 被 discard 主动取消：静默丢弃，不重试不报错
         const st = e.httpStatus || 0;
-        const keys = ['alien:project:' + job.id, 'alien:index'];
+        const keys = single ? [job.items[0].key] : [projKey, 'alien:index'];
         if (st === 409) { // 版本冲突：永久拒绝，回退缓存，本页标记冲突
           this._jobs.delete(job.id);
           this._conflict[job.id] = true;
@@ -432,10 +448,10 @@ const SaveQ = {
         this._scheduleRetry(Math.min(30000, 1000 * Math.pow(2, job.attempts - 1)));
         return;
       }
-      // 成功：推进已见版本；若期间又有更新的保存入队则保留新 job
+      // 成功：推进已见版本（仅项目 job）；若期间又有更新的保存入队则保留新 job
       if (to) clearTimeout(to);
       this._inflight = null;
-      Core._seen[job.id] = job.updatedAt;
+      if (!single) Core._seen[job.id] = job.updatedAt;
       if (this._jobs.get(job.id) === job) this._jobs.delete(job.id);
       this._failStreak = 0;
       if (typeof window !== 'undefined') window.__cloudOffline = false;
@@ -449,19 +465,22 @@ const SaveQ = {
   flushSync() {
     if (this._timer) { clearTimeout(this._timer); this._timer = 0; }
     for (const job of [...this._jobs.values()]) {
-      const seen = Core._seen[job.id];
+      const single = !!job.single;
+      const projKey = 'alien:project:' + job.id;
+      const ownKey = single ? job.items[0].key : projKey;
+      const seen = single ? null : Core._seen[job.id];
       const body = { items: job.items };
-      if (seen != null) body.guard = { key: 'alien:project:' + job.id, expectUpdatedAt: seen };
+      if (seen != null) body.guard = { key: projKey, expectUpdatedAt: seen };
       try {
         cloudSyncRequest('POST', '/api/kv/bulk', body);
-        Core._seen[job.id] = job.updatedAt;
+        if (!single) Core._seen[job.id] = job.updatedAt;
         this._jobs.delete(job.id);
       } catch (e) {
         if (e.httpStatus === 409) {
           // 可能是本页异步写入已先落库（守卫把自身新值判为更新）：核对云端值是否就是本次写入，是则视为成功
           let same = false;
-          try { const r = cloudSyncRequest('GET', '/api/kv?key=' + encodeURIComponent('alien:project:' + job.id)); same = r && r.value === job.items[0].value; } catch (e2) { /* 核对失败按冲突处理 */ }
-          if (same) { Core._seen[job.id] = job.updatedAt; this._jobs.delete(job.id); continue; }
+          try { const r = cloudSyncRequest('GET', '/api/kv?key=' + encodeURIComponent(ownKey)); same = r && r.value === job.items[0].value; } catch (e2) { /* 核对失败按冲突处理 */ }
+          if (same) { if (!single) Core._seen[job.id] = job.updatedAt; this._jobs.delete(job.id); continue; }
           this._conflict[job.id] = true;
           this._jobs.delete(job.id);
           cloudNoteError('保存', '关页兜底：' + SAVE_STALE_MSG, job.id);
