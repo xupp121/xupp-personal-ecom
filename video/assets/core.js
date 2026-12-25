@@ -822,7 +822,8 @@ const Core = {
     return (this.prefs().voices || []).map(v => this.normVoice(v)).filter(v => v.name)
       .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.pinnedAt - a.pinnedAt);
   },
-  voiceByName(name) { const n = String(name || '').trim(); return this.voiceList().find(v => v.name === n) || null; },
+  /* 按名称找音色：忽略空格差异（AI 推荐常把「邻居阿姨 3.0」写成「邻居阿姨3.0」），命中后返回库内规范条目 */
+  voiceByName(name) { const n = String(name || '').replace(/\s+/g, ''); return this.voiceList().find(v => String(v.name || '').replace(/\s+/g, '') === n) || null; },
   /* 由结构化字段合成明细提示词；全部留空时返回空串（调用方回退手动明细） */
   composeVoiceDesc(v) {
     const o = this.normVoice(v);

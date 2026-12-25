@@ -292,6 +292,7 @@ ta.addEventListener('input', renderMeta);
 document.getElementById('f-format').onchange = (ev) => { doc.script.format = ev.target.value; Core.save(doc); };
 /* 旁白音色：预设来自设置页「音色库」（存 D1，可增删改），选中自动带出明细；明细可手动改，改动即保存 */
 document.getElementById('f-narrator-type').innerHTML = '<option value="">未设置（通用自然人声）</option>' + Core.voiceList().map(v => '<option value="' + Core.esc(v.name) + '" data-name="narrator-opt">' + Core.esc(v.name) + '</option>').join('');
+UI.searchableSelect(document.getElementById('f-narrator-type')); /* 音色 100+：可搜索下拉（模糊查询），原 select 取值与联动不变 */
   function saveNarratorVoice() {
     if (!doc) return;
     doc.script.narratorVoice = { type: document.getElementById('f-narrator-type').value, desc: document.getElementById('f-narrator-desc').value.trim() };

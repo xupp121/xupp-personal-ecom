@@ -342,6 +342,7 @@ document.getElementById('f-voice-type').addEventListener('change', () => {
   if (desc) document.getElementById('f-voice-desc').value = desc;
   try { saveProfile(true); } catch (e) { UI.toast(e.message, 'error'); }
 });
+UI.searchableSelect(document.getElementById('f-voice-type')); /* 音色 100+：可搜索下拉（模糊查询），原 select 取值与联动不变 */
 
 document.getElementById('btn-more').onclick = () => {
   const hidden = document.getElementById('more-fields').classList.toggle('hidden');
@@ -441,11 +442,13 @@ function recoProfile(r) {
   const head = r.role && !/身份\s*[:：]/.test(d) ? '身份：' + r.role : '';
   return { appearance: r.appearance || '', personality: r.personality || '', details: [head, d].filter(Boolean).join('；') };
 }
-/* 音色推荐：voiceType 只接受音色库名称（避免脏值进下拉框）；明细控长 ≤200 字 */
+/* 音色推荐：voiceType 经 voiceByName 容错匹配（忽略空格差异），命中回填库内规范名；
+ * 匹配不到不再静默置空——写异常日志触发全局横幅，提醒手动选择；明细控长 ≤200 字 */
 function recoVoice(r) {
   const t = String(r.voiceType || '').trim();
-  const type = Core.voiceList().some(v => v.name === t) ? t : '';
-  return { type, desc: String(r.voice || '').trim().slice(0, 200) };
+  const v = t ? Core.voiceByName(t) : null;
+  if (t && !v) Core.logError('AI推荐角色', '推荐音色「' + t + '」不在音色库，已置空，请在「声音设定」手动选择');
+  return { type: v ? v.name : '', desc: String(r.voice || '').trim().slice(0, 200) };
 }
 
 /* 采纳单个推荐：同名跳过；首个角色仍是空白占位时直接填充，避免留下未命名空角色卡住锁定 */

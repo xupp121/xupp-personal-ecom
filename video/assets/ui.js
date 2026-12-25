@@ -150,6 +150,88 @@ const UI = {
     this.icons();
   },
 
+  /* ---------- 可搜索下拉（音色库 100+ 项支持模糊查询） ----------
+   * 原 <select> 保留在 DOM 作为取值与事件载体（隐藏）：页面原有 .value 读写 / change 监听零改动
+   * （value 属性拦截同步显示，MutationObserver 监听选项重建）。
+   * 面板：搜索框 + 滚动列表，按 名称/定位/简介/关键词 模糊过滤（忽略大小写与空格，多关键词空格分隔须全部命中）；
+   * 置顶音色排最前带「置顶」标；支持 ↑↓/Enter/Esc 与点击外部关闭；手机端搜索框 16px 防 iOS 缩放。 */
+  searchableSelect(select) {
+    if (!select || select.dataset.comboInit) return;
+    select.dataset.comboInit = '1';
+    if (!document.getElementById('ui-combo-style')) {
+      const st = document.createElement('style');
+      st.id = 'ui-combo-style';
+      st.textContent = '@media (max-width:640px){[data-name="combo-search"]{font-size:16px !important;}}';
+      document.head.appendChild(st);
+    }
+    const wrap = document.createElement('div');
+    wrap.setAttribute('data-name', 'combo-wrap');
+    wrap.className = select.classList.contains('w-full') ? 'relative w-full' : 'relative inline-block';
+    select.parentNode.insertBefore(wrap, select);
+    wrap.appendChild(select);
+    select.style.display = 'none';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('data-name', 'combo-button');
+    btn.className = select.className + ' flex items-center justify-between gap-2 text-left' + (select.classList.contains('w-full') ? '' : ' max-w-[260px]');
+    const panel = document.createElement('div');
+    panel.setAttribute('data-name', 'combo-panel');
+    panel.className = 'absolute left-0 top-full z-30 mt-1 hidden w-full min-w-[280px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg';
+    panel.innerHTML = '<input type="text" data-name="combo-search" placeholder="搜索：名称 / 定位 / 简介关键词" class="w-full border-b border-slate-100 px-3 py-2 text-sm focus:outline-none"><div data-name="combo-list" class="max-h-60 overflow-y-auto"></div>';
+    wrap.appendChild(btn);
+    wrap.appendChild(panel);
+    const search = panel.querySelector('[data-name="combo-search"]');
+    const listEl = panel.querySelector('[data-name="combo-list"]');
+    let items = [], active = -1;
+    const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, '');
+    const meta = (name) => Core.voiceList().find(v => v.name === name) || null;
+    const label = () => { const o = select.options[select.selectedIndex]; return o ? o.textContent : (select.options[0] ? select.options[0].textContent : '请选择'); };
+    const syncBtn = () => { btn.innerHTML = '<span class="min-w-0 truncate">' + Core.esc(label()) + '</span><i data-lucide="chevron-down" class="h-4 w-4 shrink-0 text-slate-400" data-name="combo-chevron"></i>'; this.icons(); };
+    const render = () => {
+      const tokens = String(search.value || '').trim().split(/\s+/).filter(Boolean).map(norm);
+      items = Array.from(select.options).filter(o => {
+        if (!o.value) return true; /* 「未设置」始终可见 */
+        const m = meta(o.value);
+        const hay = norm([o.value, m && m.role, m && m.intro, m && m.gender, m && m.age, (m && m.keywords || []).join(' ')].join(' '));
+        return tokens.every(t => hay.includes(t));
+      });
+      if (active < 0 || active >= items.length) active = items.length ? 0 : -1;
+      const noHit = tokens.length && items.every(o => !o.value); /* 有关键词但无任何音色命中：保留「未设置」并提示 */
+      listEl.innerHTML = (items.length ? items.map((o, i) => {
+        const m = o.value ? meta(o.value) : null;
+        const hint = m ? [m.role, m.intro].filter(Boolean).join(' · ') : '';
+        const pin = m && m.pinned ? '<span class="ml-1 rounded bg-amber-100 px-1 py-0.5 text-[10px] text-amber-700">置顶</span>' : '';
+        const sel = o.value === select.value;
+        return '<button type="button" data-i="' + i + '" data-name="combo-item" class="block w-full px-3 py-2 text-left text-xs ' + (i === active ? 'bg-sky-50 ' : '') + (sel ? 'font-medium text-sky-700' : 'text-slate-700') + ' hover:bg-sky-50"><span class="block truncate">' + Core.esc(o.textContent) + pin + '</span>' + (hint ? '<span class="block truncate text-[10px] text-slate-400">' + Core.esc(hint.slice(0, 50)) + '</span>' : '') + '</button>';
+      }).join('') : '') + (noHit || !items.length ? '<p class="px-3 py-3 text-center text-xs text-slate-400">无匹配音色，换个关键词试试</p>' : '');
+    };
+    const scrollActive = () => { const el = listEl.querySelector('[data-i="' + active + '"]'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); };
+    const open = () => { panel.classList.remove('hidden'); search.value = ''; active = -1; render(); search.focus(); };
+    const close = () => { panel.classList.add('hidden'); };
+    const pick = (i) => {
+      const o = items[i]; if (!o) return;
+      select.value = o.value; /* 经 value 拦截器同步显示 */
+      select.dispatchEvent(new Event('change', { bubbles: true })); /* 触发页面原有联动与保存 */
+      close(); btn.focus();
+    };
+    btn.onclick = () => { panel.classList.contains('hidden') ? open() : close(); };
+    search.addEventListener('input', () => { active = -1; render(); });
+    search.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); active = Math.min(active + 1, items.length - 1); render(); scrollActive(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); active = Math.max(active - 1, 0); render(); scrollActive(); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (active >= 0) pick(active); }
+      else if (e.key === 'Escape') { close(); btn.focus(); }
+    });
+    listEl.addEventListener('click', (e) => { const b = e.target.closest ? e.target.closest('[data-i]') : null; if (b) pick(Number(b.getAttribute('data-i'))); });
+    document.addEventListener('click', (e) => { if (!wrap.contains(e.target)) close(); });
+    /* value 属性拦截：页面代码直接 select.value=xx 时同步按钮显示 */
+    const d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(select), 'value');
+    if (d && d.set) Object.defineProperty(select, 'value', { configurable: true, get() { return d.get.call(select); }, set(v) { d.set.call(select, v); syncBtn(); } });
+    /* 选项重建（innerHTML 重填）后同步显示 */
+    if (typeof MutationObserver !== 'undefined') new MutationObserver(() => syncBtn()).observe(select, { childList: true });
+    syncBtn();
+  },
+
   needFdaiKey() {
     if (!Core.activeImgProfile()) { this.toast('请先在「设置」页添加并启用图片配置', 'error'); return false; }
     return true;
