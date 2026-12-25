@@ -186,7 +186,7 @@ function renderBrief() {
     row('关键动作', list(b.actions)) +
     row('音效 / BGM', list(b.sound)) +
     row('结尾悬念 / 互动', Core.esc(b.endingHook || '')) +
-    (b.generatedAt ? '<p class="text-[11px] text-slate-400">生成时间：' + Core.fmt(b.generatedAt) + ' · 附录仅供参考，不进入口播正文与合规扫描</p>' : '');
+        (b.generatedAt ? '<p class="text-[11px] text-slate-400">生成时间：' + Core.fmt(b.generatedAt) + ' · 附录不进入口播正文与合规扫描；场景/动作/音效/结尾会作为导演参考注入 AI 分镜</p>' : '');
   wrap.classList.remove('hidden');
 }
 /* ---------- AI 导演优化（模块三：审查报告 + 一键采用，采用前自动快照原版） ---------- */
