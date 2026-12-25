@@ -1,0 +1,595 @@
+{
+  "format": "voice-pack",
+  "source": "火山控制台 ListSpeakers 接口（Languages=zh）· 豆包语音合成 3.0 中文音色精选（2026-12-25）",
+  "note": "精选 42 个带货/科普常用音色：口播解说 / 通用经典 / 有声阅读 / 视频配音 / 教学 + 老中幼角色覆盖，同系列变体仅留代表；同名自动跳过，样本自动转存 R2；需要更多音色可随时扩充",
+  "voices": [
+    {
+      "name": "广告解说 3.0",
+      "gender": "男",
+      "age": "青年",
+      "role": "语调明快、感染力拉满，专业感十足的解说音，适配广告、营销类内容",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_male_guanggaojieshuo_v3_uranus_bigtts；适用视频配音；官方标签：剪映同款。",
+      "desc": "男声，青年，语调明快、感染力拉满，专业感十足的解说音，适配广告、营销类内容，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_male_guanggaojieshuo_v3_uranus_bigtts-ca40bcf47ce3dd.mp3",
+        "origin": "url",
+        "name": "广告解说 3.0.mp3"
+      }
+    },
+    {
+      "name": "磁性解说男声 3.0",
+      "gender": "男",
+      "age": "青年",
+      "role": "声线磁性浑厚、语调沉稳，专业感拉满的解说男声，适配各类旁白解说",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_male_cixingjieshuonan_v3_uranus_bigtts；适用通用场景；官方标签：抖音同款、剪映同款。",
+      "desc": "男声，青年，声线磁性浑厚、语调沉稳，专业感拉满的解说男声，适配各类旁白解说，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_male_cixingjieshuonan_v3_uranus_bigtts-78b5a7a74c9862.mp3",
+        "origin": "url",
+        "name": "磁性解说男声 3.0.mp3"
+      }
+    },
+    {
+      "name": "专业浩然 3.0",
+      "gender": "男",
+      "age": "青年",
+      "role": "情绪饱满、客观稳重的男士",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：ICL_uranus_male_zh_news_m8_tob_v3；适用视频配音。",
+      "desc": "男声，青年，情绪饱满、客观稳重的男士，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-icl-cn-20261127-ICL_uranus_male_zh_news_m8_tob_v3-43ebce4f5f5ab7cc.wav",
+        "origin": "url",
+        "name": "专业浩然 3.0.wav"
+      }
+    },
+    {
+      "name": "博学俊杰 3.0",
+      "gender": "男",
+      "age": "青年",
+      "role": "发音地道、讲解循序渐进的成年男声",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：ICL_uranus_male_zh_edu_bailong_bingqilin_tob_v3；适用教学场景。",
+      "desc": "男声，青年，发音地道、讲解循序渐进的成年男声，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-icl-cn-20261127-ICL_uranus_male_zh_edu_bailong_bingqilin_tob_v3-e6699f7bf8e9fb76.wav",
+        "origin": "url",
+        "name": "博学俊杰 3.0.wav"
+      }
+    },
+    {
+      "name": "知性女声 3.0",
+      "gender": "女",
+      "age": "青年",
+      "role": "语调沉稳、咬字清晰，气质知性的成熟女声，适配知识、职场类内容",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_female_zhixingnv_v3_uranus_bigtts；适用通用场景。",
+      "desc": "女声，青年，语调沉稳、咬字清晰，气质知性的成熟女声，适配知识、职场类内容，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_female_zhixingnv_v3_uranus_bigtts-7d7b4d0f3f240c.mp3",
+        "origin": "url",
+        "name": "知性女声 3.0.mp3"
+      }
+    },
+    {
+      "name": "亲切女声 3.0",
+      "gender": "女",
+      "age": "青年",
+      "role": "语调温柔、语气亲切，像家人般暖心的治愈女声，适配客服、陪伴类场景",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_female_qinqienv_v3_uranus_bigtts；适用通用场景；官方标签：豆包同款。",
+      "desc": "女声，青年，语调温柔、语气亲切，像家人般暖心的治愈女声，适配客服、陪伴类场景，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_female_qinqienv_v3_uranus_bigtts-0a9a18afd8216e.mp3",
+        "origin": "url",
+        "name": "亲切女声 3.0.mp3"
+      }
+    },
+    {
+      "name": "清新女声 3.0",
+      "gender": "女",
+      "age": "青年",
+      "role": "气质出众的旗袍美人兼职场精英，明媚大方，魅力十足",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_female_qingxinnvsheng_v3_uranus_bigtts；适用通用场景。",
+      "desc": "女声，青年，气质出众的旗袍美人兼职场精英，明媚大方，魅力十足，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_female_qingxinnvsheng_v3_uranus_bigtts-87678d96a4a830.mp3",
+        "origin": "url",
+        "name": "清新女声 3.0.mp3"
+      }
+    },
+    {
+      "name": "刘飞 3.0",
+      "gender": "男",
+      "age": "青年",
+      "role": "逻辑清晰、理性稳重的男性",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_male_liufei2_v3_uranus_bigtts；适用通用场景。",
+      "desc": "男声，青年，逻辑清晰、理性稳重的男性，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_male_liufei2_v3_uranus_bigtts-f2161a578925b5.mp3",
+        "origin": "url",
+        "name": "刘飞 3.0.mp3"
+      }
+    },
+    {
+      "name": "渊博小叔 3.0",
+      "gender": "男",
+      "age": "青年",
+      "role": "声线沉稳、语调平缓，阅历感十足的叔音，适配知识、文化类内容",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_male_yuanboxiaoshu_v3_uranus_bigtts；适用通用场景。",
+      "desc": "男声，青年，声线沉稳、语调平缓，阅历感十足的叔音，适配知识、文化类内容，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_male_yuanboxiaoshu_v3_uranus_bigtts-87ad90f7c2172e.wav",
+        "origin": "url",
+        "name": "渊博小叔 3.0.wav"
+      }
+    },
+    {
+      "name": "高冷沉稳 3.0",
+      "gender": "男",
+      "age": "青年",
+      "role": "声线清冷、语调平缓，冷静克制的成熟男声，适配职场、理性类内容",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_male_gaolengchenwen_v3_uranus_bigtts；适用通用场景；官方标签：猫箱同款。",
+      "desc": "男声，青年，声线清冷、语调平缓，冷静克制的成熟男声，适配职场、理性类内容，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_male_gaolengchenwen_v3_uranus_bigtts-17af049a2a8281.mp3",
+        "origin": "url",
+        "name": "高冷沉稳 3.0.mp3"
+      }
+    },
+    {
+      "name": "团子 3.0",
+      "gender": "女",
+      "age": "青年",
+      "role": "节奏匀稳、字音温润、自带治愈感的通透女声",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_female_tuanzi_v3_uranus_bigtts；适用通用场景。",
+      "desc": "女声，青年，节奏匀稳、字音温润、自带治愈感的通透女声，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_female_tuanzi_v3_uranus_bigtts-c465e247b7c1b5.wav",
+        "origin": "url",
+        "name": "团子 3.0.wav"
+      }
+    },
+    {
+      "name": "小天 3.0",
+      "gender": "男",
+      "age": "青年",
+      "role": "眉目清朗男大，清澈温润有朝气，开朗真诚。",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_male_taocheng_v3_uranus_bigtts；适用通用场景。",
+      "desc": "男声，青年，眉目清朗男大，清澈温润有朝气，开朗真诚，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_male_taocheng_v3_uranus_bigtts-c684e521b67c2e.wav",
+        "origin": "url",
+        "name": "小天 3.0.wav"
+      }
+    },
+    {
+      "name": "云舟 3.0",
+      "gender": "男",
+      "age": "青年",
+      "role": "声音磁性的男生，成熟理性，做事有条理，让人信赖。",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_male_m191_v3_uranus_bigtts；适用通用场景。",
+      "desc": "男声，青年，声音磁性的男生，成熟理性，做事有条理，让人信赖，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_male_m191_v3_uranus_bigtts-17f2d861ba1937.wav",
+        "origin": "url",
+        "name": "云舟 3.0.wav"
+      }
+    },
+    {
+      "name": "心灵鸡汤 3.0",
+      "gender": "女",
+      "age": "青年",
+      "role": "语调温暖、语气治愈，充满正能量的女声，适配情感陪伴、心灵疗愈",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_female_xinlingjitang_v3_uranus_bigtts；适用通用场景。",
+      "desc": "女声，青年，语调温暖、语气治愈，充满正能量的女声，适配情感陪伴、心灵疗愈，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_female_xinlingjitang_v3_uranus_bigtts-c1b2729377cce2.mp3",
+        "origin": "url",
+        "name": "心灵鸡汤 3.0.mp3"
+      }
+    },
+    {
+      "name": "温柔小雅 3.0",
+      "gender": "女",
+      "age": "青年",
+      "role": "语调轻柔、咬字温婉，气质娴静的淑女音，适配治愈、陪伴类场景",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_female_wenrouxiaoya_v3_uranus_bigtts；适用通用场景。",
+      "desc": "女声，青年，语调轻柔、咬字温婉，气质娴静的淑女音，适配治愈、陪伴类场景，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_female_wenrouxiaoya_v3_uranus_bigtts-3f5d9d9e3d7847.mp3",
+        "origin": "url",
+        "name": "温柔小雅 3.0.mp3"
+      }
+    },
+    {
+      "name": "悠悠君子 3.0",
+      "gender": "男",
+      "age": "青年",
+      "role": "语调温润、声线清雅，书卷气十足的君子音，适配古风、文化类内容",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_male_youyoujunzi_v3_uranus_bigtts；适用通用场景；官方标签：豆包同款。",
+      "desc": "男声，青年，语调温润、声线清雅，书卷气十足的君子音，适配古风、文化类内容，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_male_youyoujunzi_v3_uranus_bigtts-78b78aef91c380.mp3",
+        "origin": "url",
+        "name": "悠悠君子 3.0.mp3"
+      }
+    },
+    {
+      "name": "阳光青年 3.0",
+      "gender": "男",
+      "age": "青年",
+      "role": "声线阳光、语气开朗，充满活力的青年男声，适配各类正能量内容",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_male_yangguangqingnian_v3_uranus_bigtts；适用通用场景。",
+      "desc": "男声，青年，声线阳光、语气开朗，充满活力的青年男声，适配各类正能量内容，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_male_yangguangqingnian_v3_uranus_bigtts-4ec2dc31c60194.mp3",
+        "origin": "url",
+        "name": "阳光青年 3.0.mp3"
+      }
+    },
+    {
+      "name": "小何 3.0",
+      "gender": "女",
+      "age": "青年",
+      "role": "平稳自然、亲和百搭的通用女声",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_female_xiaohe_taiwan_v3_uranus_bigtts；适用通用场景、陪聊。",
+      "desc": "女声，青年，平稳自然、亲和百搭的通用女声，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_female_xiaohe_taiwan_v3_uranus_bigtts-6091dd9738d197.wav",
+        "origin": "url",
+        "name": "小何 3.0.wav"
+      }
+    },
+    {
+      "name": "擎苍 3.0",
+      "gender": "男",
+      "age": "中年",
+      "role": "声线雄浑厚重、气势磅礴，充满力量感的霸气男声，适配玄幻、热血类配音",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_male_qingcang_v3_uranus_bigtts；适用有声阅读；官方标签：番茄小说同款、豆包同款、抖音同款、剪映同款。",
+      "desc": "男声，中年，声线雄浑厚重、气势磅礴，充满力量感的霸气男声，适配玄幻、热血类配音，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_male_qingcang_v3_uranus_bigtts-faa5d5b0f4f630.mp3",
+        "origin": "url",
+        "name": "擎苍 3.0.mp3"
+      }
+    },
+    {
+      "name": "悬疑解说 3.0",
+      "gender": "男",
+      "age": "青年",
+      "role": "语调低沉、语气神秘，自带悬疑氛围感的男声，适配悬疑、探案类内容",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_male_xuanyijieshuo_v3_uranus_bigtts；适用有声阅读；官方标签：抖音同款、豆包同款、剪映同款。",
+      "desc": "男声，青年，语调低沉、语气神秘，自带悬疑氛围感的男声，适配悬疑、探案类内容，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_male_xuanyijieshuo_v3_uranus_bigtts-7eb65054ef72f4.mp3",
+        "origin": "url",
+        "name": "悬疑解说 3.0.mp3"
+      }
+    },
+    {
+      "name": "深夜播客 3.0",
+      "gender": "男",
+      "age": "青年",
+      "role": "语调舒缓、情感细腻，适配深夜陪伴的多情感男声，氛围感拉满",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_male_shenyeboke_v3_uranus_bigtts；适用有声阅读。",
+      "desc": "男声，青年，语调舒缓、情感细腻，适配深夜陪伴的多情感男声，氛围感拉满，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_male_shenyeboke_v3_uranus_bigtts-45c6b1a769e8d0.mp3",
+        "origin": "url",
+        "name": "深夜播客 3.0.mp3"
+      }
+    },
+    {
+      "name": "儿童绘本 3.0",
+      "gender": "女",
+      "age": "青年",
+      "role": "清甜讲述者，充满童趣与耐心，为孩子编织美好梦境",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_female_xiaoxue_v3_uranus_bigtts；适用有声阅读。",
+      "desc": "女声，青年，清甜讲述者，充满童趣与耐心，为孩子编织美好梦境，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_female_xiaoxue_v3_uranus_bigtts-9c2d45fa088219.wav",
+        "origin": "url",
+        "name": "儿童绘本 3.0.wav"
+      }
+    },
+    {
+      "name": "少儿故事 3.0",
+      "gender": "女",
+      "age": "青年",
+      "role": "语调活泼、声线亲切，适配儿童故事的治愈女声，像老师般暖心陪伴",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_female_shaoergushi_v3_uranus_bigtts；适用有声阅读。",
+      "desc": "女声，青年，语调活泼、声线亲切，适配儿童故事的治愈女声，像老师般暖心陪伴，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_female_shaoergushi_v3_uranus_bigtts-8b0b9606a66cc3.mp3",
+        "origin": "url",
+        "name": "少儿故事 3.0.mp3"
+      }
+    },
+    {
+      "name": "TVB女声 3.0",
+      "gender": "女",
+      "age": "青年",
+      "role": "港风韵味十足，咬字利落、语调干练，自带经典港剧旁白质感的御姐音",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_female_tvbnv_v3_uranus_bigtts；适用视频配音；官方标签：抖音同款、豆包同款。",
+      "desc": "女声，青年，港风韵味十足，咬字利落、语调干练，自带经典港剧旁白质感的御姐音，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_female_tvbnv_v3_uranus_bigtts-8f26bd85e02d1c.mp3",
+        "origin": "url",
+        "name": "TVB女声 3.0.mp3"
+      }
+    },
+    {
+      "name": "译制片男 3.0",
+      "gender": "男",
+      "age": "青年",
+      "role": "声线浑厚、语调沉稳，自带经典译制腔的磁性男声，适配影视旁白与角色配音",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_male_yizhipiannan_v3_uranus_bigtts；适用视频配音；官方标签：抖音同款、豆包同款。",
+      "desc": "男声，青年，声线浑厚、语调沉稳，自带经典译制腔的磁性男声，适配影视旁白与角色配音，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_male_yizhipiannan_v3_uranus_bigtts-844e58eece5899.mp3",
+        "origin": "url",
+        "name": "译制片男 3.0.mp3"
+      }
+    },
+    {
+      "name": "俏皮女声 3.0",
+      "gender": "女",
+      "age": "青年",
+      "role": "语调灵动跳脱、元气满满，古灵精怪的少女音，活泼可爱，适配萌系场景",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_female_qiaopinv_v3_uranus_bigtts；适用视频配音。",
+      "desc": "女声，青年，语调灵动跳脱、元气满满，古灵精怪的少女音，活泼可爱，适配萌系场景，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_female_qiaopinv_v3_uranus_bigtts-b087fafd048762.mp3",
+        "origin": "url",
+        "name": "俏皮女声 3.0.mp3"
+      }
+    },
+    {
+      "name": "猴哥 3.0",
+      "gender": "男",
+      "age": "青年",
+      "role": "傲娇风趣的猴哥，声线经典灵动，一秒梦回西游",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_male_sunwukong_v3_uranus_bigtts；适用视频配音。",
+      "desc": "男声，青年，傲娇风趣的猴哥，声线经典灵动，一秒梦回西游，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_male_sunwukong_v3_uranus_bigtts-d93d3565084759.mp3",
+        "origin": "url",
+        "name": "猴哥 3.0.mp3"
+      }
+    },
+    {
+      "name": "佩奇猪 3.0",
+      "gender": "女",
+      "age": "青年",
+      "role": "活泼童趣，天真烂漫，可爱治愈",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_female_peiqi_v3_uranus_bigtts；适用视频配音；官方标签：抖音同款、豆包同款、剪映同款。",
+      "desc": "女声，青年，活泼童趣，天真烂漫，可爱治愈，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_female_peiqi_v3_uranus_bigtts-aee4f56cd08c83.mp3",
+        "origin": "url",
+        "name": "佩奇猪 3.0.mp3"
+      }
+    },
+    {
+      "name": "儒雅逸辰 3.0",
+      "gender": "男",
+      "age": "青年",
+      "role": "低沉优雅的稳重青年，温柔成熟，儒雅得体",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_male_ruyayichen_v3_uranus_bigtts；适用视频配音。",
+      "desc": "男声，青年，低沉优雅的稳重青年，温柔成熟，儒雅得体，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_male_ruyayichen_v3_uranus_bigtts-9aa8fc37d2dbd8.mp3",
+        "origin": "url",
+        "name": "儒雅逸辰 3.0.mp3"
+      }
+    },
+    {
+      "name": "流畅女声 3.0",
+      "gender": "女",
+      "age": "青年",
+      "role": "温暖爽朗的小妹，阳光热情，性格直爽好相处",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_female_liuchangnv_v3_uranus_bigtts；适用视频配音。",
+      "desc": "女声，青年，温暖爽朗的小妹，阳光热情，性格直爽好相处，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_female_liuchangnv_v3_uranus_bigtts-944c31c18e4ebc.mp3",
+        "origin": "url",
+        "name": "流畅女声 3.0.mp3"
+      }
+    },
+    {
+      "name": "黑猫侦探社咪仔 3.0",
+      "gender": "女",
+      "age": "青年",
+      "role": "声线稳重优雅的知心姐姐，温暖亲和，善于陪伴",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_female_mizai_v3_uranus_bigtts；适用视频配音；官方标签：抖音同款、剪映同款。",
+      "desc": "女声，青年，声线稳重优雅的知心姐姐，温暖亲和，善于陪伴，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_female_mizai_v3_uranus_bigtts-40c2bcf2060d85.mp3",
+        "origin": "url",
+        "name": "黑猫侦探社咪仔 3.0.mp3"
+      }
+    },
+    {
+      "name": "Tina老师 3.0",
+      "gender": "女",
+      "age": "青年",
+      "role": "磁性知性的青年讲师，温柔耐心，专业靠谱",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_female_yingyujiaoxue_v3_uranus_bigtts；适用教学场景。",
+      "desc": "女声，青年，磁性知性的青年讲师，温柔耐心，专业靠谱，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_female_yingyujiaoxue_v3_uranus_bigtts-9ae6b322328979.mp3",
+        "origin": "url",
+        "name": "Tina老师 3.0.mp3"
+      }
+    },
+    {
+      "name": "婆婆 3.0",
+      "gender": "女",
+      "age": "老年",
+      "role": "语调舒缓、声线慈祥，自带岁月感的长辈女声，像家中长辈般亲切暖心",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_female_popo_v3_uranus_bigtts；适用通用场景；官方标签：抖音同款、豆包同款、剪映同款。",
+      "desc": "女声，老年，语调舒缓、声线慈祥，自带岁月感的长辈女声，像家中长辈般亲切暖心，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_female_popo_v3_uranus_bigtts-5c7ee1e8b1fb30.mp3",
+        "origin": "url",
+        "name": "婆婆 3.0.mp3"
+      }
+    },
+    {
+      "name": "邻居阿姨 3.0",
+      "gender": "女",
+      "age": "中年",
+      "role": "温暖成熟的中年阿姨，兼具知性气质，待人耐心和善",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：ICL_uranus_female_zh_linjuayi_tob_v3；适用通用场景。",
+      "desc": "女声，中年，温暖成熟的中年阿姨，兼具知性气质，待人耐心和善，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-icl-cn-20261124-ICL_uranus_female_zh_linjuayi_tob_v3-47b9ea56078ed7ce.mp3",
+        "origin": "url",
+        "name": "邻居阿姨 3.0.mp3"
+      }
+    },
+    {
+      "name": "温柔妈妈 3.0",
+      "gender": "女",
+      "age": "青年",
+      "role": "语调舒缓、咬字温润，自带母性柔光的治愈女声，像贴心长辈般给人十足安心感",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_female_wenroumama_v3_uranus_bigtts；适用通用场景。",
+      "desc": "女声，青年，语调舒缓、咬字温润，自带母性柔光的治愈女声，像贴心长辈般给人十足安心感，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_female_wenroumama_v3_uranus_bigtts-9f2de1ce2e900f.mp3",
+        "origin": "url",
+        "name": "温柔妈妈 3.0.mp3"
+      }
+    },
+    {
+      "name": "奶气萌娃 3.0",
+      "gender": "男",
+      "age": "儿童",
+      "role": "声线软萌稚嫩、奶气十足，软糯可爱的幼童音，适配儿童内容、萌系配音",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_male_naiqimengwa_v3_uranus_bigtts；适用通用场景；官方标签：剪映同款、豆包同款。",
+      "desc": "男声，儿童，声线软萌稚嫩、奶气十足，软糯可爱的幼童音，适配儿童内容、萌系配音，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_male_naiqimengwa_v3_uranus_bigtts-c384e9bc5fd4bf.wav",
+        "origin": "url",
+        "name": "奶气萌娃 3.0.wav"
+      }
+    },
+    {
+      "name": "天才童声 3.0",
+      "gender": "男",
+      "age": "儿童",
+      "role": "声线清亮稚嫩、天赋感拉满，灵动清澈的童声，适配少儿、音乐类内容",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_male_tiancaitongsheng_v3_uranus_bigtts；适用通用场景。",
+      "desc": "男声，儿童，声线清亮稚嫩、天赋感拉满，灵动清澈的童声，适配少儿、音乐类内容，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_male_tiancaitongsheng_v3_uranus_bigtts-ca0c38ff58cc3e.mp3",
+        "origin": "url",
+        "name": "天才童声 3.0.mp3"
+      }
+    },
+    {
+      "name": "清爽男大 3.0",
+      "gender": "男",
+      "age": "青年",
+      "role": "声线干净清爽、语气阳光，元气满满的大学生音，适配校园、日常类场景",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_male_qingshuangnanda_v3_uranus_bigtts；适用通用场景；官方标签：豆包同款。",
+      "desc": "男声，青年，声线干净清爽、语气阳光，元气满满的大学生音，适配校园、日常类场景，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_male_qingshuangnanda_v3_uranus_bigtts-a25033f0ca8a1d.mp3",
+        "origin": "url",
+        "name": "清爽男大 3.0.mp3"
+      }
+    },
+    {
+      "name": "邻家女孩 3.0",
+      "gender": "女",
+      "age": "青年",
+      "role": "软糯温柔的邻家女孩，低调内敛，耐心亲和",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：multi_female_linjianvhai_v3_uranus_bigtts；适用通用场景。",
+      "desc": "女声，青年，软糯温柔的邻家女孩，低调内敛，耐心亲和，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-console-f11952ca61ff-cn-multi_female_linjianvhai_v3_uranus_bigtts-007b88b70b4d72.mp3",
+        "origin": "url",
+        "name": "邻家女孩 3.0.mp3"
+      }
+    },
+    {
+      "name": "可爱女生 3.0",
+      "gender": "女",
+      "age": "少年/少女",
+      "role": "甜美的漫画少女，天真活泼，满是热情",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：ICL_uranus_female_zh_keainvsheng_tob_v3；适用通用场景；官方标签：猫箱同款。",
+      "desc": "女声，少年/少女，甜美的漫画少女，天真活泼，满是热情，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-icl-cn-20261124-ICL_uranus_female_zh_keainvsheng_tob_v3-c57e899c9674621b.mp3",
+        "origin": "url",
+        "name": "可爱女生 3.0.mp3"
+      }
+    },
+    {
+      "name": "浑厚开济 3.0",
+      "gender": "男",
+      "age": "中年",
+      "role": "声线低沉磁性、讲述娓娓道来的成年男声",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：ICL_uranus_male_bvsc302_tob_v3；适用有声阅读。",
+      "desc": "男声，中年，声线低沉磁性、讲述娓娓道来的成年男声，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-icl-cn-20261127-ICL_uranus_male_bvsc302_tob_v3-4546f13adddeea36.wav",
+        "origin": "url",
+        "name": "浑厚开济 3.0.wav"
+      }
+    },
+    {
+      "name": "恬静白薇 3.0",
+      "gender": "女",
+      "age": "中年",
+      "role": "声线温润醇厚、低沉磁性的知性女性",
+      "intro": "豆包语音合成 3.0 官方音色，voice_type：ICL_uranus_female_bvsc321_tob_v3；适用有声阅读。",
+      "desc": "女声，中年，声线温润醇厚、低沉磁性的知性女性，自然真实中文口语。",
+      "keywords": [],
+      "sample": {
+        "url": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/audio/tts3-icl-cn-20261127-ICL_uranus_female_bvsc321_tob_v3-459f878c7afcf036.wav",
+        "origin": "url",
+        "name": "恬静白薇 3.0.wav"
+      }
+    }
+  ]
+}

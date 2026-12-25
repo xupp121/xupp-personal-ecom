@@ -792,10 +792,17 @@ const Core = {
       emotions: (Array.isArray(o.emotions) ? o.emotions : []).map(e => ({ name: String((e && e.name) || '').trim(), desc: String((e && e.desc) || '').trim() })).filter(e => e.name && e.desc).slice(0, 12),
       keywords: (Array.isArray(o.keywords) ? o.keywords : []).map(k => String(k || '').trim()).filter(Boolean).slice(0, 12),
       sample: { url: String(s.url || '').trim(), origin: String(s.origin || ''), name: String(s.name || '').trim() },
+      pinned: !!o.pinned,
+      pinnedAt: Number(o.pinnedAt) || 0,
       desc: String(o.desc || '').trim()
     };
   },
-  voiceList() { return (this.prefs().voices || []).map(v => this.normVoice(v)).filter(v => v.name); },
+  /* 置顶排序：置顶音色排最前（可多个，最近置顶的在最上），未置顶保持库内原序；
+   * 音色管理列表与角色「声音设定」/ 脚本「旁白音色」下拉共用此顺序 */
+  voiceList() {
+    return (this.prefs().voices || []).map(v => this.normVoice(v)).filter(v => v.name)
+      .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.pinnedAt - a.pinnedAt);
+  },
   voiceByName(name) { const n = String(name || '').trim(); return this.voiceList().find(v => v.name === n) || null; },
   /* 由结构化字段合成明细提示词；全部留空时返回空串（调用方回退手动明细） */
   composeVoiceDesc(v) {
@@ -829,6 +836,8 @@ const Core = {
     const idx = p.voices.findIndex(x => x && x.id === entry.id);
     if (p.voices.some(x => x && x.name === entry.name && x.id !== entry.id)) throw new Error('音色「' + entry.name + '」已存在');
     const old = idx >= 0 ? this.normVoice(p.voices[idx]) : null;
+    // 编辑表单不含置顶状态：未显式传入时保留原置顶，避免编辑名称/明细把置顶冲掉
+    if (old && v && v.pinned === undefined) { entry.pinned = old.pinned; entry.pinnedAt = old.pinnedAt; }
     if (idx >= 0) p.voices[idx] = entry; else p.voices.push(entry);
     this.savePrefs(p);
     let migrated = 0;
@@ -860,6 +869,16 @@ const Core = {
     this.savePrefs(p);
     if (old && old.sample && old.sample.url) this.cleanupMedia([old.sample.url]);
     return p.voices;
+  },
+  /* 置顶 / 取消置顶：只改排序标记，不动名称与明细，无需迁移项目引用 */
+  setVoicePinned(id, on) {
+    const p = this.prefs();
+    const raw = (p.voices || []).find(x => x && x.id === id);
+    if (!raw) throw new Error('音色不存在');
+    raw.pinned = !!on;
+    raw.pinnedAt = on ? Date.now() : 0;
+    this.savePrefs(p);
+    return this.normVoice(raw);
   },
   /* 镜头情绪命中音色情绪声线表时，返回该音色的专属声线变化（叠加进该镜配音提示词） */
   voiceEmotionDesc(typeName, emotionName) {
