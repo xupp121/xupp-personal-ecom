@@ -53,32 +53,6 @@ function ensureSchema(env) {
   return schemaPromise;
 }
 
-/* ===== D1 Sessions API：读走就近读副本、写走主库 =====
- * - 读：first-unconstrained（或上次书签）→ 路由到离用户最近的副本，省去跨洋到主库的往返；
- * - 写：first-primary → 守卫读 + 写都在主库，409 防覆盖语义不变；
- * - 书签经 Cookie（d1bm）回传浏览器，同源请求自动携带 → 写完立刻读也能读到自己刚写的数据；
- * - Dashboard 未开启 Read Replication 时 withSession 自动全走主库（不回归、只不提速）；
- * - 旧运行时无 withSession → 直接用 env.DB，行为与原来完全一致。 */
-const noSuchTable = e => /no such table/i.test(String((e && e.message) || e));
-function d1Bookmark(request) {
-  const m = /(?:^|;\s*)d1bm=([^;]+)/.exec(request.headers.get('Cookie') || '');
-  if (!m) return null;
-  try { return decodeURIComponent(m[1]); } catch (e) { return null; }
-}
-function d1Session(env, request, mode) {
-  if (!env.DB || typeof env.DB.withSession !== 'function') return null;
-  return env.DB.withSession(mode === 'primary' ? 'first-primary' : (d1Bookmark(request) || 'first-unconstrained'));
-}
-function d1Reply(response, sess) {
-  if (!sess || typeof sess.getBookmark !== 'function') return response;
-  let bm = null;
-  try { bm = sess.getBookmark(); } catch (e) { /* 会话内未执行查询时无书签 */ }
-  if (!bm) return response;
-  const h = new Headers(response.headers);
-  h.append('Set-Cookie', 'd1bm=' + encodeURIComponent(bm) + '; Path=/; Max-Age=604800; SameSite=Lax; Secure; HttpOnly');
-  return new Response(response.body, { status: response.status, statusText: response.statusText, headers: h });
-}
-
 const validData = d => !!(d && d.settings && Array.isArray(d.orders) && Array.isArray(d.spends) && Array.isArray(d.tasks));
 
 async function handleGet(env) {
@@ -573,35 +547,18 @@ export default {
       if (!env.DB) return kvJson({ error: '未绑定 D1 数据库：请检查 wrangler.toml 的 [[d1_databases]] 配置' }, 503);
       if ((request.headers.get('X-Access-Token') || '') !== env.ACCESS_TOKEN) return kvJson({ error: '口令错误' }, 401);
       try {
-        // health 不查库：纯连通性探测，直接返回（原来每次都要先跑一遍建表 batch）
-        if (url.pathname === '/api/health') return kvJson({ ok: true, service: 'video-studio-d1', time: Date.now(), media: !!env.MEDIA, mediaBase: String(env.R2_PUBLIC_BASE || '') });
-        if (url.pathname === '/api/kv' && request.method === 'GET') {
-          // 读：就近副本；不再前置 ensureSchema，首次遇到缺表再懒建表并重试一次
-          const read = e => url.searchParams.has('keys') ? handleKvMultiGet(request, url, e)
-            : url.searchParams.has('key') ? handleKvGet(request, url, e) : handleKvList(request, url, e);
-          let sess = d1Session(env, request, 'read');
-          try {
-            return d1Reply(await read(sess ? Object.assign({}, env, { DB: sess }) : env), sess);
-          } catch (err) {
-            if (!noSuchTable(err)) throw err;
-            await ensureSchema(env);
-            sess = d1Session(env, request, 'read');
-            return d1Reply(await read(sess ? Object.assign({}, env, { DB: sess }) : env), sess);
-          }
-        }
         await ensureSchema(env);
+        if (url.pathname === '/api/health') return kvJson({ ok: true, service: 'video-studio-d1', time: Date.now(), media: !!env.MEDIA, mediaBase: String(env.R2_PUBLIC_BASE || '') });
         if (url.pathname === '/api/kv') {
-          // 写：守卫读与写入都走主库（first-primary），保持 409 防陈旧覆盖语义
-          const sess = d1Session(env, request, 'primary');
-          const wEnv = sess ? Object.assign({}, env, { DB: sess }) : env;
-          if (request.method === 'PUT') return d1Reply(await handleKvPut(request, wEnv), sess);
-          if (request.method === 'DELETE') return d1Reply(await handleKvDelete(url, wEnv), sess);
+          if (request.method === 'GET') {
+            if (url.searchParams.has('keys')) return await handleKvMultiGet(request, url, env);
+            return url.searchParams.has('key') ? await handleKvGet(request, url, env) : await handleKvList(request, url, env);
+          }
+          if (request.method === 'PUT') return await handleKvPut(request, env);
+          if (request.method === 'DELETE') return await handleKvDelete(url, env);
           return kvJson({ error: 'method not allowed' }, 405);
         }
-        if (request.method === 'POST') {
-          const sess = d1Session(env, request, 'primary');
-          return d1Reply(await handleKvBulk(request, sess ? Object.assign({}, env, { DB: sess }) : env), sess);
-        }
+        if (request.method === 'POST') return await handleKvBulk(request, env);
         return kvJson({ error: 'method not allowed' }, 405);
       } catch (e) {
         if (e && e.status) return kvJson({ error: e.message }, e.status);
@@ -615,23 +572,9 @@ export default {
     const token = request.headers.get('X-Access-Token') || '';
     if (token !== env.ACCESS_TOKEN) return json({ error: '口令错误' }, 401);
     try {
-      if (request.method === 'GET') {
-        // 读：就近副本 + 懒建表重试（与 KV 读路径同策略）
-        let sess = d1Session(env, request, 'read');
-        try {
-          return d1Reply(await handleGet(sess ? Object.assign({}, env, { DB: sess }) : env), sess);
-        } catch (err) {
-          if (!noSuchTable(err)) throw err;
-          await ensureSchema(env);
-          sess = d1Session(env, request, 'read');
-          return d1Reply(await handleGet(sess ? Object.assign({}, env, { DB: sess }) : env), sess);
-        }
-      }
       await ensureSchema(env);
-      if (request.method === 'PUT') {
-        const sess = d1Session(env, request, 'primary');
-        return d1Reply(await handlePut(request, sess ? Object.assign({}, env, { DB: sess }) : env), sess);
-      }
+      if (request.method === 'GET') return await handleGet(env);
+      if (request.method === 'PUT') return await handlePut(request, env);
       return json({ error: 'method not allowed' }, 405);
     } catch (e) {
       // 详情只进 Workers Logs（Dashboard → Worker → Logs），不回传前端，避免泄露 SQL/表结构
