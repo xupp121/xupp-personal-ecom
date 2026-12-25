@@ -5,6 +5,12 @@ name = "xupppersonale"                      # 你连接了 GitHub 的 Worker 名
 main = "worker.js"
 compatibility_date = "2026-12-01"
 
+# Smart Placement：Cloudflare 自动把 Worker 挪到 D1 主库（美西）旁执行，
+# 省去「阿姆斯特丹节点 ↔ 美西数据库」的跨洋查询往返（实测每次查询 400–1000ms）。
+# 纯执行位置优化：代码、数据、一致性语义均不变；删掉本节即回退。
+[placement]
+mode = "smart"
+
 [assets]
 directory = "./"                            # 仓库根目录作为静态资源（index.html 在根目录）
 binding = "ASSETS"
