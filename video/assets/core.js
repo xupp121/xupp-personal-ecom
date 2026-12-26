@@ -181,7 +181,7 @@ const Cloud = {
   async req(method, path, body, cfg) {
     cfg = cfg || cloudCfg();
     const base = cloudBase(cfg);
-    if (!base) throw new Error('请先填写 Worker 地址');
+    if (!base) throw new Error('请先登录驾驶舱');
     const res = await fetch(base + path, { method, headers: cloudHeaders(cfg, body != null), body: body != null ? JSON.stringify(body) : undefined });
     const text = await res.text();
     if (!res.ok) throw new Error(cloudErrText(res.status, text));
@@ -221,7 +221,7 @@ const Store = {
 function cloudSyncRequest(method, path, body) {
   const cfg = cloudCfg();
   const base = cloudBase(cfg);
-  if (!base) throw new Error('请先填写 Worker 地址');
+  if (!base) throw new Error('请先登录驾驶舱');
   const xhr = new XMLHttpRequest();
   xhr.open(method, base + path, false);
   const h = cloudHeaders(cfg, body != null);
@@ -413,6 +413,7 @@ const NB = {
     if (!cloudCfg().enabled) throw new Error('未连接云端：请先登录驾驶舱');
     if (this._allCache) return this._allCache.map(it => ({ key: it.key, value: it.value }));
     const r = cloudSyncRequest('GET', '/api/kv?prefix=' + encodeURIComponent('alien:'));
+    if (r && r.truncated) throw new Error('云端记录已达单次拉取上限（5000 条），全量操作已中止，请先清理无用记录');
     this._allCache = (r && r.items) || [];
     return this._allCache.map(it => ({ key: it.key, value: it.value }));
   },
@@ -678,20 +679,23 @@ function cloudBoot() {
 /* 自动继承驾驶舱登录态：驾驶舱与视频工坊同源，驾驶舱登录口令存于 ai-workbench-v1-token。
  * 检测到口令即视为已登录：自动启用云端连接（Worker 地址取当前同源 origin，口令复用驾驶舱口令），
  * 随后 cloudBoot() 全量拉取 D1，实现「登录一次，打开视频工坊即默认从云端拉取最新数据」。
- * - 已启用且口令一致：零改动，尊重现有配置（含自定义 Worker 地址）。
+ * - 已启用且口令一致、连接目标就是当前站点：零改动。
  * - 口令变更（驾驶舱改过密码）：用最新口令重配，避免 401。
+ * - 连接目标不是当前站点：强制纠正为同源地址。设置页早已删除手动 Worker 地址入口，
+ *   但旧版本在 alien:cloud 里留下的自定义地址（旧域名 / 本地调试代理）会一直生效，
+ *   表现为「D1 有数据、工坊却读不到」。同源部署下必须以当前站点为准。
  * - 无口令（未登录驾驶舱）：不动本机配置，保持本机存储模式。
- * - file:// 本地打开：无合法 origin，不自动配置（本就连不上云端）。 */
+ * - file:// 本地打开：无合法 origin，保留历史地址供本地调试，不自动配置新地址。 */
 function autoLoginFromCockpit() {
   let token = '';
   try { token = String(localStorage.getItem('ai-workbench-v1-token') || ''); } catch (e) {}
   if (!token) return false;
   const c = cloudCfg();
-  if (c.enabled && c.workerUrl && c.token === token) return true; // 已同步，零改动
   const origin = (typeof location !== 'undefined' && location.protocol && /^https?:$/.test(location.protocol) && location.origin)
     ? String(location.origin).replace(/\/+$/, '') : '';
-  const workerUrl = c.workerUrl || origin;
+  const workerUrl = origin || c.workerUrl;
   if (!workerUrl) return false;
+  if (c.enabled && c.workerUrl === workerUrl && c.token === token) return true; // 已同步，零改动
   saveCloudCfg({
     enabled: true,
     workerUrl: workerUrl,
@@ -710,21 +714,26 @@ const Core = {
   prefs() {
     try {
       const raw = JSON.parse(NB.get('alien:prefs') || '{}');
-      // 兼容旧版：迁移旧 AI 字段到 profiles
+      // 兼容旧版：迁移旧 AI 字段到 profiles。
+      // 旧数据没写请求地址时，不再回退到第三方供应商域名（口径：无内置默认上游），
+      // 改用当前站点的同源 /api/ai/chat 中转；上游地址由用户在「中转上游地址」或 Worker 的 AI_UPSTREAM 指定。
       if (!raw.aiProfiles && (raw.aiKey || raw.aiBase)) {
-        let migratedUrl = raw.aiBase || 'https://api.790053500.com/v1';
-        if (!/\/chat\/completions|\/api\/ai\/chat/.test(migratedUrl)) migratedUrl = migratedUrl.replace(/\/$/, '') + '/chat/completions';
-        raw.aiProfiles = [{ id: 'migrated', name: '默认配置', baseUrl: migratedUrl, apiKey: raw.aiKey || '', model: raw.aiModel || '' }];
+        const sameOrigin = (typeof location !== 'undefined' && location.protocol && /^https?:$/.test(location.protocol) && location.origin)
+          ? String(location.origin).replace(/\/+$/, '') : '';
+        let migratedUrl = raw.aiBase || (sameOrigin ? sameOrigin + '/api/ai/chat' : '');
+        if (migratedUrl && !/\/chat\/completions|\/api\/ai\/chat/.test(migratedUrl)) migratedUrl = migratedUrl.replace(/\/$/, '') + '/chat/completions';
+        raw.aiProfiles = [{ id: 'migrated', name: raw.aiBase ? '默认配置' : '默认配置（同源中转，需填上游）', baseUrl: migratedUrl, apiKey: raw.aiKey || '', model: raw.aiModel || '' }];
         raw.activeAiProfile = 'migrated';
         delete raw.aiProvider; delete raw.aiBase; delete raw.aiKey; delete raw.aiModel; delete raw.proxyBase; delete raw.accessToken;
         Store.set('alien:prefs', JSON.stringify(raw));
       }
-      // 兼容旧版：迁移旧 fdai 字段到图片/视频 profiles
+      // 兼容旧版：迁移旧图片/视频字段到 profiles。旧地址只取自用户自己的历史配置；
+      // 没写地址时留空 baseUrl（由配置校验提示补全），不再内置第三方供应商域名。
       if (!raw.imgProfiles && (raw.fdaiKey || raw.fdaiBase)) {
-        const base = (raw.fdaiBase || 'https://apinocf.fdai.xyz').replace(/\/$/, '');
-        raw.imgProfiles = [{ id: 'img-migrated', name: 'fdai 图片', baseUrl: base + '/v1/images/generations', apiKey: raw.fdaiKey || '', model: raw.imgModel || 'nano_banana_pro' }];
+        const base = String(raw.fdaiBase || '').replace(/\/+$/, '');
+        raw.imgProfiles = [{ id: 'img-migrated', name: base ? '旧版图片配置' : '待配置（旧版图片）', baseUrl: base ? base + '/v1/images/generations' : '', apiKey: raw.fdaiKey || '', model: raw.imgModel || 'nano_banana_pro' }];
         raw.activeImgProfile = 'img-migrated';
-        raw.videoProfiles = [{ id: 'vid-migrated', name: 'fdai 视频', baseUrl: base + '/v1/videos', apiKey: raw.fdaiKey || '' }];
+        raw.videoProfiles = [{ id: 'vid-migrated', name: base ? '旧版视频配置' : '待配置（旧版视频）', baseUrl: base ? base + '/v1/videos' : '', apiKey: raw.fdaiKey || '' }];
         raw.activeVideoProfile = 'vid-migrated';
         delete raw.fdaiKey; delete raw.fdaiBase; delete raw.imgModel; delete raw.videoMode; delete raw.videoModel; delete raw.v1Model;
         Store.set('alien:prefs', JSON.stringify(raw));

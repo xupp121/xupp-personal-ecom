@@ -344,19 +344,28 @@ async function handleMediaOrphans(request, env) {
   const base = String(env.R2_PUBLIC_BASE || '').replace(/\/+$/, '');
   if (!base) return mediaJson({ error: '服务端未配置 R2_PUBLIC_BASE：请检查 wrangler.toml 的 [vars]' }, 503);
   await ensureSchema(env);
-  // 1) D1 全部工坊记录 → 被引用 key 集合（全文扫描，任何字段引用都算）
-  const res = await env.DB.prepare("SELECT value FROM kv WHERE key LIKE 'alien:%' LIMIT 5000").all();
-  /* 引用集合必须完整：单次 SQL 上限 5000 条，一旦触顶说明可能还有未扫描的记录引用了桶内文件，
-   * 此时无论预览还是执行都直接拒绝（宁可漏删不可误删），避免把在用的分镜图/视频当成孤儿删掉。 */
-  if ((res.results || []).length >= 5000) return mediaJson({ error: '云端记录已达单次扫描上限（5000 条），无法确认引用完整性，已拒绝清理以免误删在用文件' }, 409);
   const esc = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const urlRe = new RegExp(esc + '/(media/[A-Za-z0-9_-]+/[A-Za-z0-9._-]+)', 'g');
-  const referenced = new Set();
-  for (const row of (res.results || [])) {
-    const text = String(row.value || '');
-    let m;
-    while ((m = urlRe.exec(text))) referenced.add(m[1]);
-  }
+  const ORPHAN_CAP_MSG = '云端记录已达单次扫描上限（5000 条），无法确认引用完整性，已拒绝清理以免误删在用文件';
+  /* 引用集合必须完整：单次 SQL 上限 5000 条，一旦触顶说明可能还有未扫描的记录引用了桶内文件，
+   * 此时无论预览还是执行都直接拒绝（宁可漏删不可误删），避免把在用的分镜图/视频当成孤儿删掉。
+   * 抽成函数是为了「执行前再扫一次」：预览与执行之间新落库的引用不会被删（安全口径③）。 */
+  const scanRefs = async () => {
+    const res = await env.DB.prepare("SELECT value FROM kv WHERE key LIKE 'alien:%' LIMIT 5000").all();
+    const rows = res.results || [];
+    if (rows.length >= 5000) return null;
+    const set = new Set();
+    for (const row of rows) {
+      const text = String(row.value || '');
+      let m;
+      urlRe.lastIndex = 0;
+      while ((m = urlRe.exec(text))) set.add(m[1]);
+    }
+    return set;
+  };
+  // 1) D1 全部工坊记录 → 被引用 key 集合（全文扫描，任何字段引用都算）
+  const referenced = await scanRefs();
+  if (!referenced) return mediaJson({ error: ORPHAN_CAP_MSG }, 409);
   // 2) 桶内 media/ 全量列举 → 孤儿候选（分页上限与 stats 一致：100 页 × 1000 条）
   const now = Date.now();
   let cursor, truncated = false, totalObjects = 0, skippedRecent = 0;
@@ -376,13 +385,17 @@ async function handleMediaOrphans(request, env) {
   }
   const orphanBytes = orphans.reduce((s, o) => s + o.bytes, 0);
   if (dryRun) return mediaJson({ ok: true, dryRun: true, totalObjects, referenced: referenced.size, orphans: orphans.length, orphanBytes, skippedRecent, truncated, sample: orphans.slice(0, 20).map(o => o.key) });
+  /* 执行前重新扫描现状：预览→执行之间任何新落库的引用都不删，也不信任前端传入的清单 */
+  const fresh = await scanRefs();
+  if (!fresh) return mediaJson({ error: ORPHAN_CAP_MSG }, 409);
+  const targets = orphans.filter(o => !fresh.has(o.key));
   let deleted = 0;
-  for (let i = 0; i < orphans.length; i += 1000) {
-    const keys = orphans.slice(i, i + 1000).map(o => o.key);
+  for (let i = 0; i < targets.length; i += 1000) {
+    const keys = targets.slice(i, i + 1000).map(o => o.key);
     await env.MEDIA.delete(keys); // R2 单次 delete 上限 1000 key，幂等
     deleted += keys.length;
   }
-  return mediaJson({ ok: true, deleted, freedBytes: orphanBytes, totalObjects, skippedRecent, truncated });
+  return mediaJson({ ok: true, deleted, freedBytes: targets.reduce((s, o) => s + o.bytes, 0), totalObjects, skippedRecent, truncated, skippedNewRefs: orphans.length - targets.length });
 }
 
 /* ===== AI 带货视频工坊 · 云端 KV 存储（同一 D1 库的独立 kv 表） =====
@@ -470,8 +483,11 @@ async function handleKvList(request, url, env) {
   if (!prefix.startsWith('alien:')) return kvJson({ error: 'prefix 必须以 alien: 开头' }, 400);
   const like = prefix.replace(/[\\%_]/g, m => '\\' + m) + '%';
   const res = await env.DB.prepare("SELECT key, value, updated_at FROM kv WHERE key LIKE ? ESCAPE '\\' ORDER BY key LIMIT 5000").bind(like).all();
+  /* 与孤儿清理同一门禁口径：LIMIT 5000 触顶说明全量结果不完整，显式标记 truncated，
+   * 前端 NB.all() 会中止「清空云端 / 全量备份」这类依赖完整集合的操作，避免只删/只备份前 5000 条。 */
+  const truncated = (res.results || []).length >= 5000;
   const items = (res.results || []).filter(r => r.key !== 'alien:cloud');
-  return kvGetResponse(request, { items, count: items.length, time: Date.now() }, '"' + items.map(r => r.updated_at).join('.') + '"');
+  return kvGetResponse(request, { items, count: items.length, truncated, time: Date.now() }, '"' + items.map(r => r.updated_at).join('.') + '"');
 }
 
 /* PUT /api/kv {key, value} — 单键写入 */

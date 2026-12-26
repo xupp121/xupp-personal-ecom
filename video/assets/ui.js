@@ -270,12 +270,17 @@ const UI = {
   },
 
   needFdaiKey() {
-    if (!Core.activeImgProfile()) { this.toast('请先在「设置」页添加并启用图片配置', 'error'); return false; }
+    const p = Core.activeImgProfile();
+    if (!p) { this.toast('请先在「设置」页添加并启用图片配置', 'error'); return false; }
+    /* 旧数据迁移 / 导入项目包可能带来空请求地址：不拦住会 fetch 到当前 HTML 页，报「接口返回格式异常」这类莫名其妙的错 */
+    if (!String(p.baseUrl || '').trim()) { this.toast('图片配置缺少「请求地址」，请在「设置」页补全', 'error'); return false; }
     return true;
   },
   needImgProfile() { return this.needFdaiKey(); },
   needVideoProfile() {
-    if (!Core.activeVideoProfile()) { this.toast('请先在「设置」页添加并启用视频配置', 'error'); return false; }
+    const p = Core.activeVideoProfile();
+    if (!p) { this.toast('请先在「设置」页添加并启用视频配置', 'error'); return false; }
+    if (!String(p.baseUrl || '').trim()) { this.toast('视频配置缺少「请求地址」，请在「设置」页补全', 'error'); return false; }
     return true;
   },
   imgFail(el) { el.onerror = null; el.src = 'https://placehold.co/400x300/fef2f2/b91c1c?text=Link+Expired'; },
