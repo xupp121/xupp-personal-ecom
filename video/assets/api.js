@@ -116,36 +116,183 @@ const API = {
   },
 
   /* ---------- 视频提交（异步） ---------- */
-  /* 提示词长度保护：超过安全上限时分级自动精简，防止模型端截断尾部约束。
-   * 只压缩配乐/音效/环境音描述与通用导演话术，绝不改动台词原文、画面内容、@图片N/@音频N 引用与负面约束；
-   * 配乐压缩保留 Global Sonic Anchor、纯器乐锁、对白避让核心与版权安全（跨段一致性不丢） */
-  guardPromptLength(prompt, limit) {
+  /* 节拍感知去重：有 1–2 秒逐拍时，先删段级总览里与逐拍重复的画面/台词/景别/运镜，
+   * 再对同段连续拍完全相同的光影去重；每拍时间轴、画面、景别、机位/运镜与台词原文一律不动 */
+  beatDedupe(text) {
+    let s = String(text || '');
+    const actions = [];
+    if (!/·\s*\d+–\d+秒：/.test(s)) return { text: s, actions };
+    const headerRe = /^(第\d+段（\d+–\d+秒，共 \d+ 个 1–2 秒画面节拍）：)[^\n]*?(。画面节拍（每拍 1–2 秒，连续推进不硬切）：)/gm;
+    let next = s.replace(headerRe, (m, head) => { actions.push('段级总览去重'); return head; });
+    if (next === s) {
+      next = s.replace(/^(第\d+段（\d+–\d+秒，共 \d+ 个 1–2 秒画面节拍）：)[^\n]*$/gm, (m, head) => { actions.push('段级总览去重'); return head; });
+    }
+    if (next !== s) s = next;
+    let prevLight = '', dropped = 0;
+    s = s.split('\n').map(line => {
+      if (/^第\d+段（/.test(line)) { prevLight = ''; return line; }
+      if (!/^·\s*\d+–\d+秒：/.test(line)) return line;
+      const lm = line.match(/；光影：([^；｜]+)/);
+      if (!lm) return line;
+      const val = lm[1].trim();
+      if (val && val === prevLight) { dropped++; return line.replace(lm[0], ''); }
+      prevLight = val;
+      return line;
+    }).join('\n');
+    if (dropped) actions.push('连续拍同光影去重×' + dropped);
+    return { text: s, actions };
+  },
+  /* 通用块紧凑化：只压固定模板话术与配乐/音效/环境音，不碰逐拍画面与台词 */
+  compactPromptShell(text, level, anchor0, avoid0) {
+    let s = String(text || '');
+    const musicRe = /配乐（全片统一音色：[\s\S]*?纯声学配器术语/;
+    if (musicRe.test(s)) {
+      s = s.replace(musicRe, '配乐' + (anchor0 ? '（Global Sonic Anchor: ' + anchor0 + '）' : '') + '：' + avoid0 + '，purely instrumental, no vocals, no singing, no lyrics, no spoken word，版权安全：不出现真实人名/片名/厂牌');
+    }
+    s = s.split(SFX_BASE).join('动作音效：可见动作与物体交互时间点同步的真实音效，材质声可辨，音量低于人声');
+    s = s.replace(/环境音：[^，。；]+，环境音真实持续、清晰可辨，音量低于人声/g, '环境音：贴合场景的真实底噪，持续可辨，低于人声');
+    s = s.replace(/环境音（[^）]*）真实持续、清晰可辨/g, '环境音贴合场景真实底噪，持续可辨');
+    s = s.replace(/环境音：[^；。]+（音量低于人声）/g, '环境音贴合场景（低于人声）');
+    s = s.split('术语用中文名称（英文）+具体执行；运镜写明起幅、运动路径与速度、落幅，固定镜头写明主体与观察目的。').join('');
+    s = s.split('情绪写成可见动作（眼神落点/呼吸起伏/停顿/姿态变化/物件交互），不用抽象心理描写。').join('情绪化为可见动作。');
+    s = s.replace(/【画面质感】[^【\n]+/, level >= 2 ? '【画面质感】光源随空间固定，材质真实，底部字幕安全区，无文字水印。' : '【画面质感】光源随空间固定，材质真实，景深自然，底部字幕安全区，无文字水印。');
+    if (level >= 1) {
+      s = s.replace(/^【分镜序列】.*$/m, '【分镜序列】一镜到底连续推进，拍间/段间以运镜与焦点转移衔接，不硬切、不复位：');
+      s = s.replace(/^【镜头设计】.*$/m, '【镜头设计】逐拍写明景别、机位与运镜起幅→路径→落幅，人物/产品/空间/光线连续一致，动作有起止，不复位。');
+      s = s.replace(/^【起始与结束】.*$/m, '【起止】开场承接上镜末态，起始主体位置明确；结尾稳定构图并留下一镜衔接状态。');
+      s = s.replace(/^【(人物与产品一致性|人物与科普画面一致性|产品与过程一致性)】.*$/m, '【一致性】角色、产品外观与分镜构图参考一致，不漂移。');
+      s = s.replace(/^【声音设计】.*$/m, '【声音设计】' + (anchor0 ? 'Global Sonic Anchor: ' + anchor0 + '；' : '') + avoid0 + '；purely instrumental, no vocals, no singing, no lyrics, no spoken word；动作音效与画面同步，环境音低于人声。');
+    }
+    if (level >= 2) s = s.replace(/^段级补充：.*$/gm, '');
+    return s;
+  },
+  /* 逐拍行紧凑化：保留每拍「时间轴 + 画面 + 景别 + 机位/运镜 + 台词原文」，只缩写标签与装饰 */
+  compactBeatLines(text, dropLighting) {
+    return String(text || '').split('\n').map(line => {
+      if (!/^·\s*\d+–\d+秒：/.test(line)) return line;
+      let l = line.replace(/｜景别：/g, '｜景:').replace(/｜机位\/运镜：/g, '｜运:')
+        .replace(/；光影：/g, '；光:').replace(/｜「[^」]+」台词：/g, '｜词:')
+        .replace(/｜旁白：/g, '｜词:').replace(/（关键帧）/g, '★');
+      if (dropLighting) l = l.replace(/；光:[^；｜]+/g, '');
+      return l;
+    }).join('\n');
+  },
+  /* 均匀保拍兜底：极端长镜（如 120s/60 拍）无法全量塞进模型上限时，均匀保留首/尾与等间隔拍，
+   * 显式写明省略拍数并提示拆分镜头，杜绝「静默丢掉后半段画面」 */
+  sampleBeatsEvenly(text, max) {
+    const lines = String(text || '').split('\n');
+    const beatIdx = [];
+    lines.forEach((l, i) => { if (/^·\s*\d+–\d+秒：/.test(l)) beatIdx.push(i); });
+    const total = beatIdx.length;
+    if (!total) return { text, keptBeats: 0, totalBeats: 0 };
+    const beatSet = new Set(beatIdx);
+    const avg = beatIdx.reduce((a, i) => a + lines[i].length, 0) / total;
+    const shellLen = lines.reduce((a, l, i) => a + (beatSet.has(i) || /^段级补充：|^第\d+段（/.test(l) ? 0 : l.length + 1), 0);
+    const notice = '【压缩提示】本镜共 ' + total + ' 个 1–2 秒节拍，超出模型 ' + max + ' 字上限，已均匀保留首/尾及等间隔拍，建议缩短单镜时长或增加镜头数完整保留每一拍。';
+    const build = (keepN, compactShell) => {
+      const chosen = new Set();
+      if (keepN === 1) chosen.add(beatIdx[0]);
+      else for (let k = 0; k < keepN; k++) chosen.add(beatIdx[Math.round(k * (total - 1) / (keepN - 1))]);
+      let segKeep = false, lastSegHeader = '';
+      const kept = [];
+      lines.forEach((l, i) => {
+        if (/^第\d+段（/.test(l)) { lastSegHeader = l; segKeep = false; return; }
+        if (beatSet.has(i)) {
+          if (chosen.has(i)) {
+            if (!segKeep && lastSegHeader) { kept.push(lastSegHeader); segKeep = true; }
+            kept.push(l);
+          }
+          return;
+        }
+        if (/^段级补充：/.test(l)) return;
+        if (compactShell && /^【/.test(l)) {
+          if (/^【画面质感】/.test(l)) kept.push('【画面质感】光源随空间固定，材质真实，底部字幕安全区，无文字水印。');
+          else if (/^【镜头设计】/.test(l)) kept.push('【镜头设计】逐拍景别与机位运镜连续，不复位。');
+          else if (/^【起止】|^【起始与结束】/.test(l)) kept.push('【起止】承接上镜末态，留下一镜衔接。');
+          else if (/^【一致性】|^【人物与产品一致性】|^【人物与科普画面一致性】|^【产品与过程一致性】/.test(l)) kept.push('【一致性】人物/产品外观与分镜构图参考一致。');
+          else kept.push(l);
+          return;
+        }
+        kept.push(l);
+      });
+      let out = kept.join('\n');
+      const nPos = out.indexOf('【分镜序列】');
+      if (nPos >= 0) {
+        const eol = out.indexOf('\n', nPos);
+        out = eol >= 0 ? out.slice(0, eol + 1) + notice + '\n' + out.slice(eol + 1) : out + '\n' + notice;
+      } else out = notice + '\n' + out;
+      return { text: out, keptBeats: chosen.size, totalBeats: total };
+    };
+    const startN = Math.min(total, Math.max(1, Math.floor(Math.max(0, max - shellLen - notice.length - 20) / Math.max(20, avg))));
+    for (let k = startN; k >= 1; k--) {
+      const r = build(k, false);
+      if (r.text.length <= max) return r;
+    }
+    for (let k = startN; k >= 1; k--) {
+      const r = build(k, true);
+      if (r.text.length <= max) return r;
+    }
+    /* 极端场景：固定块本身就接近上限，仅保留首拍 + 核心约束并裁到上限 */
+    const last = build(1, true);
+    if (last.text.length <= max) return last;
+    const negIdx = last.text.lastIndexOf('负面约束：');
+    const neg = negIdx > 0 ? last.text.slice(negIdx) : '';
+    const head = last.text.slice(0, Math.max(0, max - neg.length - 1));
+    return { text: (head + '\n' + neg).slice(0, max), keptBeats: 1, totalBeats: total };
+  },
+  /* 提示词长度保护：超过安全上限时按「节拍感知」顺序精简，防止模型端截断尾部约束。
+   * 顺序：段级总览/同光影去重 → 配乐/音效/环境音 → 固定话术 → 拍行标签紧凑 → 均匀保拍；
+   * 每拍时间轴、画面、景别、机位/运镜与台词原文在前面各级绝不删改；@图片N/@音频N 与负面约束保留 */
+  guardPromptLength(prompt, limit, quiet) {
     let text = String(prompt || '');
     const max = Math.max(500, Number(limit) || PROMPT_CHAR_LIMIT);
-    if (text.length <= max) return text;
     const orig = text.length;
-    /* 核心锚点提前提取：任何一级压缩（含兜底截断）都必须保留音色锚点与对白避让核心 */
+    const actions = [];
+    this._lastGuard = { orig, final: orig, limit: max, totalBeats: 0, keptBeats: 0, lostBeats: 0, actions };
+    const beatRe = /·\s*\d+–\d+秒：/g;
+    const totalBeats = (text.match(beatRe) || []).length;
+    if (orig <= max) {
+      this._lastGuard = { orig, final: orig, limit: max, totalBeats, keptBeats: totalBeats, lostBeats: 0, actions };
+      return text;
+    }
     const anchor0 = (text.match(/Global Sonic Anchor: ([^，]+)/) || [])[1] || '';
     const avoid0 = /密集对白：/.test(text) ? '密集对白中频让位（禁300Hz–3kHz抢戏主奏），动态pp–p，低于人声18–22dB'
       : /间歇对白：/.test(text) ? '间歇对白中低动态p–mp，留白乐句避开对白起句'
       : '无对白饱满编曲，主旋律可推前景';
-    /* 第一级：配乐块压缩为核心锚点版（识别自动配乐引擎的固定标记，兼容 AI 优化后原样保留的【声音设计】段） */
-    const musicRe = /配乐（全片统一音色：[\s\S]*?纯声学配器术语/;
-    if (musicRe.test(text)) {
-      text = text.replace(musicRe, '配乐' + (anchor0 ? '（Global Sonic Anchor: ' + anchor0 + '）' : '') + '：' + avoid0 + '，purely instrumental, no vocals, no singing, no lyrics, no spoken word，版权安全：不出现真实人名/片名/厂牌');
+    const record = (msg, t) => { actions.push(msg); text = t; };
+    const finish = msg => {
+      const keptBeats = (text.match(beatRe) || []).length;
+      this._lastGuard = { orig, final: text.length, limit: max, totalBeats, keptBeats, lostBeats: Math.max(0, totalBeats - keptBeats), actions };
+      if (msg && !quiet) console.info('[prompt] 长度保护：' + orig + '→' + text.length + ' 字符（' + msg + '）');
+      return text;
+    };
+    /* 第 0 级：节拍冗余去重（优先，因为段级总览与逐拍重复度最高） */
+    if (totalBeats) {
+      const d = this.beatDedupe(text);
+      if (d.actions.length) record(d.actions.join('、'), d.text);
+      if (text.length <= max) return finish('节拍冗余去重，逐拍全保留');
     }
-    if (text.length <= max) { console.info('[prompt] 长度保护：' + orig + '→' + text.length + ' 字符（精简配乐描述，保留音色锚点）'); return text; }
-    /* 第二级：音效与环境音描述压缩（保留"与画面同步/低于人声"的层次关系） */
-    text = text.split(SFX_BASE).join('动作音效：可见动作与物体交互时间点同步的真实音效，材质声可辨，音量低于人声');
-    text = text.replace(/环境音：[^，。；]+，环境音真实持续、清晰可辨，音量低于人声/g, '环境音：贴合场景的真实底噪，持续可辨，低于人声');
-    text = text.replace(/环境音（[^）]*）真实持续、清晰可辨/g, '环境音贴合场景真实底噪，持续可辨');
-    text = text.replace(/环境音：[^；。]+（音量低于人声）/g, '环境音贴合场景（低于人声）');
-    if (text.length <= max) { console.info('[prompt] 长度保护：' + orig + '→' + text.length + ' 字符（精简配乐/音效/环境音描述）'); return text; }
-    /* 第三级：压缩通用导演话术（固定模板句，不含具体画面与台词内容） */
-    text = text.split('术语用中文名称（英文）+具体执行；运镜写明起幅、运动路径与速度、落幅，固定镜头写明主体与观察目的。').join('');
-    text = text.replace(/【画面质感】[^【\n]+/, '【画面质感】光源随空间固定，材质真实，景深自然，底部字幕安全区，无文字水印。');
-    if (text.length <= max) { console.info('[prompt] 长度保护：' + orig + '→' + text.length + ' 字符（精简配乐与通用话术）'); return text; }
-    /* 第四级兜底：按句边界截断正文，完整保留音色锚点行（锚点＋对白避让＋纯器乐锁）与尾部负面约束 */
+    /* 第 1 级：配乐块压缩为核心锚点版 */
+    const musicRe = /配乐（全片统一音色：[\s\S]*?纯声学配器术语/;
+    if (musicRe.test(text)) record('精简配乐描述，保留音色锚点', text.replace(musicRe, '配乐' + (anchor0 ? '（Global Sonic Anchor: ' + anchor0 + '）' : '') + '：' + avoid0 + '，purely instrumental, no vocals, no singing, no lyrics, no spoken word，版权安全：不出现真实人名/片名/厂牌'));
+    if (text.length <= max) return finish('精简配乐描述，保留音色锚点');
+    /* 第 2–3 级：音效/环境音 + 通用导演话术与固定块紧凑化 */
+    record('精简音效/环境音与通用话术', this.compactPromptShell(text, 1, anchor0, avoid0));
+    if (text.length <= max) return finish('精简音效/环境音与通用话术，逐拍全保留');
+    if (totalBeats) {
+      /* 第 4 级：逐拍行标签紧凑，画面/景别/机位运镜/台词原文一字不动 */
+      record('逐拍标签紧凑', this.compactBeatLines(text, false));
+      if (text.length <= max) return finish('逐拍标签紧凑，画面/景别/机位运镜全保留');
+      /* 第 5 级：固定块进一步压缩 + 省略同光影/段级补充 */
+      record('固定块极简 + 省略逐拍光影标签', this.compactBeatLines(this.compactPromptShell(text, 2, anchor0, avoid0), true));
+      if (text.length <= max) return finish('固定块极简，逐拍画面/景别/机位运镜全保留');
+      /* 第 6 级：仍超限 → 均匀保拍并明确提示，绝不静默截断后半段 */
+      const s = this.sampleBeatsEvenly(text, max);
+      record('均匀保拍（省略 ' + (s.totalBeats - s.keptBeats) + ' 拍）', s.text);
+      if (!quiet) console.warn('[prompt] 长度保护均匀保拍：' + orig + '→' + text.length + ' 字符（省略 ' + (s.totalBeats - s.keptBeats) + ' 拍，建议拆分镜头）');
+      return finish('');
+    }
+    /* 非节拍镜头兜底：按句边界截断正文，完整保留音色锚点与尾部负面约束 */
     const anchorLine = anchor0 ? '【配乐锚点】Global Sonic Anchor: ' + anchor0 + '；' + avoid0 + '；purely instrumental, no vocals, no singing, no lyrics, no spoken word。' : '';
     const ni = text.lastIndexOf('负面约束：');
     const neg = ni > 0 ? text.slice(ni) : '';
@@ -163,8 +310,17 @@ const API = {
       text = (anchorLine ? anchorLine + '\n' : '') + neg;
       if (text.length > max) text = text.slice(0, max);
     }
-    console.warn('[prompt] 长度保护兜底：' + orig + '→' + text.length + ' 字符（精简后仍超限，已按句截断并保留负面约束），建议减少分镜段数或缩短台词');
-    return text;
+    record('按句截断兜底', text);
+    if (!quiet) console.warn('[prompt] 长度保护兜底：' + orig + '→' + text.length + ' 字符（精简后仍超限，已按句截断并保留负面约束），建议减少分镜段数或缩短台词');
+    return finish('');
+  },
+  /* 供页面预警展示：原长度、提交长度、上限、执行的压缩手段与节拍保全情况 */
+  promptFitInfo(prompt, limit) {
+    const raw = String(prompt || '');
+    const max = Math.max(500, Number(limit) || PROMPT_CHAR_LIMIT);
+    const text = this.guardPromptLength(raw, max, true);
+    const g = this._lastGuard || {};
+    return { raw, text, limit: max, over: raw.length > max, actions: g.actions || [], totalBeats: g.totalBeats || 0, keptBeats: g.keptBeats || 0, lostBeats: g.lostBeats || 0 };
   },
   async submitVideo({ prompt, refs, audios, duration, ratio, model }) {
     const p = Core.activeVideoProfile();
@@ -655,7 +811,15 @@ ${factsReq}
     const r = Core.shotCountRange();
     const n = Core.clamp(Math.round(Number(doc.basics.shotCount) || r.def), r.min, r.max);
     const segMax = Core.segMax(doc);
-    const countReq = `目标镜头数：${n} 个（用户设定，必须严格输出 ${n} 个镜头，不多不少）。这里「镜头」=最终单独调用一次视频模型生成的连续视频片段。每个镜头时长在 ${Core.SHOT_DUR_MIN}-${Core.SHOT_DUR_MAX} 秒内由你按文案叙事需要分配，各镜头 duration 之和应接近 ${t} 秒；镜头数少时单镜可以很长（如 30 秒、60 秒），靠镜内多分几段分镜编排把内容讲完整，严禁为缩短单镜而压缩总时长或删减剧情。每个镜头内部再按文案拆成若干「分镜编排」分段（segments）：**每个镜头最多 ${segMax} 段、最少 ${Core.SEG_MIN} 段，具体几段由你按该镜内容节拍自己定**，内容简单可 1 段，长镜头按节拍分到上限 ${segMax} 段为止、绝不超过 ${segMax} 段；各段带相对本镜头的时间轴 start/end（秒），从 0 起连续覆盖到镜头时长、不留缝不重叠；分段是同一连续视频内的调度节拍，用镜头内运镜/人物调度/焦点转移衔接，除非场景转换必要不硬切。`;
+    const countReq = `目标镜头数：${n} 个（用户设定，必须严格输出 ${n} 个镜头，不多不少）。这里「镜头」=最终单独调用一次视频模型生成的连续视频片段。每个镜头时长在 ${Core.SHOT_DUR_MIN}-${Core.SHOT_DUR_MAX} 秒内由你按文案叙事需要分配，各镜头 duration 之和应接近 ${t} 秒；镜头数少时单镜可以很长（如 30 秒、60 秒），靠镜内多分几段分镜编排把内容讲完整，严禁为缩短单镜而压缩总时长或删减剧情。每个镜头内部再按文案拆成若干「分镜编排」分段（segments）：**每个镜头最多 ${segMax} 段、最少 ${Core.SEG_MIN} 段，具体几段由你按该镜内容节拍自己定**，内容简单可 1 段，长镜头按节拍分到上限 ${segMax} 段为止、绝不超过 ${segMax} 段；各段带相对本镜头的时间轴 start/end（秒），从 0 起连续覆盖到镜头时长、不留缝不重叠；分段是同一连续视频内的调度节拍，用镜头内运镜/人物调度/焦点转移衔接，除非场景转换必要不硬切。每段内部还要按 1–2 秒拆成逐拍画面节拍（beats），详见下文红线。`;
+    const beatReq = `【段内 1–2 秒画面节拍（红线）】一个分镜编排段可能 5–10 秒，绝不能只写一句整段的画面描述。每个段的 beats 数组必须按 1–2 秒一拍覆盖该段全程（例：7 秒段 → 0–2 / 2–4 / 4–6 / 6–7 共 4 拍；每拍 start/end 为相对本镜头秒数，从段 start 起连续覆盖到段 end，不留缝不重叠，每拍时长 1–2 秒）。每拍必须写清：
+- scene：该 1–2 秒的具体画面描述（主体动作起点→过程→落点、可见变化与物件交互，≤40 字，禁止把整段 5–10 秒笼统写成一句）；
+- shotSize：该拍景别中文全名（英文缩写），如：特写（CU）、近景（MS）、中景（MS）、全景（FS）；
+- camera：该拍机位与运镜，中文名称（英文）+起幅→运动路径与速度→落幅，固定镜头写明观察对象与观看目的，≤35 字；
+- lighting：该拍光影（真实光源/方向/色温/硬柔），随空间固定，相邻拍不得重置灯位；
+- dialogue：该 1–2 秒对应的口播/旁白片段，无口播给空字符串，各拍 dialogue 顺序拼接必须等于该段 dialogue 原文，不增删改写台词；
+- key：该段选 1 拍标 true（作为第七步分镜图定格的关键帧），其余标 false。
+拍与拍之间动作/视线/机位/道具位置连续承接，不硬切、不复位起手；景别与机位按叙事目的有动机地变化，不整段一个景别到底，也不为凑技法每拍乱换。段级 scene/shotSize/camera 填该段总览（取关键拍或概括），供摘要与分镜图口径使用。`;
     const actionReq = '复杂动作用同一镜头内连续动作序列表达（起点→过程→结束），分镜编排按叙事节拍切分时间轴而非为拆而拆';
     const contReq = process ? '注意工艺动作的连续性、手部与工具/道具的空间关系' : '注意人物视线方向与轴线关系、走位和动作连续性';
     const sceneDesc = process ? '画面描述（含工艺动作/手部操作/动作起点与过程/前中背景与道具，无人出镜）' : '画面描述（含人物位置/动作起点与过程/表情/前中背景与道具）';
@@ -673,7 +837,7 @@ ${factsReq}
     const appendixReq = briefParts.length
       ? '\n【剧本设定附录（导演参考）】' + briefParts.join('\n') + '\n附录使用规则：场景设定落实到各分镜的场景/光影/道具；关键动作融入对应分镜的 scene 画面描述；音效氛围参考写入 ambient 并辅助 emotion 与情绪转折卡点（配乐仍由系统统一注入，不要单独写音乐字段）；结尾设计落实到最后一个镜头的落幅画面。台词、剧情因果与结果一律以口播正文为准，严禁因附录新增台词、剧情或改变事实。'
       : '';
-    return `你现在是一名专业影视导演、摄影指导和分镜师。请把以下${knowledge ? '科普' : '带货'}短视频剧本转换成两层导演分镜脚本：先按用户设定的镜头数把剧本分成若干「镜头」（每个镜头=一次视频生成产出的连续片段，时长由你按文案分配），再在每个镜头内按文案节拍拆成若干「分镜编排」分段（数量由你按内容定），用摄影机语言讲述故事，而不是简单把文字切成镜头。
+    return `你现在是一名专业影视导演、摄影指导和分镜师。请把以下${knowledge ? '科普' : '带货'}短视频剧本转换成三层导演分镜脚本：先按用户设定的镜头数把剧本分成若干「镜头」（每个镜头=一次视频生成产出的连续片段，时长由你按文案分配），再在每个镜头内按文案节拍拆成若干「分镜编排」分段（数量由你按内容定），最后把每段内部按 1–2 秒拆成逐拍画面节拍（beats），逐拍写明画面描述、景别、机位/运镜，用摄影机语言讲述故事，而不是简单把文字切成镜头。
 总时长约 ${t} 秒，画幅 ${doc.basics.ratio}，视觉风格 ${Core.stylePrompt(doc.basics.style)}。${countReq}
 ${CINE_TERMS}
 【分镜设计要求】每段分镜编排必须有叙事目的，先定观众此刻要看懂什么（哪项动作/证据/关系变化）再选景别机位，不按说话人逐句正反打；景别要有变化，重要情绪给特写，重要动作保证空间关系清晰；固定与运动并重：固定镜头须写明观察对象与观看目的，运动镜头写明起幅→运动→落幅，不要把所有运动缩水成一个慢推，不为凑技法加无意义晃动环绕；${actionReq}；${contReq}。
@@ -682,7 +846,8 @@ ${CINE_TERMS}
 ${charReq}${appendixReq}
 【声音设计要求】每段有台词的分镜给出 emotion：从 愤怒/哭泣委屈/惊恐慌张/冷笑不屑/疲惫绝望/激昂热血 中选 1 个最贴合剧情的核心情绪，平静台词给空字符串，不要堆砌多个情绪；ambient 给贴合该段画面场景的环境音描述（如：厨房轻微烹饪与器物声、街道远处车流与风声、室内生活底噪），可留空由系统按画面自动匹配；画面动作与物体交互的同步音效由系统在【声音设计】统一要求，无需单独字段；情绪配乐由系统按体裁/情绪/对白密度自动注入【声音设计】（全片统一音色、纯器乐、对白避让），你只需在 scene/transition 标明情绪转折与反转爆点以便卡点，不要单独写音乐字段。
 【分段数量红线】每个镜头的 segments 数组长度必须在 ${Core.SEG_MIN}-${segMax} 之间，绝不超过 ${segMax} 段；长镜头宁可每段时长长一些，也不要多分超出上限的段。
-只输出 JSON 数组，格式 [{"duration":镜头总秒数,"characters":["出场角色名"],"speaker":"说话人角色名"${stageField},"segments":[{"start":0,"end":10,"dialogue":"口播台词","scene":"${sceneDesc}","shotSize":"景别中文全名（英文缩写），如：中景（MS）","camera":"机位与运镜：中文名称（英文）+起幅→运动路径速度→落幅；固定镜头写主体与观察目的，30-60字","lighting":"光影设计（真实光源/位置方向/色温/硬柔/氛围，灯位随空间固定）","transition":"上一段末态→本段开场的承接与切点","emotion":"台词情绪","ambient":"环境音描述"}]}]，不要其他文字。剧本：\n${doc.script.text}`;
+${beatReq}
+只输出 JSON 数组，格式 [{"duration":镜头总秒数,"characters":["出场角色名"],"speaker":"说话人角色名"${stageField},"segments":[{"start":0,"end":10,"dialogue":"口播台词","scene":"本段总览画面（${sceneDesc}）","shotSize":"本段总览景别中文全名（英文缩写），如：中景（MS）","camera":"本段总览机位与运镜：中文名称（英文）+起幅→运动路径速度→落幅；固定镜头写主体与观察目的，30-60字","lighting":"光影设计（真实光源/位置方向/色温/硬柔/氛围，灯位随空间固定）","transition":"上一段末态→本段开场的承接与切点","emotion":"台词情绪","ambient":"环境音描述","beats":[{"start":0,"end":2,"scene":"该1-2秒的具体画面描述","shotSize":"特写（CU）","camera":"机位与运镜：中文名称（英文）+起幅→运动路径与速度→落幅","lighting":"该拍光影","dialogue":"该拍口播片段","key":true}]}]}]，不要其他文字。剧本：\n${doc.script.text}`;
   },
   characterPrompt(doc, char, hasRefs) {
     const c = char || (doc.characters && doc.characters[0]) || doc.character;
@@ -815,17 +980,23 @@ ${charReq}${appendixReq}
     const cast = process ? [] : Core.shotCast(doc, shot);
     const names = process ? [] : (cast || []).map(c => c.name || '角色').filter(Boolean);
     const pname = doc.product.name || doc.basics.productName || '';
-    const scene = String(g.scene || '').trim();
-    const dlg = String(g.dialogue || '').trim();
+    const beats = Core.beatsOf(g);
+    const beat = Core.keyBeat(g);
+    const scene = String((beat && beat.scene) || g.scene || '').trim();
+    const dlg = String((beat && beat.dialogue) || g.dialogue || '').trim();
+    const beatSize = String((beat && beat.shotSize) || g.shotSize || '').trim();
+    const beatCam = String((beat && beat.camera) || g.camera || '').trim();
+    const beatLight = String((beat && beat.lighting) || g.lighting || '').trim();
     const dir = [];
-    if (g.shotSize) dir.push('景别：' + g.shotSize);
-    if (g.camera) dir.push('运镜起幅构图：' + g.camera);
-    if (g.lighting) dir.push('光影：' + g.lighting);
+    if (beatSize) dir.push('景别：' + beatSize);
+    if (beatCam) dir.push('运镜起幅构图：' + beatCam);
+    if (beatLight) dir.push('光影：' + beatLight);
     if (g.emotion) dir.push('人物情绪（化为可见表情与姿态）：' + g.emotion);
     const lines = [
       `${style}风格视频分镜构图参考图（单张静态画面，非连续叙事）：`,
+      beat ? `定格时刻：本段 ${g.start}–${g.end} 秒的关键拍 ${beat.start}–${beat.end} 秒（第 ${beats.indexOf(beat) + 1}/${beats.length} 拍），只画这一拍的瞬间构图。` : '',
       `画面内容：${scene || dlg || shot.scene || shot.dialogue || '主体清晰、构图稳重的场景'}。`
-    ];
+    ].filter(Boolean);
     if (dir.length) lines.push('镜头语言：' + dir.join('；') + '。');
     if (names.length) lines.push('出镜角色：' + names.join('、') + '，形象与角色定妆参考图保持同一人（五官、发型、服装一致）。');
     if (process) lines.push('本镜无人出镜（允许手部与工具操作特写），画面主体为' + (Core.stageLabel(shot.stage) || '产品/工艺') + '画面。');
@@ -833,7 +1004,7 @@ ${charReq}${appendixReq}
     if (needProduct) lines.push('本段有产品出镜，产品必须是画面主体或清晰可见。');
     else lines.push('本段为纯人物/场景画面，画面中不要出现任何产品、瓶子、罐子、包装或商品元素。');
     if (knowledge) lines.push('科普演示画面与讲解内容一致，不出现商品推销元素。');
-    lines.push('画面为这一段的定格瞬间：主体完整清晰、构图适合作为该段视频生成的画面参考，干净不杂乱，除产品瓶身自带标签外无额外文字、水印、Logo。');
+    lines.push('画面为上述关键拍的定格瞬间：主体完整清晰、构图适合作为该段视频生成的画面参考，干净不杂乱，除产品瓶身自带标签外无额外文字、水印、Logo。');
     return lines.join('\n');
   },
   /* AI 选角推荐（选角导演 + 角色概念设计师 skill）：基于已选选题 + 剧本人物设定 + 口播人数推荐角色阵容
@@ -889,8 +1060,8 @@ ${charReq}${appendixReq}
 剧本正文：\n${(doc.script.text || '（暂无剧本正文，按选题与项目信息设计）').slice(0, 2000)}`;
   },
   /* 第六步：单段视频叙事提示词（与第五步分镜编排段 / 第七步分镜图一一对应）
-   * 生成"第N段（x–y秒）：画面。台词。景别/运镜/光影/情绪/环境音/承接。"这一段的叙事文本；
-   * 由第六步逐段编辑，聚合时作为【分镜序列】注入 shotVideoPrompt；无编排段的旧镜头由调用方传镜头级字段伪装的单段。 */
+   * 段内按 1–2 秒画面节拍逐拍展开，每拍写明时间轴、画面描述、景别、机位/运镜、光影与该拍台词；
+   * 由第六步逐段编辑，聚合时作为【分镜序列】注入 shotVideoPrompt；无 beats 的旧段回退段级总览格式。 */
   segmentVideoPrompt(doc, shot, seg, idx) {
     const g = seg || {};
     const cast = Core.shotCast(doc, shot);
@@ -899,13 +1070,27 @@ ${charReq}${appendixReq}
     const dlg = String(g.dialogue || '').trim();
     const speak = dlg ? (charVoice ? `台词由「${speakerNm}」${cast.length ? '说出' : '画外说出（本镜不出镜）'}：${dlg}` : `旁白：${dlg}`) : '无口播';
     const dir = [];
-    if (g.shotSize) dir.push('景别：' + g.shotSize);
-    if (g.camera) dir.push('运镜：' + g.camera);
+    if (g.shotSize) dir.push('段总览景别：' + g.shotSize);
+    if (g.camera) dir.push('段总览运镜：' + g.camera);
     if (g.lighting) dir.push('光影：' + g.lighting);
     const dirTxt = dir.length ? dir.join('；') : '中景平视，镜头稳定';
     const emo = g.emotion ? '；台词情绪：' + g.emotion : '';
     const amb = g.ambient ? '；环境音：' + g.ambient + '（音量低于人声）' : '';
     const trans = g.transition ? '；承接：' + g.transition : '';
+    const beats = Core.beatsOf(g);
+    if (beats.length) {
+      const beatLines = beats.map((b, bi) => {
+        const parts = [];
+        if (b.shotSize) parts.push('景别：' + b.shotSize);
+        if (b.camera) parts.push('机位/运镜：' + b.camera);
+        if (b.lighting) parts.push('光影：' + b.lighting);
+        const bd = String(b.dialogue || '').trim();
+        let line = `· ${b.start}–${b.end}秒：${String(b.scene || '').trim() || '—'}` + (parts.length ? '｜' + parts.join('；') : '');
+        if (bd) line += `｜${charVoice ? '「' + speakerNm + '」台词' : '旁白'}：${bd}`;
+        return line + (b.key ? '（关键帧）' : '');
+      }).join('\n');
+      return `第${(Number(idx) || 0) + 1}段（${g.start}–${g.end}秒，共 ${beats.length} 个 1–2 秒画面节拍）：${String(g.scene || '').trim() || dlg || '—'}。${speak}。${dirTxt}。画面节拍（每拍 1–2 秒，连续推进不硬切）：\n${beatLines}${emo}${amb}${trans}。`;
+    }
     return `第${(Number(idx) || 0) + 1}段（${g.start}–${g.end}秒）：${String(g.scene || '').trim() || dlg || '—'}。${speak}。${dirTxt}${emo}${amb}${trans}。`;
   },
   /* 聚合视图：按段提示词组装为完整镜头提示词（视频生成仍 1 镜头 1 条）。无段或段为空时回退到模板自动生成。 */
@@ -941,28 +1126,17 @@ ${charReq}${appendixReq}
     const segs = Array.isArray(shot.segments) ? shot.segments.filter(g => g) : [];
     const speakerNm = Core.speakerName(doc, shot);
     const charVoice = !process && (doc.characters || []).length > 0;
-    const segSpeak = dlg => charVoice ? `台词由「${speakerNm}」${cast.length ? '说出' : '画外说出（本镜不出镜）'}：${dlg}` : `旁白：${dlg}`;
     /* 有分镜编排→按时间轴汇总成一条连续片段提示词；无→退化为单镜头（兼容旧数据） */
     let contentSection, dirSection, transLine;
     if (segs.length) {
       const segLines = segs.map((g, i) => {
-        // 第六步按段编辑的文本优先（空段回退模板自动生成的叙事）
+        // 第六步按段编辑的文本优先（空段回退模板自动生成的 1–2 秒逐拍叙事）
         const ov = Array.isArray(overrideSegTexts) ? String(overrideSegTexts[i] || '').trim() : '';
-        if (ov) return ov;
-        const dlg = String(g.dialogue || '').trim();
-        const speak = dlg ? segSpeak(dlg) : '无口播';
-        const dir = [];
-        if (g.shotSize) dir.push('景别：' + g.shotSize);
-        if (g.camera) dir.push('运镜：' + g.camera);
-        if (g.lighting) dir.push('光影：' + g.lighting);
-        const dirTxt = dir.length ? dir.join('；') : '中景平视，镜头稳定';
-        const emo = g.emotion ? '；台词情绪：' + g.emotion : '';
-        const amb = g.ambient ? '；环境音：' + g.ambient + '（音量低于人声）' : '';
-        const trans = g.transition ? '；承接：' + g.transition : '';
-        return `第${i + 1}段（${g.start}–${g.end}秒）：${String(g.scene || '').trim() || dlg || '—'}。${speak}。${dirTxt}${emo}${amb}${trans}。`;
+        return ov || this.segmentVideoPrompt(doc, shot, g, i);
       }).join('\n');
-      contentSection = `【分镜序列】本镜头是一段连续生成的视频（一镜到底内的多段调度），共 ${segs.length} 段分镜编排，按以下时间轴连续推进，段间用镜头内运镜/人物调度/焦点转移自然衔接，除非必要不硬切、不重置机位与灯位：\n${segLines}\n${castReq}情绪写成可见动作（眼神落点/呼吸起伏/停顿/姿态变化/物件交互），不用抽象心理描写。`;
-      dirSection = '【镜头设计】术语用中文名称（英文）+具体执行；运镜写明起幅、运动路径与速度、落幅，固定镜头写明主体与观察目的。整段保持人物/产品/空间/光线连续一致，动作有起点、方向、过程与结束状态，段间不重复起手、不复位。';
+      const beatTotal = segs.reduce((a, g) => a + Core.beatsOf(g).length, 0);
+      contentSection = `【分镜序列】本镜头是一段连续生成的视频（一镜到底内的多段调度），共 ${segs.length} 段分镜编排${beatTotal ? `、${beatTotal} 个 1–2 秒画面节拍` : ''}，按以下时间轴连续推进；段内按 1–2 秒逐拍执行画面描述、景别与机位/运镜，拍间与段间用镜头内运镜/人物调度/焦点转移自然衔接，除非必要不硬切、不重置机位与灯位：\n${segLines}\n${castReq}情绪写成可见动作（眼神落点/呼吸起伏/停顿/姿态变化/物件交互），不用抽象心理描写。`;
+      dirSection = '【镜头设计】术语用中文名称（英文）+具体执行；逐拍写明景别、机位与运镜起幅、运动路径与速度、落幅，固定镜头写明主体与观察目的；1–2 秒节拍之间动作连续、不复位起手。整段保持人物/产品/空间/光线连续一致，动作有起点、方向、过程与结束状态。';
       transLine = '结尾画面保持稳定构图，为下一镜头预留衔接状态。';
     } else {
       const speakReq = shot.dialogue
@@ -1047,14 +1221,19 @@ ${base}`;
     const lockLine = dlg
       ? `台词原文与说话人不得增删改写；台词 ${chars} 字按≤4.5字/秒含停顿至少需 ${(chars / 4.5).toFixed(1)} 秒，本段 ${dur} 秒，动作与运镜安排在剩余时间内，不为凑时长快放。`
       : `本段无口播，动作与运镜在 ${dur} 秒内完成，节奏稳。`;
+    const beats = Core.beatsOf(g);
+    const times = Core.beatTimes(g.start, g.end);
+    const beatLineReq = beats.length
+      ? `本段已拆成 ${beats.length} 个 1–2 秒画面节拍（${beats.map(b => b.start + '–' + b.end + '秒').join('、')}），必须逐拍保留「· x–y秒：」时间标记、画面描述、景别、机位/运镜与光影，逐拍细化动作起点→过程→落幅与拍间承接；严禁把多个节拍合并成一句整段画面描述。`
+      : `本段 ${dur} 秒必须按 1–2 秒拆成 ${times.length - 1} 个连续画面节拍（${times.slice(0, -1).map((s, i) => s + '–' + times[i + 1] + '秒').join('、')}），每拍以「· x–y秒：」开头并写明画面描述、景别、机位/运镜（起幅→路径→落幅），拍间连续不硬切。`;
     return `你是顶级AI视频提示词架构师。请优化以下短视频"单段"叙事提示词，使其更适合AI视频生成。
 要求：
-1. 严格保留开头"第${Number(idx || 0) + 1}段（${g.start}–${g.end}秒）："的段号与时间轴标记，不要改动。
+1. 严格保留开头"第${Number(idx || 0) + 1}段（${g.start}–${g.end}秒"的段号与时间轴标记，以及每条「· x–y秒：」的拍点时间轴，不要改动时间数字。
 2. ${lockLine}
-3. 画面具体：主体、动作起点方向过程与结束状态、景别、运镜（起幅/路径/落幅）、光影、材质；情绪写成可见动作，不用抽象心理描写。
-4. 段间用镜头内运镜/人物调度/焦点转移自然衔接，不硬切、不重置机位灯位；结尾为下一段预留衔接状态；段内已有的情绪、环境音与配乐标注保留不改写。
+3. ${beatLineReq}画面具体：主体、动作起点方向过程与结束状态、景别、机位/运镜（起幅/路径/落幅）、光影、材质；情绪写成可见动作，不用抽象心理描写。
+4. 拍间与段间用镜头内运镜/人物调度/焦点转移自然衔接，不硬切、不重置机位灯位；结尾为下一段预留衔接状态；段内已有的情绪、环境音与配乐标注保留不改写。
 5. ${process ? '本镜无人出镜允许手部操作特写，禁止人脸特写与产品外观/配色/Logo漂移。' : knowledge ? '不加入商品推销与品牌植入，科普演示画面与讲解一致。' : '保持人物五官/发型/服装一致，产品外观与参考图一致。'}
-6. 中文输出，直接给这一段提示词正文，不要解释、不要标题、不要分点。
+6. 中文输出，直接给这一段提示词正文，不要解释、不要额外标题；保留原有逐拍「· x–y秒：」行。
 
 ${base}`;
   },

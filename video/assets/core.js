@@ -1416,13 +1416,86 @@ const Core = {
       review: { result: 'pending', checklist: { characterMatch: false, productMatch: false, actionMatch: false, subtitleSafe: false, noViolation: false }, failReason: '', note: '' }
     }, fields || {});
   },
+  /* ---------- 段内 1–2 秒画面节拍（beats） ----------
+   * 三层结构：镜头（1 次视频生成）→ 分镜编排段（叙事节拍，最多 segMax 段）→ 画面节拍（每段按 1–2 秒细分）。
+   * 每个节拍带相对本镜头的时间轴 start/end、画面描述、景别、机位/运镜、光影、该拍口播片段；
+   * 旧项目无 beats 时由 normalizeBeats 基于段级字段生成 1–2 秒骨架，提示词与 UI 统一按微节拍展开。 */
+  BEAT_DUR_MIN: 1,
+  BEAT_DUR_MAX: 2,
+  /* 把 [start,end) 均分为若干 1–2 秒节拍边界，尽量每拍 2 秒、末拍 1–2 秒（例：7 秒 → 0-2/2-4/4-6/6-7） */
+  beatTimes(start, end) {
+    const a = Math.max(0, Math.round(Number(start) || 0));
+    const b = Math.max(a + 1, Math.round(Number(end) || (a + 5)));
+    const span = b - a;
+    const n = Math.max(1, Math.ceil(span / this.BEAT_DUR_MAX));
+    const times = [a];
+    for (let i = 1; i < n; i++) times.push(a + i * this.BEAT_DUR_MAX);
+    times.push(b);
+    return times;
+  },
+  newBeat(seq, fields) {
+    return Object.assign({
+      id: 'B' + String(seq).padStart(2, '0'), start: 0, end: 2,
+      scene: '', shotSize: '', camera: '', lighting: '', dialogue: '', key: false
+    }, fields || {});
+  },
+  splitBeats(start, end, tpl) {
+    const t = tpl || {};
+    const times = this.beatTimes(start, end);
+    return times.slice(0, -1).map((s, i) => this.newBeat(i + 1, {
+      start: s, end: times[i + 1],
+      scene: String(t.scene || '').trim(), shotSize: String(t.shotSize || '').trim(),
+      camera: String(t.camera || '').trim(), lighting: String(t.lighting || '').trim(),
+      dialogue: String(t.dialogue || '').trim(), key: i === 0
+    }));
+  },
+  /* 段级时间轴或字段变化后对齐节拍：保留已有拍内容、按位置重设 start/end，新增拍继承段级/前拍导演字段 */
+  normalizeBeats(seg) {
+    if (!seg) return seg;
+    const start = Math.max(0, Math.round(Number(seg.start) || 0));
+    const end = Math.max(start + 1, Math.round(Number(seg.end) || (start + 5)));
+    seg.start = start; seg.end = end;
+    const times = this.beatTimes(start, end);
+    const prev = Array.isArray(seg.beats) ? seg.beats.filter(b => b && typeof b === 'object') : [];
+    const tpl = { scene: seg.scene, shotSize: seg.shotSize, camera: seg.camera, lighting: seg.lighting, dialogue: seg.dialogue };
+    if (!prev.length) { seg.beats = this.splitBeats(start, end, tpl); return seg; }
+    seg.beats = times.slice(0, -1).map((s, i) => {
+      const old = prev[i] || {};
+      const fallback = prev[prev.length - 1] || {};
+      const pick = (k) => String(old[k] != null ? old[k] : (i === 0 ? (tpl[k] || fallback[k] || '') : (fallback[k] || tpl[k] || ''))).trim();
+      return this.newBeat(i + 1, {
+        start: s, end: times[i + 1],
+        scene: pick('scene'), shotSize: pick('shotSize'), camera: pick('camera'),
+        lighting: pick('lighting'), dialogue: String(old.dialogue != null ? old.dialogue : '').trim(),
+        key: !!old.key
+      });
+    });
+    if (!seg.beats.some(b => b.key)) seg.beats[0].key = true;
+    return seg;
+  },
+  /* 用户手动「按 1–2 秒重拆」：用该段当前字段重建节拍骨架 */
+  rebuildBeats(seg) {
+    if (!seg) return seg;
+    seg.beats = this.splitBeats(seg.start, seg.end, seg);
+    return seg;
+  },
+  beatsOf(seg) {
+    return (seg && Array.isArray(seg.beats) && seg.beats.length) ? seg.beats : [];
+  },
+  keyBeat(seg) {
+    const list = this.beatsOf(seg);
+    return list.find(b => b.key) || list[0] || null;
+  },
   /* 分镜编排（镜头内分段）：带时间轴 start/end（相对本镜头 0 起），台词/画面/导演字段落在分段上；
+   * 段内 beats[] 再按 1–2 秒拆成逐拍画面描述 / 景别 / 机位运镜；
    * 出场角色 / 说话人 / 阶段沿用镜头层，保证同一视频片段内人物与产品一致 */
   newSegment(seq, fields) {
-    return Object.assign({
+    const seg = Object.assign({
       id: 'G' + String(seq).padStart(2, '0'), start: 0, end: 5,
-      dialogue: '', scene: '', shotSize: '', camera: '', lighting: '', transition: '', emotion: '', ambient: ''
+      dialogue: '', scene: '', shotSize: '', camera: '', lighting: '', transition: '', emotion: '', ambient: '',
+      beats: []
     }, fields || {});
+    return this.normalizeBeats(seg);
   },
   newStoryboardItem(segId, fields) {
     return Object.assign({ segId, status: 'pending', url: '', attempts: 0, confirmed: false, transferred: false, srcUrl: '', prevUrl: '' }, fields || {});
@@ -1576,6 +1649,7 @@ const Core = {
       g.start = s;
       g.end = i === shot.segments.length - 1 ? dur : Math.round(acc);
       if (g.end <= g.start) g.end = g.start + 1;
+      this.normalizeBeats(g);
     });
     shot.duration = dur;
     return shot;
@@ -1591,7 +1665,11 @@ const Core = {
       && segs.every(g => Number(g.end) > Number(g.start))
       && segs.every((g, i) => { if (!i) return true; const gap = Number(g.start) - Number(segs[i - 1].end); return gap >= 0 && gap <= 1; });
     if (snapOk) {
-      segs.forEach((g, i) => { g.start = i === 0 ? 0 : Number(segs[i - 1].end); g.end = i === segs.length - 1 ? dur : Number(g.end); });
+      segs.forEach((g, i) => {
+        g.start = i === 0 ? 0 : Number(segs[i - 1].end);
+        g.end = i === segs.length - 1 ? dur : Number(g.end);
+        this.normalizeBeats(g);
+      });
       return shot;
     }
     let acc = 0;
@@ -1602,6 +1680,7 @@ const Core = {
       g.start = s;
       g.end = i === segs.length - 1 ? dur : Math.round(acc);
       if (g.end <= g.start) g.end = g.start + 1;
+      this.normalizeBeats(g);
     });
     return shot;
   },
@@ -1688,6 +1767,7 @@ const Core = {
           g.id = 'G' + String(i + 1).padStart(2, '0');
           g.start = Number(g.start) || 0; g.end = Number(g.end) || (g.start + 5);
           ['dialogue', 'scene', 'shotSize', 'camera', 'lighting', 'transition', 'emotion', 'ambient'].forEach(k => { g[k] = g[k] || ''; });
+          this.normalizeBeats(g);
         });
         this.syncShotFromSegments(s);
       }
@@ -1841,9 +1921,10 @@ const Core = {
     if (!doc || this.isKnowledge(doc)) return false;
     if (shot && shot.stage === 'product') return true; // 过程展示的「成品展示」阶段天然要产品
     const g = seg || {};
-    // 只判断「当前段自己」的画面/台词：绝不能纳入 shot.scene/shot.dialogue——
+    // 只判断「当前段自己」的画面/台词（含段内逐拍画面）：绝不能纳入 shot.scene/shot.dialogue——
     // 那是所有段拼接的汇总文本，只要任意一段提到产品，就会把纯场景段也误判成需要产品。
-    const text = [g.scene, g.dialogue].filter(Boolean).join(' ');
+    const beatText = this.beatsOf(g).map(b => [b.scene, b.dialogue].filter(Boolean).join(' ')).filter(Boolean).join(' ');
+    const text = [g.scene, g.dialogue, beatText].filter(Boolean).join(' ');
     if (!text.trim()) return false;
     const pname = String((doc.product && doc.product.name) || (doc.basics && doc.basics.productName) || '').trim();
     if (pname && text.indexOf(pname) >= 0) return true;

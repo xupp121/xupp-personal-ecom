@@ -117,6 +117,15 @@ function modelIssue(s) {
   if (meta.requiresImage && !refs.length) return s.id + '（' + meta.id + '）仅支持图生视频，请先准备产品图 / 分镜图';
   return '';
 }
+/* 提示词长度预警：不阻塞生成，提交前按节拍感知压缩；拍数被迫省略时明确提醒拆分镜头 */
+function promptFitWarn(s) {
+  const meta = shotMeta(s);
+  const fit = API.promptFitInfo(promptFor(s), meta && meta.maxPromptChars);
+  if (!fit.over) return '';
+  return '提示词 ' + fit.raw.length + '/' + fit.limit + ' 字，提交时压缩为 ' + fit.text.length + ' 字（' + (fit.lostBeats
+    ? '均匀省略 ' + fit.lostBeats + '/' + fit.totalBeats + ' 拍，建议缩短单镜或增加镜头数'
+    : '逐拍全保留') + '）';
+}
 function isFirst(s) { return doc.shots.length && doc.shots[0].id === s.id; }
 function locked(s) { return doc.pilot.status !== 'passed' && !isFirst(s); }
 function cardHtml(s) {
@@ -140,6 +149,7 @@ function cardHtml(s) {
     '<option value="' + Core.esc(m.id) + '"' + ((v.model || '') === m.id ? ' selected' : '') + '>' + Core.esc(m.id + ' · ' + m.minDuration + '-' + m.maxDuration + 's · ¥' + m.price + '/' + (m.billing === 'second' ? '秒' : '次')) + '</option>').join('');
   const shotCost = sm && v.status !== 'success' ? (sm.billing === 'second' ? '预估 ¥' + (sm.price * Number(s.duration || 0)).toFixed(2) : '预估 ¥' + sm.price.toFixed(2) + '/次') : '';
   const issue = modelIssue(s);
+  const fitWarn = promptFitWarn(s);
   /* 音频参考状态：已下发显示 @音频N 与音色名；模型支持但拿不到样本时提示原因（不阻塞生成，回退文字音色描述） */
   const auds = audiosFor(s);
   const audioHint = auds.length
@@ -165,6 +175,7 @@ function cardHtml(s) {
       <span class="shrink-0 text-[10px] text-slate-400" data-name="vg-cost-${s.id}">${shotCost}</span>
     </div>
     <p class="mx-4 min-h-[0.875rem] pt-0.5 text-[10px] ${issue ? 'text-amber-600' : 'text-slate-300'}" data-name="vg-issue-${s.id}">${Core.esc(issue)}</p>
+    ${fitWarn ? '<p class="mx-4 pt-0.5 text-[10px] ' + (fitWarn.includes('均匀省略') ? 'text-rose-600' : 'text-amber-600') + '" data-name="vg-fit-' + s.id + '">⚠ ' + Core.esc(fitWarn) + '</p>' : ''}
     ${audioHint}
     <div class="flex flex-wrap items-center gap-2 px-4 py-3" data-name="vg-ops-${s.id}">
       ${mainBtn}${pilotBtn}
@@ -212,10 +223,12 @@ function render() {
     }
     if (unknown) cost += (cost ? ' · ' : '') + unknown + ' 镜跟随配置未计价';
   }
+  const fitOver = doc.shots.filter(s => promptFitWarn(s));
   if (over.length) cost += (cost ? ' · ' : '') + '⚠ ' + over.length + ' 镜不符合所选模型约束';
+  if (fitOver.length) cost += (cost ? ' · ' : '') + '⚠ ' + fitOver.length + ' 镜提示词超长已自动压缩';
   const ch = document.getElementById('cost-hint');
   ch.textContent = cost;
-  ch.className = 'text-[11px] font-medium ' + (over.length ? 'text-amber-600' : 'text-slate-500');
+  ch.className = 'text-[11px] font-medium ' + (over.length || fitOver.length ? 'text-amber-600' : 'text-slate-500');
   const banner = document.getElementById('pilot-banner');
   if (doc.pilot.status !== 'passed') {
     banner.className = 'mb-4 flex items-start gap-2 rounded-2xl border border-violet-200 bg-violet-50 px-5 py-4';
@@ -267,7 +280,10 @@ async function runShot(s) {
   try {
     if (!(s.video.taskId && s.video.status === 'generating')) {
       setMsg(sid, '提交任务…');
-      const taskId = await API.submitVideo({ prompt: promptFor(s), refs: refsFor(s), audios: audiosFor(s).map(it => it.url), duration: s.duration, ratio: doc.basics.ratio, model: shotModel(s) });
+      const pr = promptFor(s);
+      const fit0 = API.promptFitInfo(pr, (shotMeta(s) && shotMeta(s).maxPromptChars) || undefined);
+      if (fit0.lostBeats) UI.toast(sid + ' 提示词超限，已均匀保留 ' + fit0.keptBeats + '/' + fit0.totalBeats + ' 个节拍，建议缩短该镜时长或拆分为多个镜头', 'error');
+      const taskId = await API.submitVideo({ prompt: pr, refs: refsFor(s), audios: audiosFor(s).map(it => it.url), duration: s.duration, ratio: doc.basics.ratio, model: shotModel(s) });
       doc = Core.setVideoTask(doc, sid, taskId, shotModel(s));
       render();
     }
