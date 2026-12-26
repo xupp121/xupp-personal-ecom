@@ -1075,12 +1075,13 @@ ${compactReq}
       ? '\n8. 已有候选角色：' + exclude.join('、') + '。本批必须推荐全新角色，姓名严禁与已有候选重复；并在身份定位、年龄段、气质路线、造型风格上与已有候选明显差异化，提供不同路线的选角方案供挑选。'
       : '';
     const voiceEntries = Core.voiceList().map(v => {
-      const hint = [v.role, v.intro].map(s => String(s || '').trim()).filter(Boolean).join('，');
-      const sum = hint.length > 40 ? hint.slice(0, 40) + '…' : hint;
+      /* 性别与年龄必须进简介，否则 AI 只能凭名字猜，容易把中年角色配成青年音色 */
+      const hint = [v.gender, v.age, v.role, v.intro].map(s => String(s || '').trim()).filter(Boolean).join('，');
+      const sum = hint.length > 46 ? hint.slice(0, 46) + '…' : hint;
       return v.name + (sum ? '（' + sum + '）' : '');
     });
     const voiceReq = voiceEntries.length
-      ? '\n7. 每个角色同时推荐音色（供 AI 视频同步配音与后期配音使用）：voiceType 从音色库选一个，只填名称、不带括号简介。音色库：' + voiceEntries.join('；') + '。括号内为该音色的定位与人物简介，选角时据此匹配角色年龄、身份、性格；voice 为 40-80 字音色明细（年龄段/音质/语速/语气/呼吸感），必须与角色及所选音色定位一致；多角色之间音色必须明显区分（性别/年龄/音质），避免同框串音。'
+      ? '\n7. 每个角色同时推荐音色（供 AI 视频同步配音与后期配音使用）：voiceType 从音色库选一个，只填名称、不带括号简介。音色库：' + voiceEntries.join('；') + '。括号内为该音色的性别、年龄段、定位与人物简介，选角时据此严格匹配角色年龄、性别、身份、性格：角色 details 中「年龄：…岁」必须与所选音色的性别/年龄定位一致，严禁给中年角色选青年音色、给青年角色选老年音色；若无合适音色则 voiceType 留空、只写 voice 明细，不得强行挑一个年龄不符的音色。voice 为 40-80 字音色明细（年龄段/音质/语速/语气/呼吸感），必须与角色及所选音色定位一致；多角色之间音色必须明显区分（性别/年龄/音质），避免同框串音。'
       : '\n7. 每个角色同时推荐音色明细（供 AI 视频同步配音与后期配音使用）：voiceType 留空（音色库为空），voice 为 40-80 字音色明细（年龄段/音质/语速/语气/呼吸感），必须与角色年龄、身份、性格匹配；多角色之间音色必须明显区分（性别/年龄/音质），避免同框串音。';
     const infoLine = knowledge
       ? `科普主题：${b.topic || '待定'}；核心知识点：${b.sellingPoints || '未提供'}；目标用户：${b.audience || '大众科普受众'}；账号定位：${b.positioning || '垂直科普知识账号'}`

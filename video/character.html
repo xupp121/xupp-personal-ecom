@@ -347,10 +347,19 @@ function switchChar(id) {
 window.addEventListener('pagehide', () => { try { flushSave(); } catch (e) { } });
 
 /* 音色预设：选项来自设置页「音色库」（存 D1，可增删改）；选中预设自动带出明细提示词（可再手动修改） */
-document.getElementById('f-voice-type').innerHTML = '<option value="">未设置（生成时用通用自然人声）</option>' + Core.voiceList().map(v => '<option value="' + Core.esc(v.name) + '" data-name="voice-opt">' + Core.esc(v.name) + '</option>').join('');
+document.getElementById('f-voice-type').innerHTML = '<option value="">未设置（生成时用通用自然人声）</option>' + Core.voiceList().map(v => {
+  const tag = [v.gender, v.age].filter(Boolean).join('·');
+  return '<option value="' + Core.esc(v.name) + '" data-name="voice-opt">' + Core.esc(v.name + (tag ? '（' + tag + '）' : '')) + '</option>';
+}).join('');
 document.getElementById('f-voice-type').addEventListener('change', () => {
-  const desc = Core.voiceDesc(document.getElementById('f-voice-type').value);
+  const type = document.getElementById('f-voice-type').value;
+  const desc = Core.voiceDesc(type);
   if (desc) document.getElementById('f-voice-desc').value = desc;
+  const v = Core.resolveVoice(type);
+  const age = (document.getElementById('f-details').value.match(/年龄\s*[:：]\s*([^；;。]+)/) || [])[1] || '';
+  if (v && Core.voiceAgeConflict(v, age)) {
+    UI.toast('年龄可能不符：音色「' + v.name + '」' + (v.age ? '（' + v.age + '）' : '') + ' vs 角色设定「' + age + '」，请试听样本确认', 'error');
+  }
   try { saveProfile(true); } catch (e) { UI.toast(e.message, 'error'); }
 });
 UI.searchableSelect(document.getElementById('f-voice-type')); /* 音色 100+：可搜索下拉（模糊查询），原 select 取值与联动不变 */
@@ -528,12 +537,17 @@ function recoProfile(r) {
   const head = r.role && !/身份\s*[:：]/.test(d) ? '身份：' + r.role : '';
   return { appearance: r.appearance || '', personality: r.personality || '', details: [head, d].filter(Boolean).join('；') };
 }
-/* 音色推荐：voiceType 经 resolveVoice 容错匹配（忽略空格、唯一包含），命中回填库内规范名；
- * 匹配不到不再静默置空——写异常日志触发全局横幅，提醒手动选择；明细控长 ≤200 字 */
+/* 音色推荐：voiceType 经 resolveVoice 容错匹配，命中后再做年龄一致性校验；
+ * 匹配不到或年龄明显冲突一律置空（保留 AI 写的文字音色明细），写异常日志提醒手动选择，避免中年角色绑上青年试音样本 */
 function recoVoice(r) {
   const t = String(r.voiceType || '').trim();
+  const age = (String(r.details || '').match(/年龄\s*[:：]\s*([^；;。]+)/) || [])[1] || '';
   const v = t ? Core.resolveVoice(t) : null;
   if (t && !v) Core.logError('AI推荐角色', '推荐音色「' + t + '」不在音色库，已置空，请在「声音设定」手动选择');
+  else if (v && Core.voiceAgeConflict(v, age)) {
+    Core.logError('AI推荐角色', '推荐音色「' + v.name + '」（' + [v.gender, v.age].filter(Boolean).join('·') + '）与角色年龄「' + age + '」不符，已置空，请在「声音设定」手动选择');
+    return { type: '', desc: String(r.voice || '').trim().slice(0, 200) };
+  }
   return { type: v ? v.name : '', desc: String(r.voice || '').trim().slice(0, 200) };
 }
 

@@ -950,7 +950,8 @@ const Core = {
   },
   /* 按名称找音色：忽略空格差异（AI 推荐常把「邻居阿姨 3.0」写成「邻居阿姨3.0」），命中后返回库内规范条目 */
   voiceByName(name) { const n = String(name || '').replace(/\s+/g, ''); return this.voiceList().find(v => String(v.name || '').replace(/\s+/g, '') === n) || null; },
-  /* 角色/AI 推荐 → 音色库的容错匹配：先精确（忽略空格/大小写），再唯一包含匹配；
+  /* 角色/AI 推荐 → 音色库的容错匹配：先精确（忽略空格/大小写），再「库内名称包含输入」的唯一匹配；
+   * 禁用反向 includes（短音色名如「女声」会劫持「中年女声」这类长推荐名，造成年龄错配）。
    * 多个候选时返回 null，宁可不绑也不猜错年龄/声线。注意音色库导入去重仍用 voiceByName 精确语义。 */
   resolveVoice(name) {
     const n = String(name || '').replace(/\s+/g, '').toLowerCase();
@@ -959,8 +960,28 @@ const Core = {
     const norm = v => String(v.name || '').replace(/\s+/g, '').toLowerCase();
     const exact = list.find(v => norm(v) === n);
     if (exact) return exact;
-    const hits = list.filter(v => { const x = norm(v); return x && (x.includes(n) || n.includes(x)); });
+    const hits = list.filter(v => { const x = norm(v); return x && x.includes(n); });
     return hits.length === 1 ? hits[0] : null;
+  },
+  /* 从年龄描述提取数值区间（45-55岁 / 50岁左右 / 中年 / 青年…），用于角色与音色年龄一致性校验 */
+  ageRange(text) {
+    const s = String(text || '');
+    const range = s.match(/(\d{1,3})\s*[-~～至]\s*(\d{1,3})\s*岁?/);
+    if (range) return [Math.min(+range[1], +range[2]), Math.max(+range[1], +range[2])];
+    const single = s.match(/(\d{1,3})\s*岁/);
+    if (single) { const n = +single[1]; return [n, n]; }
+    if (/老年|老人|银发|奶奶|爷爷/.test(s)) return [60, 90];
+    if (/中年|大叔|阿姨|大妈|伯伯|叔叔/.test(s)) return [40, 59];
+    if (/青年|年轻|小伙|姑娘|少女/.test(s)) return [18, 35];
+    if (/少年|学生/.test(s)) return [12, 22];
+    return null;
+  },
+  /* 角色年龄与音色年龄是否明显冲突（区间不重叠且差 >3 岁）；任一未知则放行，不误拦 */
+  voiceAgeConflict(voice, ageText) {
+    const va = this.ageRange(voice && (voice.age || voice.name || voice.intro || voice.desc));
+    const ca = this.ageRange(ageText);
+    if (!va || !ca) return false;
+    return va[1] < ca[0] - 3 || va[0] > ca[1] + 3;
   },
   /* 由结构化字段合成明细提示词；全部留空时返回空串（调用方回退手动明细） */
   composeVoiceDesc(v) {
