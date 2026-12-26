@@ -1999,20 +1999,37 @@ const Core = {
     else if (urls.length === 1) items.push({ url: urls[0], label: '分镜构图参考' });
     return items;
   },
-  /* 视频生成音频参考口径（第八步）：本镜有口播时，取说话人（或旁白）音色的试音样本。
+  /* 视频生成音频参考口径（第八步）：本镜有口播时，先取说话人（或旁白）音色样本作为 @音频1，
+   * 再按顺序补带本镜其余出场角色的音色样本（多角色对话镜头需要各自声线），按音频 URL 去重；
    * 上游 v2 按 URL 扩展名区分图片/音频/视频，@音频N 按类型独立编号，故只认带音频扩展名的公网直链；
-   * 是否实际下发由该镜生效模型「音频数量上限」（maxAudios>0）决定（video.html 判断）；
+   * 实际下发条数由该镜生效模型「音频数量上限」（maxAudios>0）截断（video.html 判断）；
    * 无口播 / 未选音色 / 无样本 / URL 无音频扩展名时返回空数组，回退纯文字音色描述，不阻塞生成。 */
   videoAudioPlan(doc, s) {
     if (!s || !String(s.dialogue || '').trim()) return [];
     const a = this.shotVoiceAnchor(doc, s);
-    const v = this.voiceByName(a.type);
-    const url = v && v.sample ? String(v.sample.url || '') : '';
-    if (!/^https?:\/\//.test(url) || !/\.(mp3|wav|ogg|m4a|aac|flac)(\?|#|$)/i.test(url)) return [];
-    const label = a.kind === 'dialogue'
-      ? '角色「' + a.who + '」的音色参考音频（音色：' + a.type + '），本镜该角色台词用这段音频的声线说出'
-      : '旁白的音色参考音频（音色：' + a.type + '），本镜旁白用这段音频的声线讲述';
-    return [{ url, label, who: a.who, type: a.type }];
+    const out = [], seen = new Set();
+    const add = (who, type, isMain) => {
+      const v = this.voiceByName(type);
+      const url = v && v.sample ? String(v.sample.url || '').trim() : '';
+      if (!/^https?:\/\//.test(url) || !/\.(mp3|wav|ogg|m4a|aac|flac)(\?|#|$)/i.test(url)) return;
+      if (seen.has(url)) return; // 同一段试音样本只下发一次，不浪费 maxAudios 名额
+      seen.add(url);
+      const label = isMain
+        ? (a.kind === 'dialogue'
+          ? '角色「' + who + '」的音色参考音频（音色：' + type + '），本镜该角色台词用这段音频的声线说出'
+          : '旁白的音色参考音频（音色：' + type + '），本镜旁白用这段音频的声线讲述')
+        : '同场角色「' + who + '」的音色参考音频（音色：' + type + '），该角色在本镜开口时用这段音频的声线';
+      out.push({ url, label, who, type });
+    };
+    add(a.who, a.type, true);
+    if (a.kind === 'dialogue') {
+      this.shotCast(doc, s).forEach(c => {
+        const nm = c && c.name ? String(c.name).trim() : '';
+        const tp = c && c.voice ? String(c.voice.type || '').trim() : '';
+        if (nm && nm !== a.who && tp) add(nm, tp, false);
+      });
+    }
+    return out;
   },
   /* 评审检查项：过程展示无角色，characterMatch 项改为「无真人出镜」检查；
    * 科普流量无产品，productMatch 项改为「科普主体与讲解一致」检查（key 均不变，数据兼容） */
@@ -2425,6 +2442,10 @@ const Core = {
     const emo = this.emotionDesc(shot.emotion);
     const merged = [vEmo, emo].filter(Boolean).join('；');
     if (merged) parts.push('本镜情绪：' + merged);
+    if (a.kind === 'dialogue') {
+      const others = this.shotCast(doc, shot).filter(c => c && (c.name || '角色') !== a.who && c.voice && c.voice.type && c.voice.type !== a.type);
+      if (others.length) parts.push('同场其他角色声线：' + others.map(c => '「' + (c.name || '角色') + '」用' + c.voice.type).join('、'));
+    }
     parts.push(a.kind === 'dialogue' ? '像真人面对面说话，不是念稿子' : '叙事感强，平缓讲述故事');
     parts.push(VOICE_BASE);
     parts.push('环境音：' + this.ambientFor(shot) + '，环境音真实持续、清晰可辨，音量低于人声');
