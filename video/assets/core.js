@@ -1460,7 +1460,7 @@ const Core = {
   },
   /* ---------- 段内 1–2 秒画面节拍（beats） ----------
    * 三层结构：镜头（1 次视频生成）→ 分镜编排段（叙事节拍，最多 segMax 段）→ 画面节拍（每段按 1–2 秒细分）。
-   * 每个节拍带相对本镜头的时间轴 start/end、画面描述、景别、机位/运镜、光影、该拍口播片段；
+   * 每个节拍带相对本镜头的时间轴 start/end、画面描述、景别、机位/运镜、光影与关键帧标记；口播台词统一在分镜编排段级维护；
    * 旧项目无 beats 时由 normalizeBeats 基于段级字段生成 1–2 秒骨架，提示词与 UI 统一按微节拍展开。 */
   BEAT_DUR_MIN: 1,
   BEAT_DUR_MAX: 2,
@@ -1488,7 +1488,7 @@ const Core = {
       start: s, end: times[i + 1],
       scene: String(t.scene || '').trim(), shotSize: String(t.shotSize || '').trim(),
       camera: String(t.camera || '').trim(), lighting: String(t.lighting || '').trim(),
-      dialogue: String(t.dialogue || '').trim(), key: i === 0
+      dialogue: '', key: i === 0
     }));
   },
   /* 段级时间轴或字段变化后对齐节拍：保留已有拍内容、按位置重设 start/end，新增拍继承段级/前拍导演字段 */
@@ -1499,7 +1499,7 @@ const Core = {
     seg.start = start; seg.end = end;
     const times = this.beatTimes(start, end);
     const prev = Array.isArray(seg.beats) ? seg.beats.filter(b => b && typeof b === 'object') : [];
-    const tpl = { scene: seg.scene, shotSize: seg.shotSize, camera: seg.camera, lighting: seg.lighting, dialogue: seg.dialogue };
+    const tpl = { scene: seg.scene, shotSize: seg.shotSize, camera: seg.camera, lighting: seg.lighting };
     if (!prev.length) { seg.beats = this.splitBeats(start, end, tpl); return seg; }
     seg.beats = times.slice(0, -1).map((s, i) => {
       const old = prev[i] || {};
@@ -1965,7 +1965,7 @@ const Core = {
     const g = seg || {};
     // 只判断「当前段自己」的画面/台词（含段内逐拍画面）：绝不能纳入 shot.scene/shot.dialogue——
     // 那是所有段拼接的汇总文本，只要任意一段提到产品，就会把纯场景段也误判成需要产品。
-    const beatText = this.beatsOf(g).map(b => [b.scene, b.dialogue].filter(Boolean).join(' ')).filter(Boolean).join(' ');
+    const beatText = this.beatsOf(g).map(b => String(b.scene || '').trim()).filter(Boolean).join(' ');
     const text = [g.scene, g.dialogue, beatText].filter(Boolean).join(' ');
     if (!text.trim()) return false;
     const pname = String((doc.product && doc.product.name) || (doc.basics && doc.basics.productName) || '').trim();

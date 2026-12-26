@@ -56,14 +56,14 @@
 <script src="assets/ui.js"></script>
 <script data-name="page-logic">
 let doc = UI.doc();
-/* 段内 1–2 秒画面节拍编辑区：每段按 Core.beatTimes 固定拆为 1–2 秒一拍，逐拍填画面描述/景别/机位运镜/光影/该拍台词 */
+/* 段内 1–2 秒画面节拍编辑区：每段按 Core.beatTimes 固定拆为 1–2 秒一拍，逐拍只填画面描述/景别/机位运镜/光影/关键帧；口播台词统一在分镜编排段级填写 */
 function beatHtml(s, g) {
   const beats = Core.beatsOf(g);
   if (!beats.length) return '';
   return `
     <div class="mt-2 rounded-lg border border-indigo-100 bg-indigo-50/30 p-2" data-name="beats-wrap-${s.id}-${g.id}">
       <div class="mb-1.5 flex flex-wrap items-center gap-2">
-        <span class="text-[10px] font-bold text-indigo-700">1–2 秒画面节拍（${beats.length} 拍 · 每拍独立画面描述 / 景别 / 机位运镜）</span>
+        <span class="text-[10px] font-bold text-indigo-700">1–2 秒画面节拍（${beats.length} 拍 · 每拍独立画面描述 / 景别 / 机位运镜 / 光影；口播台词在上方段级统一填写）</span>
         <button type="button" class="ml-auto inline-flex items-center gap-1 rounded border border-indigo-200 bg-white px-1.5 py-0.5 text-[10px] text-indigo-600 hover:bg-indigo-50" data-rebeats="${g.id}" data-name="rebeats-${s.id}-${g.id}"><i data-lucide="refresh-cw" class="h-3 w-3"></i>按 1–2 秒重拆</button>
       </div>
       <div class="grid gap-1.5">
@@ -79,9 +79,8 @@ function beatHtml(s, g) {
             <label class="block"><span class="mb-0.5 block text-[10px] font-medium text-slate-500">景别</span><input type="text" data-bf="shotSize" value="${Core.esc(b.shotSize)}" placeholder="如：特写（CU）" class="w-full rounded border border-slate-200 bg-white px-1.5 py-1 text-[11px] focus:border-indigo-400 focus:outline-none" data-name="beat-size-${s.id}-${g.id}-${bi}"></label>
             <label class="block md:col-span-2"><span class="mb-0.5 block text-[10px] font-medium text-slate-500">机位 / 运镜</span><input type="text" data-bf="camera" value="${Core.esc(b.camera)}" placeholder="如：平视，缓慢推近" class="w-full rounded border border-slate-200 bg-white px-1.5 py-1 text-[11px] focus:border-indigo-400 focus:outline-none" data-name="beat-cam-${s.id}-${g.id}-${bi}"></label>
           </div>
-          <div class="mt-1.5 grid gap-1.5 md:grid-cols-2">
+          <div class="mt-1.5">
             <label class="block"><span class="mb-0.5 block text-[10px] font-medium text-slate-500">光影</span><input type="text" data-bf="lighting" value="${Core.esc(b.lighting)}" placeholder="随空间固定" class="w-full rounded border border-slate-200 bg-white px-1.5 py-1 text-[11px] focus:border-indigo-400 focus:outline-none" data-name="beat-light-${s.id}-${g.id}-${bi}"></label>
-            <label class="block"><span class="mb-0.5 block text-[10px] font-medium text-slate-500">该拍口播片段（可空）</span><input type="text" data-bf="dialogue" value="${Core.esc(b.dialogue)}" placeholder="与该段台词对应" class="w-full rounded border border-slate-200 bg-white px-1.5 py-1 text-[11px] focus:border-indigo-400 focus:outline-none" data-name="beat-dlg-${s.id}-${g.id}-${bi}"></label>
           </div>
         </div>`).join('')}
       </div>
@@ -392,7 +391,7 @@ document.getElementById('btn-split').onclick = async (ev) => {
           emotion: EMOTION_DEFAULTS.some(e => e.name === emo) ? emo : '', ambient: String(g.ambient || '').trim(),
           beats: (Array.isArray(g.beats) ? g.beats : []).filter(b => b && typeof b === 'object').map((b, bi) => ({
             scene: String(b.scene || '').trim(), shotSize: String(b.shotSize || '').trim(), camera: String(b.camera || '').trim(),
-            lighting: String(b.lighting || '').trim(), dialogue: String(b.dialogue || '').trim(), key: !!b.key || bi === 0
+            lighting: String(b.lighting || '').trim(), key: !!b.key || bi === 0
           }))
         });
       });
@@ -431,7 +430,6 @@ document.getElementById('btn-split').onclick = async (ev) => {
             o.scene = String(b.scene || '').trim() || o.scene;
             o.shotSize = String(b.shotSize || '').trim() || o.shotSize;
             o.camera = String(b.camera || '').trim() || o.camera;
-            o.dialogue = String(b.dialogue || '').trim();
             if (b.key) keyIdx = bi;
           });
           if (keyIdx >= 0) skeleton.forEach((x, i) => { x.key = i === keyIdx; });

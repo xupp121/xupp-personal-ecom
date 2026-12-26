@@ -117,17 +117,14 @@ const API = {
   },
 
   /* ---------- 视频提交（异步） ---------- */
-  /* 节拍感知去重：有 1–2 秒逐拍时，先删段级总览里与逐拍重复的画面/台词/景别/运镜，
-   * 再对同段连续拍完全相同的光影去重；每拍时间轴、画面、景别、机位/运镜与台词原文一律不动 */
+  /* 节拍感知去重：有 1–2 秒逐拍时，只删段首总览行（与逐拍重复的画面/景别/运镜），
+   * 完整保留独立的「段台词：」行（台词唯一出处）；再对同段连续拍完全相同的光影去重；每拍时间轴、画面、景别、机位/运镜一律不动 */
   beatDedupe(text) {
     let s = String(text || '');
     const actions = [];
     if (!/·\s*\d+–\d+秒：/.test(s)) return { text: s, actions };
-    const headerRe = /^(第\d+段（\d+–\d+秒，共 \d+ 个 1–2 秒画面节拍）：)[^\n]*?(。画面节拍（每拍 1–2 秒，连续推进不硬切）：)/gm;
-    let next = s.replace(headerRe, (m, head) => { actions.push('段级总览去重'); return head; });
-    if (next === s) {
-      next = s.replace(/^(第\d+段（\d+–\d+秒，共 \d+ 个 1–2 秒画面节拍）：)[^\n]*$/gm, (m, head) => { actions.push('段级总览去重'); return head; });
-    }
+    const headerRe = /^(第\d+段（\d+–\d+秒，共 \d+ 个 1–2 秒画面节拍）：)[^\n]*$/gm;
+    const next = s.replace(headerRe, (m, head) => { actions.push('段级总览去重'); return head; });
     if (next !== s) s = next;
     let prevLight = '', dropped = 0;
     s = s.split('\n').map(line => {
@@ -167,7 +164,7 @@ const API = {
     if (level >= 2) s = s.replace(/^段级补充：.*$/gm, '');
     return s;
   },
-  /* 逐拍行紧凑化：保留每拍「时间轴 + 画面 + 景别 + 机位/运镜 + 台词原文」，只缩写标签与装饰 */
+  /* 逐拍行紧凑化：保留每拍「时间轴 + 画面 + 景别 + 机位/运镜」，只缩写标签与装饰（兼容旧拍级台词标签） */
   compactBeatLines(text, dropLighting) {
     return String(text || '').split('\n').map(line => {
       if (!/^·\s*\d+–\d+秒：/.test(line)) return line;
@@ -281,7 +278,7 @@ const API = {
     record('精简音效/环境音与通用话术', this.compactPromptShell(text, 1, anchor0, avoid0));
     if (text.length <= max) return finish('精简音效/环境音与通用话术，逐拍全保留');
     if (totalBeats) {
-      /* 第 4 级：逐拍行标签紧凑，画面/景别/机位运镜/台词原文一字不动 */
+      /* 第 4 级：逐拍行标签紧凑，画面/景别/机位运镜一字不动 */
       record('逐拍标签紧凑', this.compactBeatLines(text, false));
       if (text.length <= max) return finish('逐拍标签紧凑，画面/景别/机位运镜全保留');
       /* 第 5 级：固定块进一步压缩 + 省略同光影/段级补充 */
@@ -877,19 +874,18 @@ ${charReq}${appendixReq}
 ${compactReq}
 只输出 JSON 数组，格式 [{"duration":镜头总秒数,"characters":["出场角色名"],"speaker":"说话人角色名"${stageField},"segments":[{"start":0,"end":10,"dialogue":"口播台词","scene":"${sceneDesc}","shotSize":"景别中文全名（英文缩写），如：中景（MS）","camera":"机位与运镜：中文名称（英文）+起幅→路径→落幅","lighting":"光影（真实光源/方向/色温/硬柔，灯位固定）","transition":"上一段末态→本段开场的承接与切点","emotion":"台词情绪","ambient":"环境音描述"}]}]，不要其他文字。剧本：\n${doc.script.text}`;
   },
-  /* 两阶段拆分的第二阶段：单镜头逐段生成 1–2 秒画面节拍（只输出画面/景别/机位运镜/台词片段/关键帧，
-   * start/end 由 Core.splitBeats 按 1–2 秒自动分配，显著降低单次输出 token，避免上游 max_tokens 截断） */
+  /* 两阶段拆分的第二阶段：单镜头逐段生成 1–2 秒画面节拍（只输出画面/景别/机位运镜/关键帧，台词只在段级维护；
+   * start/end 由 Core.splitBeats 按 1–2 秒自动分配，显著降低单次输出 token 与推理负担） */
   beatsPrompt(doc, shot) {
     const segs = (shot && Array.isArray(shot.segments) ? shot.segments : []).filter(g => g);
     const list = segs.map(g => ({ id: g.id, start: g.start, end: g.end, dialogue: String(g.dialogue || '').trim(), scene: String(g.scene || '').trim(), shotSize: String(g.shotSize || '').trim(), camera: String(g.camera || '').trim(), lighting: String(g.lighting || '').trim() }));
-    const speaker = Core.isProcess(doc) ? '旁白' : (Core.speakerName(doc, shot) || '角色口播');
     return `你是分镜师。请把镜头 ${shot.id}（${shot.duration} 秒）的每段分镜编排细化为 1–2 秒一拍的画面节拍。
 【硬规则】
 1. 每段 beats 拍数按段时长定：2 秒 1 拍、3 秒 2 拍（2+1）、4 秒 2 拍、5 秒 3 拍（2+2+1）、7 秒 4 拍（2+2+2+1），以此类推，每拍 1–2 秒；只需按顺序列出各拍，不要输出 start/end（系统自动分配 1–2 秒时间轴）。
-2. 每拍字段：scene（该 1–2 秒的具体画面：主体动作起点→过程→落点，≤30 字，禁止笼统复述整段）、shotSize（景别中文全名+英文缩写，如：特写（CU））、camera（机位与运镜：中文名称（英文）+起幅→路径→落幅，固定镜头写观察对象与目的，≤25 字）、dialogue（该拍对应的「${speaker}」台词片段，无口播给空串）、key（该段选 1 拍标 true 作为第七步分镜图定格关键帧，其余 false）。
-3. 每段各拍 dialogue 顺序拼接必须等于该段 dialogue 原文，不增删改写；光影沿用段级，无需每拍重复写。
+2. 每拍字段只写 4 项：scene（该 1–2 秒的具体画面：主体动作起点→过程→落点，≤30 字，禁止笼统复述整段）、shotSize（景别中文全名+英文缩写，如：特写（CU））、camera（机位与运镜：中文名称（英文）+起幅→路径→落幅，固定镜头写观察对象与目的，≤25 字）、key（该段选 1 拍标 true 作为第七步分镜图定格关键帧，其余 false）。
+3. 不要输出 dialogue 字段，也不要拆分台词：口播/旁白已在分镜编排段级填好并随本提示词提供，仅作为画面语义参考；光影沿用段级，无需每拍重复写。
 4. 拍间动作/视线/机位/道具位置连续承接，不硬切、不复位起手；景别机位按叙事有动机地变化，不整段一个景别到底，也不为凑技法每拍乱换。
-5. 只输出 JSON 数组，格式 [{"segId":"G01","beats":[{"scene":"该拍画面","shotSize":"特写（CU）","camera":"机位与运镜","dialogue":"该拍台词","key":true}]}]，不要其他文字。
+5. 只输出 JSON 数组，格式 [{"segId":"G01","beats":[{"scene":"该拍画面","shotSize":"特写（CU）","camera":"机位与运镜","key":true}]}]，不要其他文字。
 镜头段信息：\n${JSON.stringify(list)}`;
   },
   characterPrompt(doc, char, hasRefs) {
@@ -1026,7 +1022,7 @@ ${compactReq}
     const beats = Core.beatsOf(g);
     const beat = Core.keyBeat(g);
     const scene = String((beat && beat.scene) || g.scene || '').trim();
-    const dlg = String((beat && beat.dialogue) || g.dialogue || '').trim();
+    const dlg = String(g.dialogue || '').trim();
     const beatSize = String((beat && beat.shotSize) || g.shotSize || '').trim();
     const beatCam = String((beat && beat.camera) || g.camera || '').trim();
     const beatLight = String((beat && beat.lighting) || g.lighting || '').trim();
@@ -1103,7 +1099,7 @@ ${compactReq}
 剧本正文：\n${(doc.script.text || '（暂无剧本正文，按选题与项目信息设计）').slice(0, 2000)}`;
   },
   /* 第六步：单段视频叙事提示词（与第五步分镜编排段 / 第七步分镜图一一对应）
-   * 段内按 1–2 秒画面节拍逐拍展开，每拍写明时间轴、画面描述、景别、机位/运镜、光影与该拍台词；
+   * 口播/旁白台词只在分镜编排段级写一次；段内按 1–2 秒画面节拍逐拍展开，每拍只写时间轴、画面描述、景别、机位/运镜、光影；
    * 由第六步逐段编辑，聚合时作为【分镜序列】注入 shotVideoPrompt；无 beats 的旧段回退段级总览格式。 */
   segmentVideoPrompt(doc, shot, seg, idx) {
     const g = seg || {};
@@ -1122,17 +1118,14 @@ ${compactReq}
     const trans = g.transition ? '；承接：' + g.transition : '';
     const beats = Core.beatsOf(g);
     if (beats.length) {
-      const beatLines = beats.map((b, bi) => {
+      const beatLines = beats.map(b => {
         const parts = [];
         if (b.shotSize) parts.push('景别：' + b.shotSize);
         if (b.camera) parts.push('机位/运镜：' + b.camera);
         if (b.lighting) parts.push('光影：' + b.lighting);
-        const bd = String(b.dialogue || '').trim();
-        let line = `· ${b.start}–${b.end}秒：${String(b.scene || '').trim() || '—'}` + (parts.length ? '｜' + parts.join('；') : '');
-        if (bd) line += `｜${charVoice ? '「' + speakerNm + '」台词' : '旁白'}：${bd}`;
-        return line + (b.key ? '（关键帧）' : '');
+        return `· ${b.start}–${b.end}秒：${String(b.scene || '').trim() || '—'}` + (parts.length ? '｜' + parts.join('；') : '') + (b.key ? '（关键帧）' : '');
       }).join('\n');
-      return `第${(Number(idx) || 0) + 1}段（${g.start}–${g.end}秒，共 ${beats.length} 个 1–2 秒画面节拍）：${String(g.scene || '').trim() || dlg || '—'}。${speak}。${dirTxt}。画面节拍（每拍 1–2 秒，连续推进不硬切）：\n${beatLines}${emo}${amb}${trans}。`;
+      return `第${(Number(idx) || 0) + 1}段（${g.start}–${g.end}秒，共 ${beats.length} 个 1–2 秒画面节拍）：${String(g.scene || '').trim() || '—'}。${dirTxt}。\n段台词：${speak}${emo}${amb}${trans}。\n画面节拍（每拍 1–2 秒，连续推进不硬切）：\n${beatLines}`;
     }
     return `第${(Number(idx) || 0) + 1}段（${g.start}–${g.end}秒）：${String(g.scene || '').trim() || dlg || '—'}。${speak}。${dirTxt}${emo}${amb}${trans}。`;
   },
@@ -1269,11 +1262,12 @@ ${base}`;
     const beatLineReq = beats.length
       ? `本段已拆成 ${beats.length} 个 1–2 秒画面节拍（${beats.map(b => b.start + '–' + b.end + '秒').join('、')}），必须逐拍保留「· x–y秒：」时间标记、画面描述、景别、机位/运镜与光影，逐拍细化动作起点→过程→落幅与拍间承接；严禁把多个节拍合并成一句整段画面描述。`
       : `本段 ${dur} 秒必须按 1–2 秒拆成 ${times.length - 1} 个连续画面节拍（${times.slice(0, -1).map((s, i) => s + '–' + times[i + 1] + '秒').join('、')}），每拍以「· x–y秒：」开头并写明画面描述、景别、机位/运镜（起幅→路径→落幅），拍间连续不硬切。`;
+    const dlgLock = '口播/旁白台词只在段级「段台词：」行保留原文，不得拆分或复制到逐拍画面行。';
     return `你是顶级AI视频提示词架构师。请优化以下短视频"单段"叙事提示词，使其更适合AI视频生成。
 要求：
 1. 严格保留开头"第${Number(idx || 0) + 1}段（${g.start}–${g.end}秒"的段号与时间轴标记，以及每条「· x–y秒：」的拍点时间轴，不要改动时间数字。
 2. ${lockLine}
-3. ${beatLineReq}画面具体：主体、动作起点方向过程与结束状态、景别、机位/运镜（起幅/路径/落幅）、光影、材质；情绪写成可见动作，不用抽象心理描写。
+3. ${beatLineReq}${dlgLock}画面具体：主体、动作起点方向过程与结束状态、景别、机位/运镜（起幅/路径/落幅）、光影、材质；情绪写成可见动作，不用抽象心理描写。
 4. 拍间与段间用镜头内运镜/人物调度/焦点转移自然衔接，不硬切、不重置机位灯位；结尾为下一段预留衔接状态；段内已有的情绪、环境音与配乐标注保留不改写。
 5. ${process ? '本镜无人出镜允许手部操作特写，禁止人脸特写与产品外观/配色/Logo漂移。' : knowledge ? '不加入商品推销与品牌植入，科普演示画面与讲解一致。' : '保持人物五官/发型/服装一致，产品外观与参考图一致。'}
 6. 中文输出，直接给这一段提示词正文，不要解释、不要额外标题；保留原有逐拍「· x–y秒：」行。
