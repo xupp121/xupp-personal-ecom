@@ -155,7 +155,9 @@ async function genOne(sid, segId, btn) {
     if (!m.ok && !m.skipped) UI.toast(sid + ' ' + segId + ' 转存 R2 失败，已保留原链接：' + m.error + '（可在设置→数据管理补转存）', 'error');
     return true;
   } catch (e) {
-    const s2 = Core.shotById(doc, sid); const b2 = sbItem(s2, segId); b2.attempts++; Core.save(doc);
+    /* 失败留痕时镜头可能已被其它流程删掉：空对象上再抛异常会让批量 for 循环整体中断、running 卡死 */
+    const s2 = Core.shotById(doc, sid);
+    if (s2) { const b2 = sbItem(s2, segId); b2.attempts++; try { Core.save(doc); } catch (e2) { /* 留痕失败不影响错误提示 */ } }
     if (msg) msg.textContent = '失败：' + e.message.slice(0, 60);
     UI.toast(sid + ' ' + segId + ' 生成失败：' + e.message, 'error');
     if (btn) UI.busy(btn, false);
@@ -176,19 +178,26 @@ document.getElementById('btn-gen-all').onclick = async () => {
   UI.busy(btn, true, '生成中…');
   document.getElementById('btn-stop').classList.remove('hidden');
   UI.toast('开始顺序生成 ' + queue.length + ' 张分镜图', 'success');
-  for (const it of queue) {
-    if (stopFlag) break;
-    activeKey = cardKey(it.sid, it.segId);
-    render();
-    await genOne(it.sid, it.segId, null);
-    activeKey = '';
+  /* try/finally 保证任何未预期异常都能复位 running / 按钮 / 卡片禁用，不让页面卡在「生成中」 */
+  try {
+    for (const it of queue) {
+      if (stopFlag) break;
+      activeKey = cardKey(it.sid, it.segId);
+      render();
+      await genOne(it.sid, it.segId, null);
+      activeKey = '';
+      render();
+    }
+    UI.toast(stopFlag ? '已停止' : '本轮生成结束，请逐张确认', 'success');
+  } catch (e) {
+    UI.toast('批量生成中断：' + e.message, 'error');
+    Core.logError('分镜图批量生成', '批量循环异常中断：' + e.message);
+  } finally {
+    running = false; activeKey = '';
+    UI.busy(btn, false);
+    document.getElementById('btn-stop').classList.add('hidden');
     render();
   }
-  running = false; activeKey = '';
-  UI.busy(btn, false);
-  document.getElementById('btn-stop').classList.add('hidden');
-  render();
-  UI.toast(stopFlag ? '已停止' : '本轮生成结束，请逐张确认', 'success');
 };
 document.getElementById('btn-stop').onclick = () => { stopFlag = true; UI.toast('将在当前分镜完成后停止', 'success'); };
 if (doc) {

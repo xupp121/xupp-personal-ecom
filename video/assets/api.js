@@ -73,10 +73,34 @@ const API = {
     return { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' };
   },
   headers() { return this.imgHeaders(); },
+  /* 统一 HTTP 封装：所有生成 / 轮询 / AI 请求共用。
+   * 超时兜底（默认 120 秒，可用 opts.timeout 覆盖）：上游挂起时 fetch 与流式 body 读取都会一直等待，
+   * 之前无超时会让按钮永久停在「生成中…」、批量循环卡死，只能刷新页面；现在超时抛可读错误并恢复按钮。
+   * AbortController 在 r.text() 读取阶段同样生效，能打断迟迟不结束的 SSE 流。 */
   async http(url, opts) {
-    let r;
-    try { r = await fetch(url, opts); } catch (e) { const msg = '网络请求失败：' + e.message + '（多为跨域被拦截，请确认该接口允许浏览器直连）'; Core.logError('API请求', msg, url); throw new Error(msg); }
-    const txt = await r.text();
+    opts = opts || {};
+    const ms = Math.max(1000, Number(opts.timeout) || 120000);
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const reqOpts = Object.assign({}, opts);
+    delete reqOpts.timeout;
+    if (ctrl && !reqOpts.signal) reqOpts.signal = ctrl.signal;
+    const to = ctrl ? setTimeout(() => ctrl.abort(), ms) : 0;
+    let r, txt;
+    try {
+      r = await fetch(url, reqOpts);
+      txt = await r.text();
+    } catch (e) {
+      if (to) clearTimeout(to);
+      const aborted = !!(e && (e.name === 'AbortError' || e.name === 'TimeoutError'));
+      const msg = aborted
+        ? '请求超时（' + Math.round(ms / 1000) + ' 秒无响应）：上游可能拥堵或地址不通，请稍后重试；若已提交生成任务，先到对应页面查看任务状态，不要重复提交'
+        : '网络请求失败：' + e.message + '（多为跨域被拦截，请确认该接口允许浏览器直连）';
+      Core.logError('API请求', msg, url);
+      const err = new Error(msg);
+      if (aborted) err.httpStatus = 0; // 超时按瞬时故障，不触发 aiChat 的 400/5xx 特殊重试
+      throw err;
+    }
+    if (to) clearTimeout(to);
     const ct = (r.headers.get('content-type') || '');
     let body = null;
     if (/text\/event-stream/i.test(ct) || /^\s*data:/.test(txt)) body = sseToCompletion(txt); // 流式响应聚合为 completion
@@ -452,7 +476,9 @@ const API = {
     for (let attempt = 1; attempt <= 3; attempt++) {
       const body = JSON.stringify(payload);
       try {
-        b = await this.http(url, { method: 'POST', headers, body });
+        /* AI 流式响应要等整段生成结束才返回 body，推理模型 / 大批量拆分可能超过 http 默认 120 秒；
+         * 单独放宽到 5 分钟，避免把正常长生成误判为挂起（图片/视频接口仍用 120 秒兜底）。 */
+        b = await this.http(url, { method: 'POST', headers, body, timeout: 300000 });
       } catch (e) {
         if (attempt === 1 && [502, 503, 504, 524].includes(e.httpStatus)) {
           Core.logError('AI对话', '上游网关异常 HTTP ' + e.httpStatus + '，2 秒后自动重试一次（model=' + profile.model + '）', e.message);

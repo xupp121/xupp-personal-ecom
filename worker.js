@@ -407,8 +407,10 @@ const kvJson = (obj, status = 200) => json(obj, status, KV_CORS);
 const kvValidKey = k => typeof k === 'string' && k !== 'alien:cloud' && KV_KEY_RE.test(k);
 const kvValidValue = v => typeof v === 'string' && v.length <= KV_MAX_VALUE;
 
-/* 陈旧写回守卫（服务端条件写入）：客户端带上它最后见到的 updatedAt，若云端已被其他标签页更新到更新版本则拒绝，
- * 把「先读后写」两次往返合并为一次写入内原子判断，省一次实时读且跨页安全性不降反升。 */
+/* 陈旧写回守卫：客户端带上它最后见到的 updatedAt，若云端已被其他标签页更新到更新版本则拒绝整批写入。
+ * 注意：本守卫是「一次 SELECT + 一次写入」，并非同一事务内的原子比较（D1 batch 无法基于 SELECT 结果分支）；
+ * 两个标签在同一毫秒并发写同一 key 时仍可能后写覆盖先写，这是 v1 last-write-wins 的已知边界，
+ * 正常跨页编辑（间隔秒级）可可靠拦截。不要把它当作强一致锁使用。 */
 async function kvGuardStale(env, key, expect) {
   if (expect == null || !kvValidKey(key)) return false;
   const row = await env.DB.prepare('SELECT value FROM kv WHERE key = ?').bind(key).first();

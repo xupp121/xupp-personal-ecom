@@ -416,10 +416,12 @@ const NB = {
     this._allCache = (r && r.items) || [];
     return this._allCache.map(it => ({ key: it.key, value: it.value }));
   },
-  /* 清空云端全部业务数据（保留 alien:cloud 连接配置，服务端本就拒收）；破坏性操作强制实时全量，不用缓存 */
   /* 清空云端全部业务键：异步分批 fetch，不阻塞页面；任一批失败抛错并说明已删条数（已删部分不可回滚）。 */
   async clear() {
-    this._allCache = null;
+    /* 必须先清空并取消本页待落库队列：否则云端删空后，SaveQ 的退避重试 / 关页 keepalive / 正在飞的请求
+     * 会把队列里的旧数据重新写回，出现「清空完又冒出数据」。清空是破坏性操作，本页未落库修改一并放弃。 */
+    if (typeof SaveQ !== 'undefined') SaveQ.reset();
+    this.clearCache(); // 破坏性操作强制实时全量，不用任何缓存
     const keys = this.all().map(it => it.key).filter(k => k !== CLOUD_KEY);
     const cfg = cloudCfg(), base = cloudBase(cfg);
     if (!base) throw new Error('请先登录驾驶舱');
@@ -628,8 +630,16 @@ const SaveQ = {
     this._jobs.delete(id);
     delete this._conflict[id];
   },
-  /* 连接目标 / 口令变更或主动放弃未同步修改：清空队列（内存数据随页面刷新丢弃） */
-  reset() { this._jobs.clear(); this._conflict = {}; this._failStreak = 0; this._recovered = false; if (this._timer) { clearTimeout(this._timer); this._timer = 0; } }
+  /* 连接目标 / 口令变更、清空云端或主动放弃未同步修改：清空队列（内存数据随页面刷新丢弃）。
+   * 正在飞的请求也要 abort：否则它会在清空/换账号之后落库成功（_drain 的 _cancelled 分支负责静默丢弃，不重试）。 */
+  reset() {
+    if (this._inflight) {
+      this._inflight._cancelled = true;
+      if (this._inflight._ctrl) { try { this._inflight._ctrl.abort(); } catch (e) { /* 忽略 */ } }
+    }
+    this._jobs.clear(); this._conflict = {}; this._failStreak = 0; this._recovered = false;
+    if (this._timer) { clearTimeout(this._timer); this._timer = 0; }
+  }
 };
 
 /* 项目记录时间戳：online-only 下保留（导出诊断用），启动合并已移除 */

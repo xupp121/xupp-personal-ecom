@@ -91,9 +91,17 @@ const UI = {
     setTimeout(() => { div.remove(); }, 4200);
   },
 
+  /* 确认弹窗：同一 #ui-modal-root 一次只承载一个弹窗。
+   * 之前直接 root.innerHTML= 覆盖，若同时打开两个 confirm（或 modal 顶掉 confirm），
+   * 上一个 Promise 永远不 resolve，调用流程永久卡在 await（按钮一直「生成中…」）。
+   * 现在新弹窗会先按「取消」结束上一个，并支持点遮罩 / Esc 取消。 */
+  _confirmResolve: null,
+  _cancelConfirm() { if (this._confirmResolve) { const p = this._confirmResolve; this._confirmResolve = null; p(false); } },
   confirm({ title, body, ok = '确认', danger = false, requireToken = false }) {
+    const self = this;
     return new Promise(resolve => {
       const root = document.getElementById('ui-modal-root'); if (!root) { resolve(window.confirm(title + '\n' + (body || ''))); return; }
+      self._cancelConfirm();
       const wantToken = requireToken ? String((typeof cloudCfg === 'function' && cloudCfg().token) || localStorage.getItem('ai-workbench-v1-token') || '') : '';
       root.innerHTML = `
         <div class="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-4" data-name="confirm-overlay">
@@ -108,6 +116,20 @@ const UI = {
           </div>
         </div>`;
       this.icons();
+      let settled = false;
+      const done = v => {
+        if (settled) return;
+        settled = true;
+        if (self._confirmResolve === done) self._confirmResolve = null;
+        try { document.removeEventListener('keydown', onKey); } catch (e) { /* 忽略 */ }
+        root.innerHTML = '';
+        resolve(v);
+      };
+      const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); done(false); } };
+      self._confirmResolve = done;
+      document.addEventListener('keydown', onKey);
+      const overlay = root.querySelector('[data-name="confirm-overlay"]');
+      if (overlay) overlay.onclick = e => { if (e.target === e.currentTarget) done(false); };
       const okBtn = root.querySelector('[data-name="confirm-ok"]');
       if (requireToken) {
         const inp = root.querySelector('[data-name="confirm-token"]');
@@ -119,18 +141,19 @@ const UI = {
         inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !okBtn.disabled) okBtn.click(); });
         setTimeout(() => inp.focus(), 50);
       }
-      root.querySelector('[data-name="confirm-cancel"]').onclick = () => { root.innerHTML = ''; resolve(false); };
-      okBtn.onclick = () => { root.innerHTML = ''; resolve(true); };
+      root.querySelector('[data-name="confirm-cancel"]').onclick = () => done(false);
+      okBtn.onclick = () => done(true);
     });
   },
 
   modal(html) {
     const root = document.getElementById('ui-modal-root'); if (!root) return;
+    this._cancelConfirm(); // 别把正在等待的 confirm Promise 顶成永不 resolve
     root.innerHTML = `<div class="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/50 p-4" data-name="modal-overlay"><div class="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-sky-100 bg-white p-5 shadow-xl" data-name="modal-box">${html}<div class="mt-4 flex justify-end" data-name="modal-close-row"><button type="button" class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="modal-close-btn">关闭</button></div></div></div>`;
     this.icons();
     root.querySelector('[data-name="modal-close-btn"]').onclick = () => { root.innerHTML = ''; };
   },
-  closeModal() { const root = document.getElementById('ui-modal-root'); if (root) root.innerHTML = ''; },
+  closeModal() { this._cancelConfirm(); const root = document.getElementById('ui-modal-root'); if (root) root.innerHTML = ''; },
 
   /* ---------- 全局异常提示：logError 即时横幅（不自动消失）+ 页头异常入口 ----------
    * 任何被系统捕获的异常（AI 截断/空返回、JSON 修复、请求失败、转存失败等）都会：

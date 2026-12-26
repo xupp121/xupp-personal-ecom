@@ -60,7 +60,8 @@
 <script src="assets/ui.js"></script>
 <script data-name="page-logic">
 let doc = UI.doc();
-let running = false, stopFlag = false;
+let running = false, starting = false, stopFlag = false;
+const inflightShots = new Set();
 const V_META = {
   pending: { label: '待生成', cls: 'bg-slate-100 text-slate-500' },
   generating: { label: '生成中', cls: 'bg-amber-50 text-amber-700' },
@@ -258,6 +259,10 @@ function setMsg(sid, text) { const el = document.getElementById('vg-msg-' + sid)
 function setProg(sid, text) { const el = document.getElementById('vg-prog-' + sid); if (el) el.textContent = text; }
 async function runShot(s) {
   const sid = s.id;
+  /* 同一镜头只允许一个生成流程：批量与手动「生成 / 恢复查询 / 重新生成」并发会重复提交任务、重复扣费。
+   * 600ms 点击节流挡不住「点一次 → 等待几十秒 → 再点另一个入口」这类重叠。 */
+  if (inflightShots.has(sid)) { UI.toast(sid + ' 正在生成中，请勿重复提交', 'error'); return 'busy'; }
+  inflightShots.add(sid);
   try {
     if (!(s.video.taskId && s.video.status === 'generating')) {
       setMsg(sid, '提交任务…');
@@ -300,7 +305,7 @@ async function runShot(s) {
     setMsg(sid, '失败：' + e.message.slice(0, 80));
     UI.toast(sid + '：' + e.message, 'error');
     return false;
-  }
+  } finally { inflightShots.delete(sid); }
 }
 async function manualRun(sid) {
   if (!UI.needVideoProfile()) return;
@@ -316,7 +321,7 @@ async function runWithRetry(s) {
   for (let i = 0; i <= max; i++) {
     if (stopFlag) return;
     const res = await runShot(s);
-    if (res === true || res === 'timeout' || stopFlag) return; // 超时不自动重提交：保留原任务待「恢复查询」
+    if (res === true || res === 'timeout' || res === 'busy' || stopFlag) return; // 超时不自动重提交：保留原任务待「恢复查询」；busy 是同镜已有流程在跑，不重试不扣费
     if (i < max) { setMsg(s.id, '自动重试 ' + (i + 1) + '/' + max + '（3 秒后）…'); await new Promise(r => setTimeout(r, 3000)); }
   }
 }
@@ -327,7 +332,10 @@ document.getElementById('f-video-model').onchange = (ev) => {
   UI.toast(meta ? '生成模型已切换：' + meta.id + '（单镜上限 ' + meta.maxDuration + 's）' : '已清除项目默认模型：未单独选模型的镜头生成前需先选择', 'success');
 };
 document.getElementById('btn-batch').onclick = async () => {
-  if (running) return;
+  /* starting 覆盖「确认弹窗等待期间」：只有 600ms 点击节流时，弹窗开着再点一次会启动第二个批循环 */
+  if (running || starting) return;
+  starting = true;
+  try {
   if (!UI.needVideoProfile()) return;
   const queue = doc.shots.filter(s => s.video.status !== 'success');
   if (!queue.length) { UI.toast('全部镜头已生成', 'success'); return; }
@@ -362,14 +370,22 @@ document.getElementById('btn-batch').onclick = async () => {
       await runWithRetry(s);
     }
   };
-  await Promise.all(Array.from({ length: doc.generation.concurrency || 2 }, worker));
-  running = false;
-  document.getElementById('btn-stop').classList.add('hidden');
-  const st = Core.videoStats(doc);
-  doc.generation.batchStatus = stopFlag ? 'paused' : st.ok === st.total ? 'done' : 'idle';
-  if (st.ok < st.total && !stopFlag) doc.status = 'video_generating';
-  Core.save(doc); render(); UI.stepper(doc, 8);
-  UI.toast(stopFlag ? '已停止派发（进行中的任务会继续完成）' : '批量结束：成功 ' + st.ok + ' / ' + st.total, st.ok === st.total ? 'success' : 'error');
+  /* try/finally 保证任何未预期异常都能复位 running / 停止按钮 / 批量状态，不让页面永久卡在「生成中」 */
+  try {
+    await Promise.all(Array.from({ length: doc.generation.concurrency || 2 }, worker));
+  } catch (e) {
+    UI.toast('批量生成中断：' + e.message, 'error');
+    Core.logError('视频批量生成', '批量循环异常中断：' + e.message);
+  } finally {
+    running = false;
+    document.getElementById('btn-stop').classList.add('hidden');
+    const st = Core.videoStats(doc);
+    doc.generation.batchStatus = stopFlag ? 'paused' : st.ok === st.total ? 'done' : 'idle';
+    if (st.ok < st.total && !stopFlag) doc.status = 'video_generating';
+    Core.save(doc); render(); UI.stepper(doc, 8);
+    UI.toast(stopFlag ? '已停止派发（进行中的任务会继续完成）' : '批量结束：成功 ' + st.ok + ' / ' + st.total, st.ok === st.total ? 'success' : 'error');
+  }
+  } finally { starting = false; }
 };
 document.getElementById('btn-stop').onclick = () => { stopFlag = true; UI.toast('停止派发新任务，进行中的任务继续等待结果', 'success'); };
 if (doc) {
