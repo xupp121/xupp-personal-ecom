@@ -330,7 +330,7 @@
     </section>
   </div>
   <div id="panel-data" class="hidden space-y-4" data-name="panel-data">
-    <p class="text-xs text-slate-400" data-name="data-intro">登录驾驶舱后自动从云端 D1 拉取最新数据，所有修改实时同步；本机浏览器作为工作缓存，接口报错会自动记入错误日志，便于排查与反馈。</p>
+    <p class="text-xs text-slate-400" data-name="data-intro">登录驾驶舱后自动连接同源云端 D1，业务数据实时读写、浏览器不留存；本机仅保留登录态与诊断日志，接口报错会自动记入错误日志，便于排查与反馈。</p>
     <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="cloud-card">
       <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="cloud-card-title"><i data-lucide="cloud" class="h-4 w-4 text-sky-600" data-name="cloud-title-icon"></i>云端存储<span id="cloud-state" class="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-normal text-emerald-600" data-name="cloud-state-chip">自动同步</span></h2>
       <p class="text-xs leading-5 text-slate-400" data-name="cloud-card-sub">登录驾驶舱后自动连接云端：启动时拉取最新数据，所有修改实时写入云端 D1，换设备 / 换浏览器打开同一网址即可继续创作。浏览器不保存业务数据，断网时修改无法落库，请检查网络或重新登录。无需在此配置。</p>

@@ -261,7 +261,7 @@ async function persist(goNext, targetHref) {
       }
     }
     Core.save(doc);
-    UI.toast('已保存到本机浏览器', 'success');
+    UI.toast('已保存到云端', 'success');
     if (goNext) {
       try { await Store.flush(); } catch (e) { /* 推送失败已留待补传队列，下一页启动会补推 */ } // 跳转前尽力写完云端，避免下一页启动拉取到旧版本
       location.href = targetHref || ('script.html?id=' + encodeURIComponent(doc.id));

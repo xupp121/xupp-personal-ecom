@@ -6,7 +6,9 @@ const UI = {
   doc() {
     const id = this.pid(); if (!id) return null;
     const d = Core.load(id);
-    if (!d) { this.toast('项目不存在，已返回列表', 'error'); setTimeout(() => location.href = 'list.html', 900); return null; }
+    /* 项目不存在：定时回列表，并立即终止本页脚本。
+     * 只 return null 时各页会继续 render() 访问 doc.shots，在跳走前的 900ms 内抛一串 TypeError、页面空白闪烁。 */
+    if (!d) { this.toast('项目不存在，已返回列表', 'error'); setTimeout(() => location.href = 'list.html', 900); throw new Error('项目不存在，正在返回列表'); }
     Core.markSeen(d); // 登记本页加载版本：其他页面更新后本页再保存会被拦截提示刷新，而不是整份覆盖
     // 按分镜编排段对齐分镜图与提示词数组（旧数据自动迁移到按段结构；仅内存对齐，落库由页面操作触发）
     (d.shots || []).forEach(s => { Core.alignStoryboards(s); Core.alignPrompts(s); });
@@ -51,6 +53,9 @@ const UI = {
     const el = document.getElementById('app-stepper'); if (!el || !doc) return;
     const process = Core.isProcess(doc);
     const knowledge = Core.isKnowledge(doc);
+    /* 与页面自己的权威判定同源：提示词用 Core.promptDone（全部段确认）、视频用 Core.videoStats（status=success）。
+     * 之前只用 some(url)，任何一个镜头有 url 就亮绿，且失效后 url 仍在，改第 5 步后步骤条不会回退。 */
+    const vstat = (Array.isArray(doc.shots) && doc.shots.length) ? Core.videoStats(doc) : { total: 0, ok: 0 };
     // 根据实际内容判断每步是否完成；过程展示第 3 步角色档案跳过、科普流量第 4 步产品资产跳过（视为完成）
     const stepDone = [
       !!(doc.basics && (doc.basics.productName || knowledge)),           // 1 项目基础
@@ -58,10 +63,10 @@ const UI = {
       process || !!(doc.characters && doc.characters.some(c => c.name)) || !!(doc.character && doc.character.name),  // 3 角色档案
       knowledge || !!(doc.product && doc.product.assets && doc.product.assets.length), // 4 产品资产
       !!(doc.shots && doc.shots.length),                                 // 5 分镜编排
-      !!(doc.shots && doc.shots.some(s => s.prompt && s.prompt.text)),   // 6 提示词
-      /* 7 分镜图：按第 5 步段数出齐全部段图才算完成（storyboard.url 只是首张段图，不能代表整步） */
+      !!(doc.shots && doc.shots.length && doc.shots.every(s => Core.promptDone(s))),  // 6 提示词（全部镜头确认）
+      /* 7 分镜图：按第 5 步段数出齐全部「可用」段图才算完成（失效段图不算） */
       Core.storyboardProgress(doc).done,
-      !!(doc.shots && doc.shots.some(s => s.video && s.video.url)),      // 8 视频生成
+      vstat.total > 0 && vstat.ok === vstat.total,                       // 8 视频生成（全部镜头成功）
       !!(doc.export && doc.export.lastExportAt)                          // 9 评审导出
     ];
     el.className = 'mb-4 overflow-x-auto rounded-2xl border border-sky-100 bg-white px-4 py-3 shadow-sm';

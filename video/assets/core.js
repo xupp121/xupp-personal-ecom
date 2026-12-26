@@ -1663,11 +1663,15 @@ const Core = {
     }
     this.syncStoryboardMaster(shot);
   },
-  /* 聚合视图：storyboard.url = 首张有图的段图；confirmed = 全部段均已生成且确认。
+  /* 段图是否「当前可用」（唯一口径）：invalidateShot 会保留 url 供重生成时替换与物理清理，
+   * 但把 status 置 pending、confirmed 置 false，所以「有 url」不等于「可用」。
+   * 旧数据没有 status 字段，只要有合法公网 url 就沿用（兼容历史项目）。 */
+  sbReady(x) { return !!(x && /^https?:\/\//.test(x.url || '') && (x.status == null || x.status === 'success')); },
+  /* 聚合视图：storyboard.url = 首张可用段图；confirmed = 全部段均已生成且确认。
    * 保留 storyboard 字段是为了让所有既有引用（缺图校验/失效/stepper/媒体统计）零改动继续工作。 */
   syncStoryboardMaster(shot) {
     const list = Array.isArray(shot.storyboards) ? shot.storyboards : [];
-    const first = list.find(x => x && x.url) || null;
+    const first = list.find(x => this.sbReady(x)) || null;
     shot.storyboard = shot.storyboard || this.newStoryboardItem('G01');
     shot.storyboard.url = first ? first.url : '';
     shot.storyboard.status = first ? 'success' : 'pending';
@@ -1675,13 +1679,15 @@ const Core = {
     shot.storyboard.srcUrl = first ? (first.srcUrl || '') : '';
     shot.storyboard.prevUrl = first ? (first.prevUrl || '') : '';
     shot.storyboard.attempts = list.reduce((a, x) => a + (Number(x && x.attempts) || 0), 0);
-    shot.storyboard.confirmed = list.length > 0 && list.every(x => x && x.confirmed && x.url);
+    shot.storyboard.confirmed = list.length > 0 && list.every(x => x && x.confirmed && this.sbReady(x));
   },
-  /* 本镜头所有已生成分镜图（按段顺序），供视频参考图下发；无段图时兼容回退到 storyboard.url */
+  /* 本镜头所有「当前可用」分镜图（按段顺序），供视频参考图下发与进度统计；无段图时兼容回退到 storyboard.url。
+   * 失效段图（status=pending，url 仍在）不算可用：否则第 5 步改镜头后，第 8 步仍把过期旧图当参考图下发，
+   * 且步骤条第 7 步 / 批量缺图提醒都会误判「已出齐」。 */
   storyboardUrls(shot) {
     const list = Array.isArray(shot && shot.storyboards) ? shot.storyboards : [];
-    const urls = list.map(x => x && x.url).filter(u => /^https?:\/\//.test(u || ''));
-    if (!urls.length && shot && shot.storyboard && /^https?:\/\//.test(shot.storyboard.url || '')) return [shot.storyboard.url];
+    const urls = list.filter(x => this.sbReady(x)).map(x => x.url);
+    if (!urls.length && shot && shot.storyboard && this.sbReady(shot.storyboard)) return [shot.storyboard.url];
     return urls;
   },
   /* 第 7 步出图进度（唯一口径）：按第 5 步分镜编排段数逐镜统计，杜绝「首张段图代表全部」。
@@ -2225,7 +2231,15 @@ const Core = {
     s.review.result = 'pending';
     Object.keys(s.review.checklist).forEach(k => s.review.checklist[k] = false);
   },
-  invalidateAll(doc) { doc.shots.forEach(s => this.invalidateShot(s)); doc.pilot = { shotId: '', status: 'pending', confirmedAt: 0 }; doc.generation.batchStatus = 'idle'; },
+  invalidateAll(doc) {
+    doc.shots.forEach(s => this.invalidateShot(s));
+    doc.pilot = { shotId: '', status: 'pending', confirmedAt: 0 };
+    doc.generation.batchStatus = 'idle';
+    /* 失效传播统一收口：下游产出全部失效后，项目状态一律回退到「资产就绪」，
+     * 否则「继续编辑」仍落在 video/review 页，用户看不到该回第 7/8 步重做。
+     * 需要更靠前状态的调用方（改脚本 → script_ready、改角色 → charReadyState）在调用后自行覆盖。 */
+    if (STATES.indexOf(doc.status) > STATES.indexOf('asset_ready')) doc.status = 'asset_ready';
+  },
   saveScriptText(doc, text) {
     const changed = doc.script.text !== text;
     if (changed && doc.script.confirmedAt) { this.invalidateAll(doc); doc.status = 'script_ready'; doc.script.confirmedAt = 0; doc.script.compliance = { result: 'pending', risks: [], releasedBy: '', releasedAt: 0, note: '' }; }
@@ -2802,7 +2816,12 @@ const Core = {
     const durChanged = old.duration !== shot.duration;
     const changed = durChanged || segChanged || old.note !== shot.note
       || JSON.stringify(old.characterIds || []) !== JSON.stringify(ids) || (old.speaker || '') !== speaker || (old.stage || '') !== stage;
-    if (changed && (old.storyboard.url || old.video.url)) this.invalidateShot(old);
+    if (changed && (old.storyboard.url || old.video.url)) {
+      this.invalidateShot(old);
+      /* 失效传播到项目状态：第 5 步编辑走 saveShot（setShots 另有回退），
+       * 不回退会让「继续编辑」仍落在 video/review 页、步骤条停留在后端步骤，看不到该回第 7/8 步重做。 */
+      if (STATES.indexOf(doc.status) > STATES.indexOf('asset_ready')) doc.status = 'asset_ready';
+    }
     // 段数变化：记录被删段的分镜图 URL 供物理清理，再按新段对齐图数组
     const removedSbUrls = [];
     if (segChanged && Array.isArray(old.storyboards)) {
