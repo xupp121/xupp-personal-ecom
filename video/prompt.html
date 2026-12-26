@@ -213,7 +213,7 @@ function render() {
     <div data-name="info-dur"><dt class="font-medium text-slate-500" data-name="info-dur-t">时长</dt><dd class="text-slate-700" data-name="info-dur-v">${s.duration} 秒</dd></div>
     <div data-name="info-cast"><dt class="font-medium text-slate-500" data-name="info-cast-t">出场角色</dt><dd class="text-slate-700" data-name="info-cast-v">${process ? '无人出镜（手部操作除外）' : (Core.esc(castNames) || '无（产品空镜）')}</dd></div>
     ${process ? '<div data-name="info-stage"><dt class="font-medium text-slate-500" data-name="info-stage-t">所属阶段</dt><dd class="text-slate-700" data-name="info-stage-v">' + (Core.stageLabel(s.stage) || '成品展示（未指定）') + '</dd></div>' : ''}
-    <div data-name="info-speaker"><dt class="font-medium text-slate-500" data-name="info-speaker-t">说话人</dt><dd class="text-slate-700" data-name="info-speaker-v">${Core.esc(s.dialogue ? Core.speakerName(doc, s) : '无口播')}</dd></div>
+    <div data-name="info-speaker"><dt class="font-medium text-slate-500" data-name="info-speaker-t">说话人</dt><dd class="text-slate-700" data-name="info-speaker-v">${Core.esc(s.dialogue ? Core.speakerLabel(doc, s) : '无口播')}</dd></div>
     <div data-name="info-dlg"><dt class="font-medium text-slate-500" data-name="info-dlg-t">${process ? '旁白台词' : '口播台词'}</dt><dd class="text-slate-700" data-name="info-dlg-v">${Core.esc(s.dialogue) || '—'}</dd></div>
     <div data-name="info-scene"><dt class="font-medium text-slate-500" data-name="info-scene-t">画面描述</dt><dd class="text-slate-700" data-name="info-scene-v">${Core.esc(s.scene) || '—'}</dd></div>
     <div data-name="info-note"><dt class="font-medium text-slate-500" data-name="info-note-t">备注</dt><dd class="text-slate-700" data-name="info-note-v">${Core.esc(s.note) || '—'}</dd></div>

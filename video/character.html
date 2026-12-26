@@ -528,11 +528,11 @@ function recoProfile(r) {
   const head = r.role && !/身份\s*[:：]/.test(d) ? '身份：' + r.role : '';
   return { appearance: r.appearance || '', personality: r.personality || '', details: [head, d].filter(Boolean).join('；') };
 }
-/* 音色推荐：voiceType 经 voiceByName 容错匹配（忽略空格差异），命中回填库内规范名；
+/* 音色推荐：voiceType 经 resolveVoice 容错匹配（忽略空格、唯一包含），命中回填库内规范名；
  * 匹配不到不再静默置空——写异常日志触发全局横幅，提醒手动选择；明细控长 ≤200 字 */
 function recoVoice(r) {
   const t = String(r.voiceType || '').trim();
-  const v = t ? Core.voiceByName(t) : null;
+  const v = t ? Core.resolveVoice(t) : null;
   if (t && !v) Core.logError('AI推荐角色', '推荐音色「' + t + '」不在音色库，已置空，请在「声音设定」手动选择');
   return { type: v ? v.name : '', desc: String(r.voice || '').trim().slice(0, 200) };
 }

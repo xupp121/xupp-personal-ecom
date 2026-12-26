@@ -71,8 +71,8 @@ const V_META = {
 function refsFor(s) {
   return Core.videoRefPlan(doc, s).map(it => it.url).filter(u => /^https?:\/\//.test(u || ''));
 }
-/* 音频参考下发口径：本镜生效模型「音频数量上限」>0 时，把说话人音色的试音样本随请求下发；
- * 样本清单来自 Core.videoAudioPlan（有口播 + 音色带扩展名的公网音频直链才有条目），按模型上限截断 */
+/* 音频参考下发口径：本镜生效模型「音频数量上限」>0 时，多人轮流对白按说话人各取 1 条样本并明确绑定角色，
+ * 单人说话/旁白只发 1 条；均受 maxAudios 截断，超出部分回退文字声线描述。样本来自 Core.videoAudioPlan */
 function audiosFor(s) {
   const meta = shotMeta(s);
   if (!meta || !(meta.maxAudios > 0)) return [];
@@ -146,10 +146,13 @@ function cardHtml(s) {
   const fitWarn = promptFitWarn(s);
   /* 音频参考状态：已下发显示 @音频N 与音色名；模型支持但拿不到样本时提示原因（不阻塞生成，回退文字音色描述） */
   const auds = audiosFor(s);
+  const spk = Core.shotSpeakers(doc, s);
+  const capWarn = sm && sm.maxAudios > 0 && spk.length > sm.maxAudios
+    ? '（本镜 ' + spk.length + ' 位说话人，模型音频上限 ' + sm.maxAudios + ' 条，其余角色仅用文字声线描述）' : '';
   const audioHint = auds.length
-    ? '<p class="mx-4 pt-0.5 text-[10px] text-emerald-600" data-name="vg-audio-' + s.id + '">♪ 音色参考随提示词下发：' + auds.map((it, i) => '@音频' + (i + 1) + '（' + Core.esc(it.type) + '）').join('、') + '</p>'
+    ? '<p class="mx-4 pt-0.5 text-[10px] text-emerald-600" data-name="vg-audio-' + s.id + '">♪ 音色参考随提示词下发：' + auds.map((it, i) => '@音频' + (i + 1) + '（' + (it.who ? Core.esc(it.who) + '·' : '') + Core.esc(it.type) + '）').join('、') + capWarn + '</p>'
     : (sm && sm.maxAudios > 0 && String(s.dialogue || '').trim()
-      ? '<p class="mx-4 pt-0.5 text-[10px] text-slate-400" data-name="vg-audio-' + s.id + '">该模型支持音频参考，但说话人音色未设置可下发的试音样本（需带音频扩展名的公网直链），本次仅用文字音色描述</p>'
+      ? '<p class="mx-4 pt-0.5 text-[10px] text-slate-400" data-name="vg-audio-' + s.id + '">该模型支持音频参考，本次未下发样本（未识别到说话人 / 音色未设置带音频扩展名的公网试音直链），仅用文字音色描述' + capWarn + '</p>'
       : '');
   return `
   <section class="overflow-hidden rounded-2xl border ${v.status === 'success' ? 'border-emerald-200' : v.status === 'failed' ? 'border-rose-200' : 'border-sky-100'} bg-white shadow-sm" data-name="vg-card-${s.id}">

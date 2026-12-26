@@ -831,7 +831,7 @@ ${factsReq}
     const charReq = process
       ? '本视频为过程展示模式，无人出镜（允许手部操作特写，禁止完整人脸）：characters 一律给空数组 []，speaker 一律给空字符串 ""，所有 dialogue 均为旁白。每个镜头必须给出 stage：从 material（原材料）/ process（制作过程）/ product（成品展示）中选 1 个；镜头顺序必须覆盖原材料→制作过程→成品的全流程，开场钩子可用原材料反差，结尾必须是成品展示。'
       : roster
-        ? `角色清单（按顺序）：${roster}。每个镜头必须给出 characters（本镜出场角色名数组，只能从清单中选，单人镜头不要拉入其他角色，${knowledge ? '科普主体/演示画面空镜' : '纯产品空镜'}给空数组）与 speaker（本镜说话人角色名，旁白或无口播时给空字符串）。脚本中若用 角色A/角色B/角色C 标注说话人，按清单顺序对应到真实角色名。`
+        ? `角色清单（按顺序）：${roster}。每个镜头必须给出 characters（本镜出场角色名数组，只能从清单中选，单人镜头不要拉入其他角色，${knowledge ? '科普主体/演示画面空镜' : '纯产品空镜'}给空数组）与 speaker（本镜说话人角色名，旁白或无口播时给空字符串）。脚本中若用 角色A/角色B/角色C 标注说话人，按清单顺序对应到真实角色名。多人对白且同一镜头内两人以上轮流开口时，段 dialogue 必须逐句保留「真实角色名：」标注，不得合并成无归属的一段台词或删掉说话人名字；speaker 填本镜第一位开口的角色。`
         : '';
     const t = Number(doc.basics.durationTarget) || 30;
     const r = Core.shotCountRange();
@@ -1107,7 +1107,15 @@ ${compactReq}
     const speakerNm = Core.speakerName(doc, shot);
     const charVoice = !Core.isProcess(doc) && (doc.characters || []).length > 0;
     const dlg = String(g.dialogue || '').trim();
-    const speak = dlg ? (charVoice ? `台词由「${speakerNm}」${cast.length ? '说出' : '画外说出（本镜不出镜）'}：${dlg}` : `旁白：${dlg}`) : '无口播';
+    const lines = Core.parseDialogue(doc, dlg);
+    const multiSpeaker = lines.filter(x => x.who).length > 1;
+    let speak;
+    if (!dlg) speak = '无口播';
+    else if (!charVoice) speak = '旁白：' + dlg;
+    else if (multiSpeaker) {
+      speak = lines.map(x => x.who ? '「' + x.who + '」说：' + x.text : x.text).join('\n')
+        + '\n（多人轮流对白：各角色按各自年龄与声线分别开口，切换说话人时声线同步切换，非当前说话人只做聆听与反应、不张嘴）';
+    } else speak = `台词由「${speakerNm}」${cast.length ? '说出' : '画外说出（本镜不出镜）'}：${dlg}`;
     const dir = [];
     if (g.shotSize) dir.push('段总览景别：' + g.shotSize);
     if (g.camera) dir.push('段总览运镜：' + g.camera);
@@ -1175,8 +1183,15 @@ ${compactReq}
       dirSection = '【镜头设计】术语用中文名称（英文）+具体执行；逐拍写明景别、机位与运镜起幅、运动路径与速度、落幅，固定镜头写明主体与观察目的；1–2 秒节拍之间动作连续、不复位起手。整段保持人物/产品/空间/光线连续一致，动作有起点、方向、过程与结束状态。';
       transLine = '结尾画面保持稳定构图，为下一镜头预留衔接状态。';
     } else {
+      const dlgLines = Core.parseDialogue(doc, shot.dialogue);
+      const dlgMulti = dlgLines.filter(x => x.who).length > 1;
       const speakReq = shot.dialogue
-        ? (charVoice ? `口播台词由「${speakerNm}」${cast.length ? '说出' : '画外说出（本镜不出镜）'}：${shot.dialogue}。` : `旁白口播：${shot.dialogue}。`)
+        ? (charVoice
+          ? (dlgMulti
+            ? '多人轮流对白：' + dlgLines.map(x => x.who ? '「' + x.who + '」说：' + x.text : x.text).join('；')
+              + '。各角色按各自年龄与声线分别开口，切换说话人时声线同步切换，非当前说话人只做聆听与反应、不张嘴。'
+            : `口播台词由「${speakerNm}」${cast.length ? '说出' : '画外说出（本镜不出镜）'}：${shot.dialogue}。`)
+          : `旁白口播：${shot.dialogue}。`)
         : '本镜无口播。';
       const dir = [];
       if (shot.shotSize) dir.push('景别：' + shot.shotSize);

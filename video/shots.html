@@ -124,7 +124,7 @@ function rowHtml(s) {
   const multi = !process && chars.length > 1;
   const ids = Array.isArray(s.characterIds) ? s.characterIds : chars.map(c => c.id);
   const castChecks = chars.map(c => '<label class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-600" data-name="cast-label-' + s.id + '-' + c.id + '"><input type="checkbox" data-cast="' + c.id + '" ' + (ids.includes(c.id) ? 'checked' : '') + ' class="h-3.5 w-3.5 accent-sky-600" data-name="cast-' + s.id + '-' + c.id + '">' + Core.esc(c.name || '未命名') + '</label>').join('');
-  const speakerOpts = '<option value="">未指定（默认首位出场角色）</option>' + chars.map(c => '<option value="' + c.id + '" ' + (s.speaker === c.id ? 'selected' : '') + '>' + Core.esc(c.name || '未命名') + '</option>').join('');
+  const speakerOpts = '<option value="">未指定（单人默认该角色；多人对白在段台词写「角色名：」）</option>' + chars.map(c => '<option value="' + c.id + '" ' + (s.speaker === c.id ? 'selected' : '') + '>' + Core.esc(c.name || '未命名') + '</option>').join('');
   const castFields = multi ? `
       <div class="md:col-span-4" data-name="cast-wrap-${s.id}"><span class="mb-1 block text-[11px] font-medium text-slate-500" data-name="cast-text-${s.id}">出场角色（勾选本镜入画角色，全不勾 = ${Core.isKnowledge(doc) ? '科普主体空镜' : '产品空镜'}）</span><div class="flex flex-wrap gap-1.5" data-name="cast-box-${s.id}">${castChecks}</div></div>
       <label class="block md:col-span-2" data-name="speaker-label-${s.id}"><span class="mb-1 block text-[11px] font-medium text-slate-500" data-name="speaker-text-${s.id}">说话人（台词由谁说出）</span><select data-f="speaker" class="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="speaker-input-${s.id}">${speakerOpts}</select></label>` : '';
@@ -370,6 +370,17 @@ document.getElementById('btn-split').onclick = async (ev) => {
     }
     if (!arr.length) throw new Error('AI 未返回有效分镜数组');
     const nameToId = {}; (doc.characters || []).forEach(c => { if (c.name) nameToId[c.name] = c.id; });
+    /* AI 返回的说话人名与角色名略有出入时做唯一包含匹配，避免 speaker 落空导致音色错配 */
+    const matchCharId = nm => {
+      const s = String(nm || '').replace(/\s+/g, '');
+      if (!s) return '';
+      if (nameToId[s]) return nameToId[s];
+      const hits = (doc.characters || []).filter(c => {
+        const x = String(c.name || '').replace(/\s+/g, '');
+        return x && (x.includes(s) || s.includes(x));
+      });
+      return hits.length === 1 ? hits[0].id : '';
+    };
     const allIds = (doc.characters || []).map(c => c.id);
     const process = Core.isProcess(doc);
     let overSeg = 0; // AI 返回的超额段数（超过项目配置的每镜上限被截断）
@@ -377,7 +388,7 @@ document.getElementById('btn-split').onclick = async (ev) => {
     const shots = arr.slice(0, 20).map((x, i) => {
       let ids = process ? [] : (Array.isArray(x.characters) ? x.characters : []).map(nm => nameToId[String(nm).trim()]).filter(Boolean);
       if (!process && !ids.length && !Array.isArray(x.characters)) ids = allIds.slice(); // AI 未给出场角色时默认全部
-      const speaker = process ? '' : (nameToId[String(x.speaker || '').trim()] || '');
+      const speaker = process ? '' : matchCharId(x.speaker);
       if (speaker && !ids.includes(speaker)) ids.push(speaker);
       const stage = process ? (PRODUCT_STAGES.some(p => p.key === x.stage) ? x.stage : 'product') : ''; // 过程模式阶段非法时按成品兜底
       const dur = Core.clamp(Math.round(Number(x.duration) || 5), Core.SHOT_DUR_MIN, Core.SHOT_DUR_MAX);

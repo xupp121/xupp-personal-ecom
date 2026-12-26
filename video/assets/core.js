@@ -950,6 +950,18 @@ const Core = {
   },
   /* 按名称找音色：忽略空格差异（AI 推荐常把「邻居阿姨 3.0」写成「邻居阿姨3.0」），命中后返回库内规范条目 */
   voiceByName(name) { const n = String(name || '').replace(/\s+/g, ''); return this.voiceList().find(v => String(v.name || '').replace(/\s+/g, '') === n) || null; },
+  /* 角色/AI 推荐 → 音色库的容错匹配：先精确（忽略空格/大小写），再唯一包含匹配；
+   * 多个候选时返回 null，宁可不绑也不猜错年龄/声线。注意音色库导入去重仍用 voiceByName 精确语义。 */
+  resolveVoice(name) {
+    const n = String(name || '').replace(/\s+/g, '').toLowerCase();
+    if (!n) return null;
+    const list = this.voiceList();
+    const norm = v => String(v.name || '').replace(/\s+/g, '').toLowerCase();
+    const exact = list.find(v => norm(v) === n);
+    if (exact) return exact;
+    const hits = list.filter(v => { const x = norm(v); return x && (x.includes(n) || n.includes(x)); });
+    return hits.length === 1 ? hits[0] : null;
+  },
   /* 由结构化字段合成明细提示词；全部留空时返回空串（调用方回退手动明细） */
   composeVoiceDesc(v) {
     const o = this.normVoice(v);
@@ -1999,35 +2011,31 @@ const Core = {
     else if (urls.length === 1) items.push({ url: urls[0], label: '分镜构图参考' });
     return items;
   },
-  /* 视频生成音频参考口径（第八步）：本镜有口播时，先取说话人（或旁白）音色样本作为 @音频1，
-   * 再按顺序补带本镜其余出场角色的音色样本（多角色对话镜头需要各自声线），按音频 URL 去重；
-   * 上游 v2 按 URL 扩展名区分图片/音频/视频，@音频N 按类型独立编号，故只认带音频扩展名的公网直链；
-   * 实际下发条数由该镜生效模型「音频数量上限」（maxAudios>0）截断（video.html 判断）；
-   * 无口播 / 未选音色 / 无样本 / URL 无音频扩展名时返回空数组，回退纯文字音色描述，不阻塞生成。 */
+  /* 视频生成音频参考口径（第八步）：
+   * · 多人轮流对白（台词用「角色名：」标注 ≥2 位说话人）：按说话人顺序各取 1 条音色样本，明确绑定角色，
+   *   实际下发条数受生效模型 maxAudios 截断（video.html），超出部分回退文字声线描述；
+   * · 单人说话 / 旁白：只发当前说话人 1 条，同场不出声角色不塞音频样本，避免声线串味；
+   * · 上游 v2 按 URL 扩展名区分图片/音频/视频，只认带音频扩展名的公网直链，按 URL 去重；
+   * · 无口播 / 未识别说话人 / 无样本时返回空数组，回退文字音色描述，不阻塞生成。 */
   videoAudioPlan(doc, s) {
     if (!s || !String(s.dialogue || '').trim()) return [];
+    const speakers = this.shotSpeakers(doc, s);
     const a = this.shotVoiceAnchor(doc, s);
+    const targets = speakers.length > 1
+      ? speakers.map(c => ({ who: c.name || '角色', type: String((c.voice && c.voice.type) || '').trim(), kind: 'dialogue' }))
+      : [{ who: a.who, type: a.type, kind: a.kind }];
     const out = [], seen = new Set();
-    const add = (who, type, isMain) => {
-      const v = this.voiceByName(type);
+    for (const t of targets) {
+      if (!t.type) continue;
+      const v = this.resolveVoice(t.type);
       const url = v && v.sample ? String(v.sample.url || '').trim() : '';
-      if (!/^https?:\/\//.test(url) || !/\.(mp3|wav|ogg|m4a|aac|flac)(\?|#|$)/i.test(url)) return;
-      if (seen.has(url)) return; // 同一段试音样本只下发一次，不浪费 maxAudios 名额
+      if (!/^https?:\/\//.test(url) || !/\.(mp3|wav|ogg|m4a|aac|flac)(\?|#|$)/i.test(url)) continue;
+      if (seen.has(url)) continue;
       seen.add(url);
-      const label = isMain
-        ? (a.kind === 'dialogue'
-          ? '角色「' + who + '」的音色参考音频（音色：' + type + '），本镜该角色台词用这段音频的声线说出'
-          : '旁白的音色参考音频（音色：' + type + '），本镜旁白用这段音频的声线讲述')
-        : '同场角色「' + who + '」的音色参考音频（音色：' + type + '），该角色在本镜开口时用这段音频的声线';
-      out.push({ url, label, who, type });
-    };
-    add(a.who, a.type, true);
-    if (a.kind === 'dialogue') {
-      this.shotCast(doc, s).forEach(c => {
-        const nm = c && c.name ? String(c.name).trim() : '';
-        const tp = c && c.voice ? String(c.voice.type || '').trim() : '';
-        if (nm && nm !== a.who && tp) add(nm, tp, false);
-      });
+      const label = t.kind === 'narration'
+        ? '旁白的音色参考音频（音色：' + t.type + '），本镜旁白用这段音频的声线讲述'
+        : '角色「' + t.who + '」的音色参考音频（音色：' + t.type + '），仅用于该角色开口时的声线，其他角色不要使用这段声线';
+      out.push({ url, label, who: t.who, type: t.type });
     }
     return out;
   },
@@ -2394,13 +2402,87 @@ const Core = {
   castNames(doc, s) {
     return this.shotCast(doc, s).filter(c => (c.refImages || []).some(i => /^https?:\/\//.test(i.url || ''))).map(c => c.name || '角色');
   },
+  /* 段台词按「角色名：」解析为 [{who, text}]，支持一行多句（妈妈：…。女儿：…）与多行。
+   * 只认本镜角色清单里的名字，按名字长度降序避免短名抢匹配；无标注时返回单条 who:''，走单说话人逻辑。 */
+  parseDialogue(doc, text) {
+    const raw = String(text || '').trim();
+    if (!raw) return [];
+    const chars = (doc.characters || []).filter(c => c && String(c.name || '').trim())
+      .sort((a, b) => String(b.name).length - String(a.name).length);
+    if (!chars.length) return [{ who: '', text: raw }];
+    const names = chars.map(c => String(c.name).trim());
+    const escaped = names.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const re = new RegExp('(?:^|[\\n。！？!?；;])(\\s*)(' + escaped.join('|') + ')\\s*[:：]', 'g');
+    const out = [];
+    let last = 0, m, curWho = '';
+    while ((m = re.exec(raw))) {
+      const seg = raw.slice(last, m.index).trim();
+      if (seg) out.push({ who: curWho, text: seg });
+      curWho = names.includes(m[2]) ? m[2] : '';
+      last = re.lastIndex;
+    }
+    const tail = raw.slice(last).trim();
+    if (tail) out.push({ who: curWho, text: tail });
+    return out.length ? out : [{ who: '', text: raw }];
+  },
+  /* 本镜实际说话人清单（按台词中「角色名：」出现顺序，再补显式 speaker），供多人对白声线绑定使用 */
+  shotSpeakers(doc, shot) {
+    const chars = doc.characters || [];
+    const seen = new Set(), out = [];
+    const push = nm => {
+      const c = chars.find(x => x.name === nm);
+      if (c && !seen.has(c.id)) { seen.add(c.id); out.push(c); }
+    };
+    const texts = [
+      String((shot && shot.dialogue) || ''),
+      ...((shot && Array.isArray(shot.segments)) ? shot.segments.map(g => String((g && g.dialogue) || '')) : [])
+    ];
+    texts.forEach(t => this.parseDialogue(doc, t).forEach(p => { if (p.who) push(p.who); }));
+    if (shot && shot.speaker) {
+      const sp = chars.find(c => c.id === shot.speaker);
+      if (sp && !seen.has(sp.id)) { seen.add(sp.id); out.push(sp); }
+    }
+    return out;
+  },
+  /* 页面展示用说话人标签：多人轮流对白时列出全部说话人，避免只显示其中一人造成误解 */
+  speakerLabel(doc, s) {
+    if (this.isProcess(doc)) return '旁白';
+    const list = this.shotSpeakers(doc, s);
+    if (list.length > 1) return list.map(c => c.name || '角色').join('、') + '（轮流对白）';
+    return this.speakerName(doc, s);
+  },
+  /* 本镜说话人判定：显式 speaker 优先；否则在台词/段台词中按「角色名：/说/道…」识别；
+   * 都不命中返回 null，绝不默认取首位出场角色（多角色时极易拿错声线年龄）。 */
+  resolveSpeaker(doc, shot) {
+    const chars = doc.characters || [];
+    if (!chars.length) return null;
+    if (shot && shot.speaker) {
+      const sp = chars.find(c => c.id === shot.speaker);
+      if (sp) return sp;
+    }
+    const text = [
+      String((shot && shot.dialogue) || ''),
+      ...((shot && Array.isArray(shot.segments)) ? shot.segments.map(g => String((g && g.dialogue) || '')) : [])
+    ].filter(Boolean).join('\n');
+    if (!text) return null;
+    const ids = shot && Array.isArray(shot.characterIds) ? shot.characterIds : null;
+    const cast = ids === null ? chars.slice() : chars.filter(c => ids.includes(c.id));
+    const pool = (cast.length ? cast : chars).filter(c => c && String(c.name || '').trim())
+      .sort((a, b) => String(b.name).length - String(a.name).length);
+    for (const c of pool) {
+      const nm = String(c.name).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp('(?:^|[\\n，,。；;\\s（(])' + nm + '\\s*(?:[:：]|说|道|问|答|喊|轻声|低声|笑着|大声)');
+      if (re.test(text)) return c;
+    }
+    return null;
+  },
   speakerName(doc, s) {
     if (this.isProcess(doc)) return '旁白'; // 商品过程模式无人出镜，台词一律旁白
-    const chars = doc.characters || [];
-    const sp = s && s.speaker ? chars.find(c => c.id === s.speaker) : null;
+    const sp = this.resolveSpeaker(doc, s);
     if (sp) return sp.name || '角色';
     const cast = this.shotCast(doc, s);
-    return (cast[0] && cast[0].name) || (chars[0] && chars[0].name) || (doc.character && doc.character.name) || '主播';
+    if (cast.length === 1) return cast[0].name || '角色'; // 单人出场无歧义
+    return '未指定说话人';
   },
   /* ---------- 配音 skill：音色 / 情绪 / 环境音组装 ---------- */
   voiceDesc(name) { const v = this.voiceByName(name); return v ? v.desc : ''; },
@@ -2413,40 +2495,54 @@ const Core = {
     const hit = AMBIENT_DEFAULTS.find(a => a.match.test(scene));
     return hit ? hit.desc : AMBIENT_FALLBACK;
   },
-  /* 本镜音色锚点：已建角色时口播一律归角色（说话人→首位出场角色→主角兜底，含无人出镜的画外口播）；
-   * 过程展示模式与未建角色的项目才用旁白音色；都未设置时退化为通用自然人声，不阻塞生成 */
+  /* 本镜音色锚点：显式 speaker → 台词识别的说话人 → 单人出场镜头唯一角色；
+   * 多角色且未指明说话人时返回 kind:'unknown'（无音色样本、通用自然人声），避免张冠李戴；
+   * 过程展示模式与未建角色的项目用旁白音色；都未设置时退化为通用自然人声，不阻塞生成 */
   shotVoiceAnchor(doc, shot) {
     const chars = doc.characters || [];
     let sp = null;
     if (!this.isProcess(doc)) {
-      sp = shot && shot.speaker ? chars.find(c => c.id === shot.speaker) : null;
-      if (!sp && shot && shot.dialogue) sp = this.shotCast(doc, shot)[0] || chars[0] || null;
+      sp = this.resolveSpeaker(doc, shot);
+      if (!sp && shot && shot.dialogue) {
+        const cast = this.shotCast(doc, shot);
+        if (cast.length === 1) sp = cast[0];
+      }
     }
     if (sp) {
       const v = sp.voice || {};
-      const desc = String(v.desc || '').trim() || this.voiceDesc(v.type);
-      return { who: sp.name || '角色', kind: 'dialogue', type: v.type || '', desc: desc || '自然真实人声，符合角色年龄与性别，真实说话感' };
+      const type = String(v.type || '').trim();
+      const desc = String(v.desc || '').trim() || this.voiceDesc(type);
+      return { who: sp.name || '角色', kind: 'dialogue', type, desc: desc || '自然真实人声，符合角色年龄与性别，真实说话感' };
     }
     const nv = (doc.script && doc.script.narratorVoice) || {};
-    const desc = String(nv.desc || '').trim() || this.voiceDesc(nv.type);
-    return { who: '旁白', kind: 'narration', type: nv.type || '', desc: desc || '自然真实旁白人声，叙事感强，平缓讲述' };
+    const nvType = String(nv.type || '').trim();
+    const nvDesc = String(nv.desc || '').trim() || this.voiceDesc(nvType);
+    if (!this.isProcess(doc) && chars.length > 1) {
+      return { who: '未指定', kind: 'unknown', type: '', desc: nvDesc || '自然真实人声，符合说话人年龄与性别，真实说话感' };
+    }
+    return { who: '旁白', kind: 'narration', type: nvType, desc: nvDesc || '自然真实旁白人声，叙事感强，平缓讲述' };
   },
   /* 本镜完整配音提示词：音色锚点 + 情绪 + 对话/旁白措辞 + 基础模板 + 环境音 + 动作音效 + 自动配乐 + 音量层次 + 负面词
    * 供视频提示词【声音设计】段与导出配音清单共用；无台词镜头返回空串 */
   shotVoicePrompt(doc, shot) {
     if (!shot || !String(shot.dialogue || '').trim()) return '';
     const a = this.shotVoiceAnchor(doc, shot);
-    const parts = [a.desc];
+    const spk = this.isProcess(doc) ? [] : this.shotSpeakers(doc, shot);
+    const parts = [spk.length > 1 ? '本镜为多人轮流对白，各角色分别按各自音色设定发声' : a.desc];
     /* 情绪：通用情绪库 + 所选音色情绪声线表命中项叠加（音色专属变化优先描述） */
     const vEmo = this.voiceEmotionDesc(a.type, shot.emotion);
     const emo = this.emotionDesc(shot.emotion);
     const merged = [vEmo, emo].filter(Boolean).join('；');
     if (merged) parts.push('本镜情绪：' + merged);
-    if (a.kind === 'dialogue') {
+    if (spk.length > 1) {
+      parts.push('本镜多人轮流对白：' + spk.map(c => '「' + (c.name || '角色') + '」用' + ((c.voice && c.voice.type) || '符合其年龄性别的自然人声')).join('、')
+        + '；说话人切换时声线同步切换，各角色年龄与音色严格区分，不混用同一声线，非当前说话人只做聆听与反应、不张嘴');
+    } else if (a.kind === 'dialogue') {
+      /* 单人说话：同场其他角色只做文字声线提示，不下发音频参考（避免串味） */
       const others = this.shotCast(doc, shot).filter(c => c && (c.name || '角色') !== a.who && c.voice && c.voice.type && c.voice.type !== a.type);
-      if (others.length) parts.push('同场其他角色声线：' + others.map(c => '「' + (c.name || '角色') + '」用' + c.voice.type).join('、'));
+      if (others.length) parts.push('同场其他角色声线：' + others.map(c => '「' + (c.name || '角色') + '」用' + c.voice.type).join('、') + '，本镜仅主说话人开口，其他角色不张嘴');
     }
-    parts.push(a.kind === 'dialogue' ? '像真人面对面说话，不是念稿子' : '叙事感强，平缓讲述故事');
+    parts.push(a.kind === 'dialogue' ? '像真人面对面说话，不是念稿子' : a.kind === 'narration' ? '叙事感强，平缓讲述故事' : '自然口语，符合画面人物年龄与性别');
     parts.push(VOICE_BASE);
     parts.push('环境音：' + this.ambientFor(shot) + '，环境音真实持续、清晰可辨，音量低于人声');
     parts.push(SFX_BASE);
