@@ -1,5 +1,5 @@
 /* core.js — AI 视频工坊
- * 存储层：online-only —— 业务数据全部存 Cloudflare D1，浏览器零业务数据持久化（项目保存点击立即返回、后台落库，失败自动重试＋关页同步兜底；读走页面会话级内存缓存，同键同页只查一次，刷新重拉最新）
+ * 存储层：online-only —— 业务数据全部存 Cloudflare D1，浏览器零业务数据持久化（项目保存点击立即返回、后台落库，失败自动重试＋关页 keepalive 兜底；读走页面会话级内存缓存，同键同页只查一次，刷新重拉最新）
  * 口径：图片/视频生成成功后自动转存 R2（经 Worker），D1 只存永久 URL；
  *       未启用云端时退化为只存返回 URL（临时链接），转存失败保留原 URL 可一键补转存
  */
@@ -139,7 +139,7 @@ function freshPrefs() {
  * 提速（用户 2026-12-23 确认）：页面会话级内存读缓存——同一页内同键只查一次 D1，写成功同步更新缓存；
  * D1 仍是唯一数据源，刷新/换页即重拉最新，缓存不落 localStorage。
  * 1) 读走 NB.get（内存命中 0 网络）；项目保存走 SaveQ 乐观写入：点击立即返回、后台异步落库，
- *    瞬时失败自动重试、关页同步兜底；跨页陈旧写回守卫由 Worker 条件写入执行（expectUpdatedAt/guard，陈旧 409）；
+ *    瞬时失败自动重试、关页 fetch keepalive 兜底；跨页陈旧写回守卫由 Worker 条件写入执行（expectUpdatedAt/guard，陈旧 409）；
  * 2) localStorage 仅保留非业务数据：alien:cloud 连接配置（服务端拒收该键）、登录口令、诊断日志；
  * 3) 图片/视频仍只存 URL；断网时读失败，写保留内存队列自动重试，无离线持久化兜底。
  */
@@ -197,7 +197,7 @@ const Cloud = {
 };
 /* 在线存储写入层：core / 页面所有业务写入统一走这里（alien:cloud 除外）。
  * 无守卫单键写（设置页 prefs / index 等配置）走乐观写入：先更新页内缓存立即返回，SaveQ 后台落库 +
- * 瞬时失败退避重试 + 关页同步兜底（与项目保存同一队列）；带陈旧守卫的条件写保持同步立即落库。 */
+ * 瞬时失败退避重试 + 关页 fetch keepalive 兜底（与项目保存同一队列）；带陈旧守卫的条件写保持同步立即落库。 */
 const Store = {
   set(key, value, expectUpdatedAt) {
     if (key === CLOUD_KEY) { saveCloudCfg(JSON.parse(value)); return; }
@@ -213,9 +213,11 @@ const Store = {
   },
   pendingCount() { return SaveQ.pendingCount(); },
   async flush() { await SaveQ.flush(); },      // 异步补传待落库写入（切后台 / 清理前调用）
-  flushSync() { SaveQ.flushSync(); }           // 关页兜底：同步 XHR 立即落库
+  flushSync() { SaveQ.flushSync(); },          // 页面存活时的同步落库（删除项目前等，pagehide 阶段自动转 keepalive）
+  flushKeepalive() { SaveQ.flushKeepalive(); } // 关页兜底：fetch keepalive（Chrome 已禁止 pagehide 同步 XHR）
 };
-/* 同步请求：仅用于启动引导与关页兜底（业务写入一律异步，不阻塞交互） */
+/* 同步请求：仅用于页面存活期间的业务读写原语（业务写入一律异步，不阻塞交互）；
+ * pagehide 阶段严禁调用（Chrome 已废弃卸载阶段同步 XHR，见 chromestatus 4664843055398912） */
 function cloudSyncRequest(method, path, body) {
   const cfg = cloudCfg();
   const base = cloudBase(cfg);
@@ -280,7 +282,7 @@ const SC = {
 };
 /* ========== Online-only 存储层：业务数据只存云端 D1，浏览器零持久化 ==========
  * NB 提供同步读写原语（set/setMany 立即提交、get 走页内缓存）；项目保存另经 SaveQ 乐观写入：
- * 点击立即返回、后台异步落库，瞬时失败自动重试、关页同步兜底（队列仅存内存，不落 localStorage）。
+ * 点击立即返回、后台异步落库，瞬时失败自动重试、关页 keepalive 兜底（队列仅存内存，不落 localStorage）。
  * 读走页面会话级内存缓存（同键同页只查一次 D1，写成功同步更新缓存，刷新/换页重拉最新）。
  * 跨标签页陈旧写回守卫由 Worker 条件写入执行：写请求带 expectUpdatedAt/guard，服务端在写入流程内比对，陈旧返回 409。
  * 浏览器 localStorage 仅保留非业务数据：alien:cloud（连接配置，含口令，服务端拒收该键）、
@@ -432,7 +434,7 @@ const NB = {
  * - 瞬时故障（断网 / 超时 / 5xx / 429）：修改保留在内存队列，指数退避自动重试，状态徽章提示「待落库」，恢复后自动补传；
  * - 版本冲突 409（其他标签页已更新）：丢弃该写入并回退页内缓存，本页标记冲突，刷新前拒绝再写（与旧同步守卫体验一致），绝不覆盖别人的新数据；
  * - 其他 4xx（口令错误 / 数据非法等）：丢弃该写入并明确报错，修改仍在页面内存，修复后重新保存即可；
- * - 关页 / 跳转：pagehide 用同步 XHR 兜底把队列立即落库；崩溃 / 断电等极端情况未落库的最后一次编辑会丢失（窗口通常 <1 秒）。
+ * - 关页 / 跳转：pagehide 用 fetch keepalive 兜底把仍待落库的队列补传（浏览器禁止卸载阶段同步 XHR，且 keepalive 请求体上限约 64KB，超大项目依赖点击后立即发起的异步提交）；崩溃 / 断电等极端情况未落库的最后一次编辑会丢失（窗口通常 <1 秒）。
  * 队列仅存内存，不落 localStorage（业务数据不进浏览器存储的口径不变）。同项目多次保存自动合并只留最新。 */
 const SAVE_STALE_MSG = '项目已在其他页面更新，请刷新本页后再操作，避免覆盖新数据';
 const SaveQ = {
@@ -540,8 +542,9 @@ const SaveQ = {
   },
   /* 异步补传（切后台 / 清理前调用）：触发并等待本轮提交；瞬时失败会保留队列交由退避重试 */
   async flush() { if (this._timer) { clearTimeout(this._timer); this._timer = 0; } await this._run(); },
-  /* 关页兜底：同步 XHR 立即把队列落库（浏览器允许 pagehide 阶段同步请求） */
+  /* 页面存活时的同步落库（删除项目前等）：pagehide 阶段严禁同步 XHR，自动转 fetch keepalive */
   flushSync() {
+    if (typeof window !== 'undefined' && window.__pageHiding) { this.flushKeepalive(); return; }
     if (this._timer) { clearTimeout(this._timer); this._timer = 0; }
     for (const job of [...this._jobs.values()]) {
       const single = !!job.single;
@@ -566,6 +569,45 @@ const SaveQ = {
         } else {
           cloudNoteError('保存', '关页兜底写入失败（修改未落库）：' + e.message, job.id);
         }
+      }
+    }
+  },
+  /* 关页兜底：Chrome 已禁止 pagehide / unload 阶段的同步 XHR（chromestatus 4664843055398912），
+   * 改用 fetch(..., { keepalive: true })，页面卸载后请求仍可继续完成；
+   * keepalive 请求体上限约 64KB（按 UTF-8 字节计），超大项目依赖点击保存后立即发起的异步提交，
+   * 不强行发送以免触发浏览器报错。带 guard 时若与正在飞的异步提交先后落库，409 视为已成功。 */
+  flushKeepalive() {
+    if (this._timer) { clearTimeout(this._timer); this._timer = 0; }
+    const cfg = cloudCfg(), base = cloudBase(cfg);
+    if (!base) return;
+    for (const job of [...this._jobs.values()]) {
+      const single = !!job.single;
+      const projKey = 'alien:project:' + job.id;
+      const seen = single ? null : Core._seen[job.id];
+      const body = { items: job.items };
+      if (seen != null) body.guard = { key: projKey, expectUpdatedAt: seen };
+      let payload;
+      try { payload = JSON.stringify(body); } catch (e) { continue; }
+      const bytes = typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(payload).length : payload.length;
+      if (bytes > 60000) {
+        cloudNoteError('保存', '关页未补传：修改体积 ' + bytes + ' 字节超过浏览器 keepalive 上限（依赖点击后的异步提交）', job.id);
+        continue;
+      }
+      try {
+        fetch(base + '/api/kv/bulk', {
+          method: 'POST', headers: cloudHeaders(cfg, true), body: payload, keepalive: true
+        }).then(res => {
+          if (this._jobs.get(job.id) !== job) return;
+          if (res.ok) {
+            if (!single) Core._seen[job.id] = job.updatedAt;
+            this._jobs.delete(job.id);
+            this._chip();
+          } else if (res.status !== 409) {
+            cloudNoteError('保存', '关页 keepalive 补传失败：HTTP ' + res.status, job.id);
+          }
+        }).catch(() => { /* 页面卸载中回调可能不执行；不误报同步 XHR 失败 */ });
+      } catch (e) {
+        cloudNoteError('保存', '关页 keepalive 未发出：' + e.message, job.id);
       }
     }
   },
@@ -1780,7 +1822,7 @@ const Core = {
     if (doc.archived && !force) throw new Error('项目已归档（只读）：如需修改请先在列表取消归档');
     // 点击立即返回、后台落库（乐观写入）：先更新页内缓存并入队，SaveQ 异步提交 D1，不阻塞 UI。
     // 跨页陈旧写回守卫仍由 Worker 条件写入执行（提交时带 expectUpdatedAt/guard，陈旧回 409）。
-    // 失败分级：瞬时故障自动重试；409 冲突本页刷新前拒绝再写；其他 4xx 明确报错；关页同步兜底落库。
+    // 失败分级：瞬时故障自动重试；409 冲突本页刷新前拒绝再写；其他 4xx 明确报错；关页 keepalive 兜底补传。
     const key = 'alien:project:' + doc.id;
     if (SaveQ._conflict[doc.id]) throw new Error(SAVE_STALE_MSG); // 本页已确认版本冲突：刷新前拒绝再写（与旧守卫体验一致）
     // 模式变更审计旧值：只取页内缓存（0 往返）；缓存无记录则跳过本次审计。
@@ -2618,7 +2660,10 @@ cloudBoot();
   } catch (e) { /* 预热失败静默回退：各页照常逐键同步读 */ }
 })();
 if (typeof window !== 'undefined' && window.addEventListener) {
-  window.addEventListener('pagehide', () => { try { Store.flushSync(); } catch (e) { /* 兜底失败已留诊断日志 */ } });
+  window.addEventListener('pagehide', () => {
+    window.__pageHiding = true; // 禁止任何后续同步 XHR 兜底（Chrome 在卸载阶段已禁用）
+    try { Store.flushKeepalive(); } catch (e) { /* 兜底失败已留诊断日志 */ }
+  });
   window.addEventListener('online', () => { try { SaveQ._kick(); } catch (e) { /* 忽略 */ } }); // 网络恢复：立即补传待落库写入
   // 浏览器前进 / 后退会从 bfcache 原样恢复旧页面快照：不重新执行脚本、不重新拉云端，
   // 旧 DOM 与旧内存数据会把已切换的视频模式 / 镜头数等显示回旧值（看似"改了没生效"）。
@@ -2626,7 +2671,7 @@ if (typeof window !== 'undefined' && window.addEventListener) {
   window.addEventListener('pageshow', (ev) => { if (ev.persisted) location.reload(); });
 }
 if (typeof document !== 'undefined' && document.addEventListener) {
-  // 切后台 / 锁屏时尽力异步补传（部分浏览器禁止卸载阶段同步 XHR，这里用异步 fetch 兜底）；回前台立即补传
+  // 切后台 / 锁屏时尽力异步补传（所有现代浏览器已禁止卸载阶段同步 XHR，统一走异步 fetch）；回前台立即补传
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') { try { Store.flush(); } catch (e) { /* 忽略 */ } }
     else { try { SaveQ._kick(); } catch (e) { /* 忽略 */ } }
