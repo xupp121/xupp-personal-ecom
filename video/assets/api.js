@@ -471,6 +471,7 @@ const API = {
       Core.logError('AI对话', 'AI 未返回内容（已自动重试）', JSON.stringify(b).slice(0, 800));
       throw new Error('AI 未返回内容（模型 ' + profile.model + (used != null ? '，仅输出 ' + used + ' token' : '') + '，已自动重试）：多为上游模型/通道异常，请重试或在「配置管理」更换模型');
     }
+    this.lastFinishReason = ch.finish_reason || '';
     if (ch.finish_reason === 'length') Core.logError('AI对话', '输出达到 token 上限被截断（finish_reason=length），本次 max_tokens=' + (payload.max_tokens || '上游默认'), 'model=' + profile.model);
     return String(c).trim();
   },
@@ -545,8 +546,9 @@ const API = {
       Core.logError('JSON解析', 'AI 输出疑似被截断，已自动抢救 ' + salvaged.length + ' 个完整对象（丢弃残缺尾部）', s.slice(-200));
       return salvaged;
     }
-    Core.logError('JSON解析', 'JSON 数组解析失败且无完整对象可抢救', s.slice(start, start + 300));
-    throw new Error('AI 返回的 JSON 数组不完整，请重试');
+    const cut = this.lastFinishReason === 'length';
+    Core.logError('JSON解析', cut ? 'JSON 数组解析失败且无完整对象可抢救（输出达到 token 上限）' : 'JSON 数组解析失败且无完整对象可抢救', s.slice(start, start + 300));
+    throw new Error(cut ? 'AI 输出达到 token 上限被截断，请重试；若仍截断，请减少目标镜头数或每镜分镜段数' : 'AI 返回的 JSON 数组不完整，请重试');
   },
   extractObject(text) {
     const m = String(text).match(/\{[\s\S]*\}/);
@@ -811,15 +813,8 @@ ${factsReq}
     const r = Core.shotCountRange();
     const n = Core.clamp(Math.round(Number(doc.basics.shotCount) || r.def), r.min, r.max);
     const segMax = Core.segMax(doc);
-    const countReq = `目标镜头数：${n} 个（用户设定，必须严格输出 ${n} 个镜头，不多不少）。这里「镜头」=最终单独调用一次视频模型生成的连续视频片段。每个镜头时长在 ${Core.SHOT_DUR_MIN}-${Core.SHOT_DUR_MAX} 秒内由你按文案叙事需要分配，各镜头 duration 之和应接近 ${t} 秒；镜头数少时单镜可以很长（如 30 秒、60 秒），靠镜内多分几段分镜编排把内容讲完整，严禁为缩短单镜而压缩总时长或删减剧情。每个镜头内部再按文案拆成若干「分镜编排」分段（segments）：**每个镜头最多 ${segMax} 段、最少 ${Core.SEG_MIN} 段，具体几段由你按该镜内容节拍自己定**，内容简单可 1 段，长镜头按节拍分到上限 ${segMax} 段为止、绝不超过 ${segMax} 段；各段带相对本镜头的时间轴 start/end（秒），从 0 起连续覆盖到镜头时长、不留缝不重叠；分段是同一连续视频内的调度节拍，用镜头内运镜/人物调度/焦点转移衔接，除非场景转换必要不硬切。每段内部还要按 1–2 秒拆成逐拍画面节拍（beats），详见下文红线。`;
-    const beatReq = `【段内 1–2 秒画面节拍（红线）】一个分镜编排段可能 5–10 秒，绝不能只写一句整段的画面描述。每个段的 beats 数组必须按 1–2 秒一拍覆盖该段全程（例：7 秒段 → 0–2 / 2–4 / 4–6 / 6–7 共 4 拍；每拍 start/end 为相对本镜头秒数，从段 start 起连续覆盖到段 end，不留缝不重叠，每拍时长 1–2 秒）。每拍必须写清：
-- scene：该 1–2 秒的具体画面描述（主体动作起点→过程→落点、可见变化与物件交互，≤40 字，禁止把整段 5–10 秒笼统写成一句）；
-- shotSize：该拍景别中文全名（英文缩写），如：特写（CU）、近景（MS）、中景（MS）、全景（FS）；
-- camera：该拍机位与运镜，中文名称（英文）+起幅→运动路径与速度→落幅，固定镜头写明观察对象与观看目的，≤35 字；
-- lighting：该拍光影（真实光源/方向/色温/硬柔），随空间固定，相邻拍不得重置灯位；
-- dialogue：该 1–2 秒对应的口播/旁白片段，无口播给空字符串，各拍 dialogue 顺序拼接必须等于该段 dialogue 原文，不增删改写台词；
-- key：该段选 1 拍标 true（作为第七步分镜图定格的关键帧），其余标 false。
-拍与拍之间动作/视线/机位/道具位置连续承接，不硬切、不复位起手；景别与机位按叙事目的有动机地变化，不整段一个景别到底，也不为凑技法每拍乱换。段级 scene/shotSize/camera 填该段总览（取关键拍或概括），供摘要与分镜图口径使用。`;
+    const countReq = `目标镜头数：${n} 个（用户设定，必须严格输出 ${n} 个镜头，不多不少）。这里「镜头」=最终单独调用一次视频模型生成的连续视频片段。每个镜头时长在 ${Core.SHOT_DUR_MIN}-${Core.SHOT_DUR_MAX} 秒内由你按文案叙事需要分配，各镜头 duration 之和应接近 ${t} 秒；镜头数少时单镜可以很长（如 30 秒、60 秒），靠镜内多分几段分镜编排把内容讲完整，严禁为缩短单镜而压缩总时长或删减剧情。每个镜头内部再按文案拆成若干「分镜编排」分段（segments）：**每个镜头最多 ${segMax} 段、最少 ${Core.SEG_MIN} 段，具体几段由你按该镜内容节拍自己定**，内容简单可 1 段，长镜头按节拍分到上限 ${segMax} 段为止、绝不超过 ${segMax} 段；各段带相对本镜头的时间轴 start/end（秒），从 0 起连续覆盖到镜头时长、不留缝不重叠；分段是同一连续视频内的调度节拍，用镜头内运镜/人物调度/焦点转移衔接，除非场景转换必要不硬切。段内 1–2 秒逐拍画面节拍由后续单独步骤细化，本步不要输出 beats 字段。`;
+    const compactReq = `【输出精简红线（防止超 token 截断）】只输出镜头与段级信息，不要输出 beats 字段、不要输出解释文字。每段字段严格控字：scene ≤ 48 字（写该段最关键的动作与画面，后续会再细拆 1–2 秒逐拍）、camera ≤ 40 字、lighting ≤ 22 字、transition ≤ 22 字、ambient ≤ 18 字、shotSize 用「中文全名（缩写）」固定写法；dialogue 照抄剧本原文不增删。`;
     const actionReq = '复杂动作用同一镜头内连续动作序列表达（起点→过程→结束），分镜编排按叙事节拍切分时间轴而非为拆而拆';
     const contReq = process ? '注意工艺动作的连续性、手部与工具/道具的空间关系' : '注意人物视线方向与轴线关系、走位和动作连续性';
     const sceneDesc = process ? '画面描述（含工艺动作/手部操作/动作起点与过程/前中背景与道具，无人出镜）' : '画面描述（含人物位置/动作起点与过程/表情/前中背景与道具）';
@@ -837,7 +832,7 @@ ${factsReq}
     const appendixReq = briefParts.length
       ? '\n【剧本设定附录（导演参考）】' + briefParts.join('\n') + '\n附录使用规则：场景设定落实到各分镜的场景/光影/道具；关键动作融入对应分镜的 scene 画面描述；音效氛围参考写入 ambient 并辅助 emotion 与情绪转折卡点（配乐仍由系统统一注入，不要单独写音乐字段）；结尾设计落实到最后一个镜头的落幅画面。台词、剧情因果与结果一律以口播正文为准，严禁因附录新增台词、剧情或改变事实。'
       : '';
-    return `你现在是一名专业影视导演、摄影指导和分镜师。请把以下${knowledge ? '科普' : '带货'}短视频剧本转换成三层导演分镜脚本：先按用户设定的镜头数把剧本分成若干「镜头」（每个镜头=一次视频生成产出的连续片段，时长由你按文案分配），再在每个镜头内按文案节拍拆成若干「分镜编排」分段（数量由你按内容定），最后把每段内部按 1–2 秒拆成逐拍画面节拍（beats），逐拍写明画面描述、景别、机位/运镜，用摄影机语言讲述故事，而不是简单把文字切成镜头。
+    return `你现在是一名专业影视导演、摄影指导和分镜师。请把以下${knowledge ? '科普' : '带货'}短视频剧本转换成两层导演分镜脚本：先按用户设定的镜头数把剧本分成若干「镜头」（每个镜头=一次视频生成产出的连续片段，时长由你按文案分配），再在每个镜头内按文案节拍拆成若干「分镜编排」分段（数量由你按内容定），用摄影机语言讲述故事，而不是简单把文字切成镜头。
 总时长约 ${t} 秒，画幅 ${doc.basics.ratio}，视觉风格 ${Core.stylePrompt(doc.basics.style)}。${countReq}
 ${CINE_TERMS}
 【分镜设计要求】每段分镜编排必须有叙事目的，先定观众此刻要看懂什么（哪项动作/证据/关系变化）再选景别机位，不按说话人逐句正反打；景别要有变化，重要情绪给特写，重要动作保证空间关系清晰；固定与运动并重：固定镜头须写明观察对象与观看目的，运动镜头写明起幅→运动→落幅，不要把所有运动缩水成一个慢推，不为凑技法加无意义晃动环绕；${actionReq}；${contReq}。
@@ -846,8 +841,23 @@ ${CINE_TERMS}
 ${charReq}${appendixReq}
 【声音设计要求】每段有台词的分镜给出 emotion：从 愤怒/哭泣委屈/惊恐慌张/冷笑不屑/疲惫绝望/激昂热血 中选 1 个最贴合剧情的核心情绪，平静台词给空字符串，不要堆砌多个情绪；ambient 给贴合该段画面场景的环境音描述（如：厨房轻微烹饪与器物声、街道远处车流与风声、室内生活底噪），可留空由系统按画面自动匹配；画面动作与物体交互的同步音效由系统在【声音设计】统一要求，无需单独字段；情绪配乐由系统按体裁/情绪/对白密度自动注入【声音设计】（全片统一音色、纯器乐、对白避让），你只需在 scene/transition 标明情绪转折与反转爆点以便卡点，不要单独写音乐字段。
 【分段数量红线】每个镜头的 segments 数组长度必须在 ${Core.SEG_MIN}-${segMax} 之间，绝不超过 ${segMax} 段；长镜头宁可每段时长长一些，也不要多分超出上限的段。
-${beatReq}
-只输出 JSON 数组，格式 [{"duration":镜头总秒数,"characters":["出场角色名"],"speaker":"说话人角色名"${stageField},"segments":[{"start":0,"end":10,"dialogue":"口播台词","scene":"本段总览画面（${sceneDesc}）","shotSize":"本段总览景别中文全名（英文缩写），如：中景（MS）","camera":"本段总览机位与运镜：中文名称（英文）+起幅→运动路径速度→落幅；固定镜头写主体与观察目的，30-60字","lighting":"光影设计（真实光源/位置方向/色温/硬柔/氛围，灯位随空间固定）","transition":"上一段末态→本段开场的承接与切点","emotion":"台词情绪","ambient":"环境音描述","beats":[{"start":0,"end":2,"scene":"该1-2秒的具体画面描述","shotSize":"特写（CU）","camera":"机位与运镜：中文名称（英文）+起幅→运动路径与速度→落幅","lighting":"该拍光影","dialogue":"该拍口播片段","key":true}]}]}]，不要其他文字。剧本：\n${doc.script.text}`;
+${compactReq}
+只输出 JSON 数组，格式 [{"duration":镜头总秒数,"characters":["出场角色名"],"speaker":"说话人角色名"${stageField},"segments":[{"start":0,"end":10,"dialogue":"口播台词","scene":"${sceneDesc}","shotSize":"景别中文全名（英文缩写），如：中景（MS）","camera":"机位与运镜：中文名称（英文）+起幅→路径→落幅","lighting":"光影（真实光源/方向/色温/硬柔，灯位固定）","transition":"上一段末态→本段开场的承接与切点","emotion":"台词情绪","ambient":"环境音描述"}]}]，不要其他文字。剧本：\n${doc.script.text}`;
+  },
+  /* 两阶段拆分的第二阶段：单镜头逐段生成 1–2 秒画面节拍（只输出画面/景别/机位运镜/台词片段/关键帧，
+   * start/end 由 Core.splitBeats 按 1–2 秒自动分配，显著降低单次输出 token，避免上游 max_tokens 截断） */
+  beatsPrompt(doc, shot) {
+    const segs = (shot && Array.isArray(shot.segments) ? shot.segments : []).filter(g => g);
+    const list = segs.map(g => ({ id: g.id, start: g.start, end: g.end, dialogue: String(g.dialogue || '').trim(), scene: String(g.scene || '').trim(), shotSize: String(g.shotSize || '').trim(), camera: String(g.camera || '').trim(), lighting: String(g.lighting || '').trim() }));
+    const speaker = Core.isProcess(doc) ? '旁白' : (Core.speakerName(doc, shot) || '角色口播');
+    return `你是分镜师。请把镜头 ${shot.id}（${shot.duration} 秒）的每段分镜编排细化为 1–2 秒一拍的画面节拍。
+【硬规则】
+1. 每段 beats 拍数按段时长定：2 秒 1 拍、3 秒 2 拍（2+1）、4 秒 2 拍、5 秒 3 拍（2+2+1）、7 秒 4 拍（2+2+2+1），以此类推，每拍 1–2 秒；只需按顺序列出各拍，不要输出 start/end（系统自动分配 1–2 秒时间轴）。
+2. 每拍字段：scene（该 1–2 秒的具体画面：主体动作起点→过程→落点，≤30 字，禁止笼统复述整段）、shotSize（景别中文全名+英文缩写，如：特写（CU））、camera（机位与运镜：中文名称（英文）+起幅→路径→落幅，固定镜头写观察对象与目的，≤25 字）、dialogue（该拍对应的「${speaker}」台词片段，无口播给空串）、key（该段选 1 拍标 true 作为第七步分镜图定格关键帧，其余 false）。
+3. 每段各拍 dialogue 顺序拼接必须等于该段 dialogue 原文，不增删改写；光影沿用段级，无需每拍重复写。
+4. 拍间动作/视线/机位/道具位置连续承接，不硬切、不复位起手；景别机位按叙事有动机地变化，不整段一个景别到底，也不为凑技法每拍乱换。
+5. 只输出 JSON 数组，格式 [{"segId":"G01","beats":[{"scene":"该拍画面","shotSize":"特写（CU）","camera":"机位与运镜","dialogue":"该拍台词","key":true}]}]，不要其他文字。
+镜头段信息：\n${JSON.stringify(list)}`;
   },
   characterPrompt(doc, char, hasRefs) {
     const c = char || (doc.characters && doc.characters[0]) || doc.character;

@@ -349,7 +349,11 @@ document.getElementById('btn-split').onclick = async (ev) => {
   }
   try {
     UI.busy(btn, true, 'AI 分镜设计中…');
-    const text = await API.aiChat([{ role: 'user', content: API.splitPrompt(doc) }]);
+    /* 两阶段拆分：① 先出镜头+分镜编排段（输出小，显式申请 max_tokens，避免上游默认上限截断）；
+     * ② 再逐镜生成段内 1–2 秒逐拍画面节拍，每镜一次小请求，保证逐拍具体描述不丢。 */
+    const n = Core.clamp(Math.round(Number(doc.basics.shotCount) || Core.shotCountRange().def), Core.shotCountRange().min, Core.shotCountRange().max);
+    const stage1Tokens = Math.min(8192, 1200 + n * Core.segMax(doc) * 220);
+    const text = await API.aiChat([{ role: 'user', content: API.splitPrompt(doc) }], { maxTokens: stage1Tokens });
     const arr = API.extractJSON(text);
     if (!Array.isArray(arr) || !arr.length) throw new Error('AI 未返回有效分镜数组');
     const nameToId = {}; (doc.characters || []).forEach(c => { if (c.name) nameToId[c.name] = c.id; });
@@ -357,6 +361,7 @@ document.getElementById('btn-split').onclick = async (ev) => {
     const process = Core.isProcess(doc);
     const segMax = Core.segMax(doc);
     let overSeg = 0; // AI 返回的超额段数（超过项目配置的每镜上限被截断）
+    let aiHadBeats = false; // 第一阶段是否已直接输出 beats（兼容不遵守精简要求的模型）
     const shots = arr.slice(0, 20).map((x, i) => {
       let ids = process ? [] : (Array.isArray(x.characters) ? x.characters : []).map(nm => nameToId[String(nm).trim()]).filter(Boolean);
       if (!process && !ids.length && !Array.isArray(x.characters)) ids = allIds.slice(); // AI 未给出场角色时默认全部
@@ -365,6 +370,7 @@ document.getElementById('btn-split').onclick = async (ev) => {
       const stage = process ? (PRODUCT_STAGES.some(p => p.key === x.stage) ? x.stage : 'product') : ''; // 过程模式阶段非法时按成品兜底
       const dur = Core.clamp(Math.round(Number(x.duration) || 5), Core.SHOT_DUR_MIN, Core.SHOT_DUR_MAX);
       let segs = (Array.isArray(x.segments) ? x.segments : []).filter(g => g && typeof g === 'object').map((g, gi) => {
+        if (Array.isArray(g.beats) && g.beats.length) aiHadBeats = true;
         const emo = String(g.emotion || '').trim();
         return Core.newSegment(gi + 1, {
           start: Math.max(0, Math.round(Number(g.start) || 0)), end: Math.round(Number(g.end) || 0),
@@ -385,10 +391,51 @@ document.getElementById('btn-split').onclick = async (ev) => {
       Core.syncShotFromSegments(shot); // 派生镜头层台词/画面供语速检查与摘要
       return shot;
     });
+    /* 第二阶段：逐镜细化 1–2 秒画面节拍（单次仅输出一镜的 beats，token 可控，避免上游默认上限截断）。
+     * AI 已直接给 beats 时跳过；某镜失败/截断则本地按段级字段生成 1–2 秒骨架，不中断整个拆分。 */
+    let beatFallback = 0, beatDone = 0;
+    if (aiHadBeats) beatDone = shots.length;
+    else for (let si = 0; si < shots.length; si++) {
+      const sh = shots[si];
+      // 按钮已由 UI.busy 禁用（dataset.old 保存原始内容）：这里只更新文案，避免重复 busy 覆盖原始 HTML
+      btn.innerHTML = '<i data-lucide="loader-2" class="h-4 w-4 animate-spin"></i>AI 逐拍细化中… ' + sh.id + '（' + (si + 1) + '/' + shots.length + '）';
+      try {
+        const raw = await API.aiChat([{ role: 'user', content: API.beatsPrompt(doc, sh) }], { maxTokens: Math.min(4096, 600 + sh.segments.length * 450) });
+        const bArr = API.extractJSON(raw);
+        if (!Array.isArray(bArr) || !bArr.length) throw new Error('AI 未返回节拍数组');
+        const bySeg = {};
+        bArr.forEach(item => { if (item && item.segId) bySeg[String(item.segId).trim()] = Array.isArray(item.beats) ? item.beats : []; });
+        let filled = 0;
+        sh.segments.forEach(g => {
+          const src = bySeg[g.id] || [];
+          if (!src.length) return;
+          const skeleton = Core.splitBeats(g.start, g.end, g);
+          let keyIdx = -1;
+          src.forEach((b, bi) => {
+            if (!b || typeof b !== 'object' || !skeleton[bi]) return;
+            const o = skeleton[bi];
+            o.scene = String(b.scene || '').trim() || o.scene;
+            o.shotSize = String(b.shotSize || '').trim() || o.shotSize;
+            o.camera = String(b.camera || '').trim() || o.camera;
+            o.dialogue = String(b.dialogue || '').trim();
+            if (b.key) keyIdx = bi;
+          });
+          if (keyIdx >= 0) skeleton.forEach((x, i) => { x.key = i === keyIdx; });
+          else skeleton[0].key = true;
+          g.beats = skeleton;
+          filled++;
+        });
+        if (filled) beatDone++; else beatFallback++;
+      } catch (e) {
+        beatFallback++;
+        Core.logError('AI分镜', sh.id + ' 逐拍细化失败，已按段级字段生成 1–2 秒骨架', e.message);
+      }
+    }
     doc = Core.setShots(doc, shots);
     render(); UI.stepper(doc, 5);
     const beatTotal = shots.reduce((a, s) => a + s.segments.reduce((x, g) => x + Core.beatsOf(g).length, 0), 0);
     UI.toast('已生成 ' + shots.length + ' 个镜头（每个镜头 = 1 段视频），共 ' + shots.reduce((a, s) => a + s.segments.length, 0) + ' 段分镜编排、' + beatTotal + ' 个 1–2 秒画面节拍（每镜最多 ' + segMax + ' 段），请核对时长与内容', 'success');
+    if (beatFallback) UI.toast('有 ' + beatFallback + ' 镜逐拍细化未成功，已按段级字段生成 1–2 秒骨架，可在分镜编排页点「按 1–2 秒重拆」或手动补充', 'error');
     if (overSeg) UI.toast('AI 有 ' + overSeg + ' 段超出每镜头 ' + segMax + ' 段上限，已自动截断，请核对镜头内容是否完整', 'error');
   } catch (e) { UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
 };
