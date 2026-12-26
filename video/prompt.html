@@ -73,7 +73,7 @@ let sid = params.get('shot') || (doc && doc.shots.length ? doc.shots[0].id : '')
 function shot() { return Core.shotById(doc, sid); }
 function pageUrl(id) { return 'prompt.html?id=' + encodeURIComponent(doc.id) + '&shot=' + id; }
 const v2 = () => true; // 接口统一 v2：@图片N / @音频N 引用始终启用（v1 veo/omni 老接口已移除）
-/* 长度预警用本镜生效模型的 maxPromptChars（镜头单独选 > 项目默认），与第 8 步提交时压缩口径一致；未配置时 API 用默认 3800 */
+/* 长度预警用本镜生效模型的 maxPromptChars（镜头单独选 > 项目默认），与第 8 步提交时压缩口径一致；未配置时 API 用默认 9500 */
 function shotPromptLimit(s) {
   const id = (s && s.video && s.video.model) || (doc.generation && doc.generation.videoModel) || '';
   const m = Core.videoModelMeta(id);

@@ -110,6 +110,7 @@
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">单镜最长时长（秒）*</span><input id="mf-maxDur" type="number" min="1" step="1" value="15" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-maxdur-input"></label>
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">参考图数量上限（0 = 未注明不限制）</span><input id="mf-maxImages" type="number" min="0" step="1" value="0" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-maximages-input"></label>
         <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">音频数量上限（0 = 不支持；&gt;0 时生成随提示词下发说话人音色样本作 @音频N 参考）</span><input id="mf-maxAudios" type="number" min="0" step="1" value="0" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-maxaudios-input"></label>
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">提示词字符上限（0 = 用默认 9500；按该模型真实上限填）</span><input id="mf-maxPromptChars" type="number" min="0" step="100" value="0" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-maxpromptchars-input"></label>
           <label class="flex items-center gap-2 pt-5 text-xs text-slate-600" data-name="mf-reqimg-label"><input id="mf-reqImg" type="checkbox" class="h-4 w-4 rounded border-slate-300" data-name="mf-reqimg-checkbox">仅支持图生视频（必须带参考图）</label>
           <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">API Key（可选；留空 = 使用「视频生成」启用配置的 Key）</span><input id="mf-apiKey" type="password" placeholder="sk-...（该模型走独立分组 Key 时填写，提交与查询都用这把 Key）" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-apikey-input"></label>
           <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">备注（可选，显示在生成页模型提示）</span><input id="mf-note" type="text" placeholder="如：720p，最多 7 张参考图，支持文生视频" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-note-input"></label>
@@ -582,10 +583,11 @@ function renderModels() {
         m.minDuration + '-' + m.maxDuration + 's',
         m.maxImages ? '参考图 ≤' + m.maxImages + ' 张' : '图数未注明',
         m.maxAudios ? '音频 ≤' + m.maxAudios + ' 个' : '不支持音频',
-        m.requiresImage ? '仅图生视频' : '文/图生视频'
+        m.requiresImage ? '仅图生视频' : '文/图生视频',
+        m.maxPromptChars ? '提示词 ≤' + m.maxPromptChars + ' 字' : ''
       ];
       if (m.apiKey) facts.push('独立 Key');
-      const factsTxt = facts.join(' · ');
+      const factsTxt = facts.filter(Boolean).join(' · ');
       const editing = formOpen && modelEditId === m.id;
       return '<div class="flex items-center gap-2 rounded-lg border px-3 py-2 ' + (editing ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 bg-white') + '" data-name="model-row" data-mrow="' + Core.esc(m.id) + '"' + (m.note ? ' title="' + Core.esc(m.note) + '"' : '') + '>' +
         '<div class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2">' +
@@ -624,6 +626,7 @@ function openModelForm(id) {
   document.getElementById('mf-maxDur').value = m ? String(m.maxDuration) : '15';
   document.getElementById('mf-maxImages').value = m ? String(m.maxImages || 0) : '0';
   document.getElementById('mf-maxAudios').value = m ? String(m.maxAudios || 0) : '0';
+  document.getElementById('mf-maxPromptChars').value = m ? String(m.maxPromptChars || 0) : '0';
   document.getElementById('mf-reqImg').checked = !!(m && m.requiresImage);
   document.getElementById('mf-apiKey').value = m ? (m.apiKey || '') : '';
   document.getElementById('mf-note').value = m ? (m.note || '') : '';
@@ -641,6 +644,7 @@ document.getElementById('mf-save').onclick = () => {
   const maxDur = Math.round(Number(document.getElementById('mf-maxDur').value) || 0);
   const maxImages = Math.round(Number(document.getElementById('mf-maxImages').value) || 0);
   const maxAudios = Math.round(Number(document.getElementById('mf-maxAudios').value) || 0);
+  const maxPromptChars = Math.round(Number(document.getElementById('mf-maxPromptChars').value) || 0);
   const note = document.getElementById('mf-note').value.trim();
   if (!id) { UI.toast('模型 ID 必填，且需与 API 模型名完全一致', 'error'); return; }
   if (!isFinite(price) || price < 0) { UI.toast('单价需为 ≥ 0 的数字', 'error'); return; }
@@ -648,9 +652,10 @@ document.getElementById('mf-save').onclick = () => {
   if (maxDur < minDur) { UI.toast('最长时长需 ≥ 最短时长', 'error'); return; }
   if (maxImages < 0) { UI.toast('参考图上限需为 ≥ 0 的整数（0 = 未注明）', 'error'); return; }
   if (maxAudios < 0) { UI.toast('音频上限需为 ≥ 0 的整数（0 = 不支持）', 'error'); return; }
+  if (maxPromptChars < 0 || (maxPromptChars > 0 && maxPromptChars < 500)) { UI.toast('提示词上限需为 0（用默认 9500）或 ≥ 500 的整数', 'error'); return; }
   if (Core.videoModels().some(m => m.id === id && id !== modelEditId)) { UI.toast('模型「' + id + '」已存在，请直接编辑', 'error'); return; }
   if (modelEditId && modelEditId !== id) Core.deleteVideoModel(modelEditId); // 改名 = 删旧存新
-  Core.saveVideoModel({ id, price, billing, minDuration: minDur, maxDuration: maxDur, maxImages, maxAudios, requiresImage: document.getElementById('mf-reqImg').checked, apiKey: document.getElementById('mf-apiKey').value.trim(), note });
+  Core.saveVideoModel({ id, price, billing, minDuration: minDur, maxDuration: maxDur, maxImages, maxAudios, maxPromptChars, requiresImage: document.getElementById('mf-reqImg').checked, apiKey: document.getElementById('mf-apiKey').value.trim(), note });
   document.getElementById('model-form').classList.add('hidden'); modelEditId = null; fill(); UI.toast('模型已保存', 'success');
 };
 

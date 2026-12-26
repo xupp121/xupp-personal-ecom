@@ -27,9 +27,11 @@ const CINE_RULES = `【镜头写作铁律】
 /* JSON 输出防解析失败约束：模型常在字符串值内写未转义英文双引号导致 JSON.parse 失败 */
 const JSON_SAFE = '所有字符串值内如需引用词语一律用中文引号「」，禁止出现未转义的英文双引号；字符串内不要换行。';
 
-/* 视频提示词安全长度上限（字符）：muse 等单段生成模型提示词约 4000 字上限，留余量防尾部约束被截断；
- * 模型管理条目可选 maxPromptChars 字段按模型覆盖（未配置时用本默认值） */
-const PROMPT_CHAR_LIMIT = 3800;
+/* 视频提示词安全长度上限（字符）：上游视频模型提示词上限 10000 字，留约 5% 余量防尾部约束被截断；
+ * 早期按 muse 单段模型约 4000 字上限设为 3800，现已放宽到 10000，故默认值改为 9500。
+ * 模型管理条目可选 maxPromptChars 按模型覆盖（0 / 未配置 = 用本默认值）；压缩只在超限时触发，
+ * 不是每次都精简：未超限的原样提交，逐拍画面/台词/音色明细一字不动。 */
+const PROMPT_CHAR_LIMIT = 9500;
 
 /* 带货口播密度引导：目标时长×3~4 字的实际台词量（不含舞台提示），避免口播过稀疏；用「建议」保留电影感留白弹性，科普不强制 */
 function spokenDensityReq(t, noun) {
@@ -257,17 +259,34 @@ const API = {
       if (r.text.length <= max) return r;
     }
     /* 极端场景：固定块本身就接近上限，仅保留首拍 + 核心约束并裁到上限。
-     * 头部硬截断会砍掉靠后的【声线绑定】行，单独抽出重注入（与 guardPromptLength 非节拍兜底同一口径）。 */
+     * 头部硬截断会砍掉靠后的【声线绑定】行，单独抽出重注入（与 guardPromptLength 非节拍兜底同一口径）；
+     * @图片N/@音频N 说明行在最前，一般不会被截，但重排前也一并抽出锁到最前，保证编号与实际下发顺序不漂移。 */
     const last = build(1, true);
     if (last.text.length <= max) return last;
-    const lockText = last.text.split('\n').filter(l => /^【(声线绑定|分段出镜)】/.test(l)).join('\n');
+    const tailLines = last.text.split('\n');
+    const refText = tailLines.filter(l => /^@(图片|音频)\d+/.test(l)).join('\n');
+    const lockText = tailLines.filter(l => /^【(声线绑定|分段出镜)】/.test(l)).join('\n');
     const negIdx = last.text.lastIndexOf('负面约束：');
     const neg = negIdx > 0 ? last.text.slice(negIdx) : '';
     let head = negIdx > 0 ? last.text.slice(0, negIdx) : last.text;
-    if (lockText) { const locks = new Set(lockText.split('\n')); head = head.split('\n').filter(l => !locks.has(l)).join('\n'); }
-    const fixLen = (lockText ? lockText.length + 1 : 0) + (neg ? neg.length + 1 : 0);
+    const locks = new Set([refText, lockText].filter(Boolean).join('\n').split('\n'));
+    head = head.split('\n').filter(l => !locks.has(l)).join('\n');
+    const fixLen = (refText ? refText.length + 1 : 0) + (lockText ? lockText.length + 1 : 0) + (neg ? neg.length + 1 : 0);
     head = head.slice(0, Math.max(0, max - fixLen));
-    return { text: [head, lockText, neg].filter(Boolean).join('\n').slice(0, max), keptBeats: 1, totalBeats: total };
+    const order = [refText, head, lockText, neg];
+    let outText = order.filter(Boolean).join('\n');
+    if (outText.length > max) {
+      /* 同上：固定块本身就超上限时按关键度整块舍弃，不做字符级硬截（不留下半句负面约束） */
+      const chosen = new Set();
+      let used = 0;
+      for (const blk of [neg, lockText, refText, head]) {
+        if (!blk) continue;
+        const cost = (chosen.size ? 1 : 0) + blk.length;
+        if (used + cost <= max) { chosen.add(blk); used += cost; }
+      }
+      outText = order.filter(b => b && chosen.has(b)).join('\n');
+    }
+    return { text: outText, keptBeats: 1, totalBeats: total };
   },
   /* 提示词长度保护：超过安全上限时按「节拍感知」顺序精简，防止模型端截断尾部约束。
    * 顺序：段级总览/同光影去重 → 配乐/音效/环境音 → 固定话术 → 拍行标签紧凑 → 均匀保拍；
@@ -325,25 +344,39 @@ const API = {
      * 【声线绑定】/【分段出镜】行位置靠后，头部截断会砍掉，必须单独抽出并注入，
      * 否则压缩后多角色无逐人声线依据、无逐段出镜依据。 */
     const anchorLine = anchor0 ? '【配乐锚点】Global Sonic Anchor: ' + anchor0 + '；' + avoid0 + '；purely instrumental, no vocals, no singing, no lyrics, no spoken word。' : '';
-    const lockText = text.split('\n').filter(l => /^【(声线绑定|分段出镜)】/.test(l)).join('\n');
+    const lines = text.split('\n');
+    const refText = lines.filter(l => /^@(图片|音频)\d+/.test(l)).join('\n');
+    const lockText = lines.filter(l => /^【(声线绑定|分段出镜)】/.test(l)).join('\n');
     const ni = text.lastIndexOf('负面约束：');
     const neg = ni > 0 ? text.slice(ni) : '';
     let head = ni > 0 ? text.slice(0, ni) : text;
-    if (lockText) { const locks = new Set(lockText.split('\n')); head = head.split('\n').filter(l => !locks.has(l)).join('\n'); }
-    const fixedLen = (anchorLine ? anchorLine.length + 1 : 0) + (lockText ? lockText.length + 1 : 0);
+    const locks = new Set([refText, lockText].filter(Boolean).join('\n').split('\n'));
+    head = head.split('\n').filter(l => !locks.has(l)).join('\n');
+    const fixedLen = (anchorLine ? anchorLine.length + 1 : 0) + (refText ? refText.length + 1 : 0) + (lockText ? lockText.length + 1 : 0);
     const budget = max - neg.length - 1 - fixedLen;
     if (budget > 100) {
       head = head.slice(0, budget);
       const cut = head.lastIndexOf('。');
       if (cut > 100) head = head.slice(0, cut + 1);
-      const parts = [head];
+      const parts = [];
+      if (refText) parts.push(refText);
+      parts.push(head);
       if (lockText) parts.push(lockText);
       if (anchorLine && !head.includes(anchor0)) parts.push(anchorLine);
       if (neg) parts.push(neg);
       text = parts.join('\n');
     } else {
-      text = (lockText ? lockText + '\n' : '') + (anchorLine ? anchorLine + '\n' : '') + neg;
-      if (text.length > max) text = text.slice(0, max);
+      /* 极限（上限被配到极小）：正文全舍，按关键度整块装载 负面约束 > 声线/分段绑定 > @图片N/@音频N 编号 > 配乐锚点。
+       * 装不下就整块舍弃，绝不做字符级硬截——被截半句的「负面约束」比没有更会误导模型。
+       * 输出仍按提示词原位置顺序排（编号说明在最前、约束在最后）。 */
+      const chosen = new Set();
+      let used = 0;
+      for (const blk of [neg, lockText, refText, anchorLine]) {
+        if (!blk) continue;
+        const cost = (chosen.size ? 1 : 0) + blk.length;
+        if (used + cost <= max) { chosen.add(blk); used += cost; }
+      }
+      text = [refText, lockText, anchorLine, neg].filter(b => b && chosen.has(b)).join('\n');
     }
     record('按句截断兜底', text);
     if (!quiet) console.warn('[prompt] 长度保护兜底：' + orig + '→' + text.length + ' 字符（精简后仍超限，已按句截断并保留负面约束），建议减少分镜段数或缩短台词');
