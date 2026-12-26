@@ -1,6 +1,6 @@
 /**
  * d1-import.mjs — 把导出的 JSON 备份直接初始化进 Cloudflare D1（备用通道）
- * 主通道是应用内「设置 → 数据与诊断 → 启用并上传本机数据」；本脚本适合已有导出文件的场景。
+ * 主通道是登录驾驶舱后自动同源同步 D1；本脚本适合已有导出文件、需要直接灌库的场景。
  *
  * 用法（Node 18+，无第三方依赖）：
  *   node tools/d1-import.mjs --file <json> --worker <https://xxx.workers.dev> --token <ACCESS_TOKEN> [--dry-run]
@@ -72,5 +72,5 @@ async function post(path, body) {
     done += batch.length;
     console.log('✓ 已写入 ' + done + '/' + items.length);
   }
-  console.log('✅ 导入完成。打开应用 → 设置 → 数据与诊断 → 填同样地址口令 → 「连接已有云端数据」即可使用。');
+  console.log('✅ 导入完成。登录驾驶舱后打开 /video/list.html，会自动从 D1 读取最新数据。');
 })().catch(e => fail(e.message));

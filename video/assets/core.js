@@ -417,11 +417,21 @@ const NB = {
     return this._allCache.map(it => ({ key: it.key, value: it.value }));
   },
   /* 清空云端全部业务数据（保留 alien:cloud 连接配置，服务端本就拒收）；破坏性操作强制实时全量，不用缓存 */
-  clear() {
+  /* 清空云端全部业务键：异步分批 fetch，不阻塞页面；任一批失败抛错并说明已删条数（已删部分不可回滚）。 */
+  async clear() {
     this._allCache = null;
     const keys = this.all().map(it => it.key).filter(k => k !== CLOUD_KEY);
+    const cfg = cloudCfg(), base = cloudBase(cfg);
+    if (!base) throw new Error('请先登录驾驶舱');
+    let done = 0;
     for (let i = 0; i < keys.length; i += 100) {
-      cloudSyncRequest('POST', '/api/kv/bulk', { items: keys.slice(i, i + 100).map(k => ({ key: k, value: null })) });
+      const batch = keys.slice(i, i + 100);
+      const res = await fetch(base + '/api/kv/bulk', {
+        method: 'POST', headers: cloudHeaders(cfg, true),
+        body: JSON.stringify({ items: batch.map(k => ({ key: k, value: null })) })
+      });
+      if (!res.ok) throw new Error('已删除 ' + done + ' 条后中断：' + cloudErrText(res.status, await res.text()));
+      done += batch.length;
     }
     this.clearCache();
     return keys.length;
@@ -1186,7 +1196,7 @@ const Core = {
   downloadBlob(filename, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
   /* 同源代理下载 R2 媒体：R2 公共开发 URL 默认无 CORS 头，浏览器 fetch 直连会报 Failed to fetch。
    * 走 Worker /api/media/download（同源、带登录口令）取回 blob；非云端或代理失败返回 null，由调用方降级直连 / 新标签页。 */
-  async downloadMediaBlob(url) {
+  async downloadMediaBlob(url, quiet) {
     const src = String(url || '');
     if (!/^https?:\/\//i.test(src)) return null;
     const cfg = cloudCfg();
@@ -1198,11 +1208,27 @@ const Core = {
       if (!res.ok) throw new Error('HTTP ' + res.status);
       return await res.blob();
     } catch (e) {
-      this.logError('media-download', '同源代理下载失败：' + (e && e.message ? e.message : e), { url: src });
+      if (!quiet) this.logError('media-download', '同源代理下载失败：' + (e && e.message ? e.message : e), { url: src });
       return null;
     }
   },
-  speechChars(s) { return String(s || '').replace(/[\s，。！？、；：""''（）,.!?;:'"()\-—…·｜|]/g, '').length; },
+  /* 口播字数是语速红线（≤4.5 字/秒）的依据：先剔除「角色名：」说话人标注与引号，再剔标点。
+   * 传 doc 时只剔除项目真实角色名，避免误删台词里的「注意：」等普通冒号短语；未传 doc 时退化为通用标注剔除。 */
+  speechChars(s, doc) {
+    let t = String(s || '').replace(/[「」『』]/g, '');
+    const names = (doc && Array.isArray(doc.characters) ? doc.characters : [])
+      .filter(c => c && String(c.name || '').trim())
+      .map(c => String(c.name).trim())
+      .sort((a, b) => b.length - a.length);
+    const edge = '[\\s，。！？、；：,.!?;:\\n]';
+    if (names.length) {
+      const esc = names.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+      t = t.replace(new RegExp('(?:^|' + edge + ')(' + esc.join('|') + ')\\s*[:：]', 'g'), '');
+    } else {
+      t = t.replace(new RegExp('(?:^|' + edge + ')[\\u4e00-\\u9fa5A-Za-z·]{1,8}\\s*[:：]', 'g'), '');
+    }
+    return t.replace(/[\s，。！？、；：""''（）,.!?;:'"()\-—…·｜|]/g, '').length;
+  },
   /* 从剧本正文提取真正口播的台词：先去掉（）/() 舞台提示与语气标注，优先取「」内台词；
    * 无引号时去掉行首说话人标注（角色A：/旁白：/姓名：）。供口播字数与语速估算，排除画面/动作/说话人描述 */
   spokenText(s) {
@@ -2023,20 +2049,56 @@ const Core = {
     if (pname && text.indexOf(pname) >= 0) return true;
     return /产品|商品|包装|瓶|罐|膏|盒|瓶身|瓶盖|开盖|拧开|倒出|舀|冲泡|泡水|服用|口服|品尝|口感|涂抹|喷|成品|装瓶|特写|展示|拿起|端起|举起|吃|喝|嚼|吞/.test(text);
   },
+  /* 段级实际出场角色（分镜图逐段生成）：从本镜出场角色里，按该段画面/台词推断本段真正入画的人。
+   * 避免镜头设了 2 人时每一段都下发 2 张定妆图并要求「出镜角色：A、B」——某段只拍妈妈特写时
+   * 不该把女儿塞进画面，否则更容易同脸或出现多余人物。
+   * 判定顺序：段显式 characterIds → 段画面/台词点名的角色或共同出镜词 → 段唯一说话人 → 单人出场 → 镜头全部出场。 */
+  segCast(doc, shot, seg) {
+    if (!doc || this.isProcess(doc)) return [];
+    const all = this.shotCast(doc, shot);
+    if (all.length <= 1) return all;
+    const g = seg || {};
+    if (Array.isArray(g.characterIds) && g.characterIds.length) {
+      const picked = all.filter(c => g.characterIds.includes(c.id));
+      if (picked.length) return picked;
+    }
+    const beatText = this.beatsOf(g).map(b => String(b.scene || '').trim()).filter(Boolean).join(' ');
+    const text = [g.scene, g.dialogue, beatText].filter(Boolean).join(' ');
+    const lines = this.parseDialogue(doc, g.dialogue);
+    const who = new Set(lines.filter(x => x.who).map(x => x.who));
+    let named = all.filter(c => c.name && (text.includes(c.name) || who.has(c.name)));
+    // 长名优先：避免「妈妈」被「妈妈的朋友」这类长名误命中
+    const ns = named.map(c => c.name);
+    named = named.filter(c => !ns.some(o => o !== c.name && o.includes(c.name) && !who.has(c.name)));
+    if (named.length > 1 || /两人|二人|俩人|一起|并肩|同时|面对面|母女|母子|父女|父子|夫妻|一家人|同框|各自/.test(text)) {
+      return named.length > 1 ? named : all;
+    }
+    if (named.length === 1) return named;
+    if (lines.length && who.size === 1) {
+      const sp = all.find(c => c.name === [...who][0]);
+      if (sp) return [sp];
+    }
+    return all;
+  },
   /* 本镜参考图下发清单（唯一口径）：角色定妆图（按出场顺序）+ 过程阶段参考图 + 产品主参考 + 分镜构图。
    * 提示词 @图片N 前缀 / 分镜图生成 / 视频生成 / 参考图口径展示共用，保证编号严格一致；
    * includeStoryboard=false 用于分镜图生成自身（不能引用自己）；
-   * includeProduct=false 用于分镜图逐段生成时按段剔除产品图（该段画面不需要产品出镜）。 */
-  shotRefPlan(doc, s, includeStoryboard = true, includeProduct = true) {
+   * includeProduct=false 用于分镜图逐段生成时按段剔除产品图（该段画面不需要产品出镜）；
+   * castOverride 用于分镜图逐段生成时只带该段真正出镜角色的定妆图（与段提示词顺序严格一致）。 */
+  shotRefPlan(doc, s, includeStoryboard = true, includeProduct = true, castOverride = null) {
     const items = [];
-    this.shotCast(doc, s).forEach(c => { const u = this.charPick(c); if (u) items.push({ url: u, label: '角色「' + (c.name || '角色') + '」的定妆参考图' }); });
+    (castOverride || this.shotCast(doc, s)).forEach(c => { const u = this.charPick(c); if (u) items.push({ url: u, label: '角色「' + (c.name || '角色') + '」的定妆参考图' }); });
     const st = this.stageRef(doc, s);
     if (st) items.push({ url: st, label: '本镜「' + this.stageLabel(s.stage) + '」阶段参考图' });
-    if (includeProduct && !this.isKnowledge(doc)) items.push({ url: this.httpRefs(doc)[0] || '', label: '产品参考图' }); // 科普流量无产品图
+    /* 只 push 真正有公网 URL 的项：空占位会让 @图片N 编号与实际下发错位（调用方不再需要二次过滤） */
+    if (includeProduct && !this.isKnowledge(doc)) {
+      const pu = this.httpRefs(doc)[0];
+      if (pu) items.push({ url: pu, label: '产品参考图' }); // 科普流量无产品图
+    }
     if (includeStoryboard) {
       const urls = this.storyboardUrls(s);
       if (urls.length > 1) urls.forEach((u, i) => items.push({ url: u, label: '第' + (i + 1) + '段分镜构图参考' }));
-      else items.push({ url: urls[0] || '', label: '分镜构图参考' });
+      else if (urls.length === 1) items.push({ url: urls[0], label: '分镜构图参考' });
     }
     return items;
   },
@@ -2105,10 +2167,12 @@ const Core = {
   },
   speechCheck(doc) {
     let max = 0;
-    doc.shots.forEach(s => { if (s.duration > 0) max = Math.max(max, this.speechChars(s.dialogue) / s.duration); });
-    const total = doc.shots.reduce((a, s) => a + this.speechChars(s.dialogue), 0);
-    const dur = doc.shots.reduce((a, s) => a + Number(s.duration || 0), 0);
-    if (!doc.shots.length && dur === 0 && total > 0) max = total / Math.max(1, doc.basics.durationTarget);
+    doc.shots.forEach(s => { if (s.duration > 0) max = Math.max(max, this.speechChars(s.dialogue, doc) / s.duration); });
+    /* 镜头尚未拆分时按剧本正文 + 目标时长估一次语速（原条件 !shots.length && total>0 永假，属死分支） */
+    if (!doc.shots.length) {
+      const scriptText = String((doc.script && doc.script.text) || '');
+      if (scriptText) max = this.speechChars(scriptText, doc) / Math.max(1, Number(doc.basics.durationTarget) || 30);
+    }
     doc.script.speechRate = { limit: 4.5, maxActual: Math.round(max * 100) / 100, passed: max <= 4.5 };
     return doc.script.speechRate;
   },
@@ -2441,30 +2505,50 @@ const Core = {
   castNames(doc, s) {
     return this.shotCast(doc, s).filter(c => (c.refImages || []).some(i => /^https?:\/\//.test(i.url || ''))).map(c => c.name || '角色');
   },
-  /* 段台词按「角色名：」解析为 [{who, text}]，支持一行多句（妈妈：…。女儿：…）与多行。
-   * 只认本镜角色清单里的名字，按名字长度降序避免短名抢匹配；无标注时返回单条 who:''，走单说话人逻辑。 */
+  /* 统一台词说话人标注识别：「角色名：」及「角色名说/道/问/答…」，返回按位置排序的 [{who, at, end, kind}]。
+   * parseDialogue / shotSpeakers / resolveSpeaker 共用此口径，避免同一段台词在不同环节得出不同说话人。
+   * 冒号标注（kind:'colon'）用于切分台词；动词标注（kind:'verb'）只用于识别说话人，不吞掉正文。 */
+  dialogueMarks(doc, text) {
+    const raw = String(text || '');
+    if (!raw) return [];
+    const chars = (doc && doc.characters || []).filter(c => c && String(c.name || '').trim())
+      .sort((a, b) => String(b.name).length - String(a.name).length);
+    if (!chars.length) return [];
+    const names = chars.map(c => String(c.name).trim());
+    const esc = names.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const edge = '[\\n。！？!?；;，,、\\s「」『』（）()]';
+    const out = [];
+    const colon = new RegExp('(?:^|' + edge + ')\\s*(' + esc.join('|') + ')\\s*[:：]', 'g');
+    let m;
+    while ((m = colon.exec(raw))) out.push({ who: m[1], at: m.index, end: colon.lastIndex, kind: 'colon' });
+    const verb = new RegExp('(?:^|' + edge + ')(' + esc.join('|') + ')\\s*(?:说|道|问|答|喊|轻声|低声|笑着|大声)', 'g');
+    while ((m = verb.exec(raw))) {
+      if (!out.some(x => Math.abs(x.at - m.index) < 3)) out.push({ who: m[1], at: m.index, end: verb.lastIndex, kind: 'verb' });
+    }
+    return out.sort((a, b) => a.at - b.at);
+  },
+  /* 段台词按「角色名：」解析为 [{who, text}]，支持一行多句（妈妈：…。女儿：…）、句中切换（…，女儿：…）与多行。
+   * 只认本项目的角色名，按名字长度降序避免短名抢匹配；无标注时返回单条 who:''，走单说话人逻辑。 */
   parseDialogue(doc, text) {
     const raw = String(text || '').trim();
     if (!raw) return [];
-    const chars = (doc.characters || []).filter(c => c && String(c.name || '').trim())
-      .sort((a, b) => String(b.name).length - String(a.name).length);
-    if (!chars.length) return [{ who: '', text: raw }];
-    const names = chars.map(c => String(c.name).trim());
-    const escaped = names.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-    const re = new RegExp('(?:^|[\\n。！？!?；;])(\\s*)(' + escaped.join('|') + ')\\s*[:：]', 'g');
+    const marks = this.dialogueMarks(doc, raw).filter(x => x.kind === 'colon');
+    if (!marks.length) return [{ who: '', text: raw }];
+    /* 台词常用「」包住整句，分隔处的右引号会留到上一段尾部，统一剥掉首尾引号 */
+    const clean = t => t.trim().replace(/^[「『]+/, '').replace(/[」』]+$/, '').trim();
     const out = [];
-    let last = 0, m, curWho = '';
-    while ((m = re.exec(raw))) {
-      const seg = raw.slice(last, m.index).trim();
+    let last = 0, curWho = '';
+    for (const m of marks) {
+      const seg = clean(raw.slice(last, m.at));
       if (seg) out.push({ who: curWho, text: seg });
-      curWho = names.includes(m[2]) ? m[2] : '';
-      last = re.lastIndex;
+      curWho = m.who;
+      last = m.end;
     }
-    const tail = raw.slice(last).trim();
+    const tail = clean(raw.slice(last));
     if (tail) out.push({ who: curWho, text: tail });
-    return out.length ? out : [{ who: '', text: raw }];
+    return out.length ? out : [{ who: '', text: clean(raw) }];
   },
-  /* 本镜实际说话人清单（按台词中「角色名：」出现顺序，再补显式 speaker），供多人对白声线绑定使用 */
+  /* 本镜实际说话人清单（按显式 speaker → 台词标注出现顺序，去重），供多人对白声线绑定使用 */
   shotSpeakers(doc, shot) {
     const chars = doc.characters || [];
     const seen = new Set(), out = [];
@@ -2472,15 +2556,15 @@ const Core = {
       const c = chars.find(x => x.name === nm);
       if (c && !seen.has(c.id)) { seen.add(c.id); out.push(c); }
     };
+    if (shot && shot.speaker) {
+      const sp = chars.find(c => c.id === shot.speaker);
+      if (sp) push(sp.name);
+    }
     const texts = [
       String((shot && shot.dialogue) || ''),
       ...((shot && Array.isArray(shot.segments)) ? shot.segments.map(g => String((g && g.dialogue) || '')) : [])
     ];
-    texts.forEach(t => this.parseDialogue(doc, t).forEach(p => { if (p.who) push(p.who); }));
-    if (shot && shot.speaker) {
-      const sp = chars.find(c => c.id === shot.speaker);
-      if (sp && !seen.has(sp.id)) { seen.add(sp.id); out.push(sp); }
-    }
+    texts.forEach(t => this.dialogueMarks(doc, t).forEach(x => push(x.who)));
     return out;
   },
   /* 页面展示用说话人标签：多人轮流对白时列出全部说话人，避免只显示其中一人造成误解 */
@@ -2490,7 +2574,7 @@ const Core = {
     if (list.length > 1) return list.map(c => c.name || '角色').join('、') + '（轮流对白）';
     return this.speakerName(doc, s);
   },
-  /* 本镜说话人判定：显式 speaker 优先；否则在台词/段台词中按「角色名：/说/道…」识别；
+  /* 本镜主说话人判定：显式 speaker 优先；否则在台词/段台词中按统一标注识别；
    * 都不命中返回 null，绝不默认取首位出场角色（多角色时极易拿错声线年龄）。 */
   resolveSpeaker(doc, shot) {
     const chars = doc.characters || [];
@@ -2499,19 +2583,17 @@ const Core = {
       const sp = chars.find(c => c.id === shot.speaker);
       if (sp) return sp;
     }
-    const text = [
+    const texts = [
       String((shot && shot.dialogue) || ''),
       ...((shot && Array.isArray(shot.segments)) ? shot.segments.map(g => String((g && g.dialogue) || '')) : [])
-    ].filter(Boolean).join('\n');
-    if (!text) return null;
-    const ids = shot && Array.isArray(shot.characterIds) ? shot.characterIds : null;
-    const cast = ids === null ? chars.slice() : chars.filter(c => ids.includes(c.id));
-    const pool = (cast.length ? cast : chars).filter(c => c && String(c.name || '').trim())
-      .sort((a, b) => String(b.name).length - String(a.name).length);
-    for (const c of pool) {
-      const nm = String(c.name).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const re = new RegExp('(?:^|[\\n，,。；;\\s（(])' + nm + '\\s*(?:[:：]|说|道|问|答|喊|轻声|低声|笑着|大声)');
-      if (re.test(text)) return c;
+    ].filter(Boolean);
+    for (const t of texts) {
+      const mark = this.dialogueMarks(doc, t).find(x => x.kind === 'colon');
+      if (mark) return chars.find(c => c.name === mark.who) || null;
+    }
+    for (const t of texts) {
+      const mark = this.dialogueMarks(doc, t)[0];
+      if (mark) return chars.find(c => c.name === mark.who) || null;
     }
     return null;
   },
@@ -2567,13 +2649,21 @@ const Core = {
     if (!shot || !String(shot.dialogue || '').trim()) return '';
     const a = this.shotVoiceAnchor(doc, shot);
     const spk = this.isProcess(doc) ? [] : this.shotSpeakers(doc, shot);
-    const parts = [spk.length > 1 ? '本镜为多人轮流对白，各角色分别按各自音色设定发声' : a.desc];
-    /* 情绪：通用情绪库 + 所选音色情绪声线表命中项叠加（音色专属变化优先描述） */
-    const vEmo = this.voiceEmotionDesc(a.type, shot.emotion);
+    const multi = spk.length > 1;
+    /* 多人轮流对白：逐人给出音色明细（年龄段/音质/语速/语气），不能只给音色名字，
+     * 否则音色名不含年龄时模型拿不到具体声线描述，即使下发了多条 @音频N 仍会听着「年龄对不上」。 */
+    const voiceDescOf = c => String((c.voice && c.voice.desc) || '').trim()
+      || this.voiceDesc(c.voice && c.voice.type) || '符合其年龄性别的自然人声';
+    const parts = [multi
+      ? '本镜为多人轮流对白，各角色分别按以下音色明细发声：' + spk.map(c => '「' + (c.name || '角色') + '」：' + voiceDescOf(c)).join('；')
+      : a.desc];
+    /* 情绪：通用情绪库 + 各说话人音色情绪声线表命中项叠加（音色专属变化优先描述），多人时逐人取后去重 */
+    const emoTypes = multi ? spk.map(c => String((c.voice && c.voice.type) || '').trim()).filter(Boolean) : [a.type];
+    const vEmo = [...new Set(emoTypes.map(t => this.voiceEmotionDesc(t, shot.emotion)).filter(Boolean))].join('；');
     const emo = this.emotionDesc(shot.emotion);
     const merged = [vEmo, emo].filter(Boolean).join('；');
     if (merged) parts.push('本镜情绪：' + merged);
-    if (spk.length > 1) {
+    if (multi) {
       parts.push('本镜多人轮流对白：' + spk.map(c => '「' + (c.name || '角色') + '」用' + ((c.voice && c.voice.type) || '符合其年龄性别的自然人声')).join('、')
         + '；说话人切换时声线同步切换，各角色年龄与音色严格区分，不混用同一声线，非当前说话人只做聆听与反应、不张嘴');
     } else if (a.kind === 'dialogue') {
@@ -2613,7 +2703,7 @@ const Core = {
   },
   /* 对白密度分级：D0 无对白 / D1 间歇 / D2 密集（决定配乐避让强度） */
   dialogueLevel(doc, shot) {
-    const chars = this.speechChars(shot && shot.dialogue);
+    const chars = this.speechChars(shot && shot.dialogue, doc);
     if (!chars) return 'D0';
     const dur = Number(shot && shot.duration) || 0;
     const rate = dur > 0 ? chars / dur : chars;

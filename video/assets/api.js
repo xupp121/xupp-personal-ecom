@@ -1016,7 +1016,8 @@ ${compactReq}
     const knowledge = Core.isKnowledge(doc);
     const g = seg || {};
     const style = Core.stylePrompt(doc.basics.style);
-    const cast = process ? [] : Core.shotCast(doc, shot);
+    /* 分镜图按段出图：本段只按该段画面/台词推断真正入画的角色，不把镜头全部角色塞进每一张图 */
+    const cast = process ? [] : Core.segCast(doc, shot, g);
     const names = process ? [] : (cast || []).map(c => c.name || '角色').filter(Boolean);
     const pname = doc.product.name || doc.basics.productName || '';
     const beats = Core.beatsOf(g);
@@ -1048,13 +1049,20 @@ ${compactReq}
       const detail = cast.filter(c => c.name && c.profile && c.profile.appearance)
         .map(c => '「' + c.name + '」：' + String(c.profile.appearance).slice(0, 46)).join('；');
       lines.push('出镜角色：' + names.join('、') + '（共 ' + names.length + ' 个不同的人）。' + (detail ? '外貌区分：' + detail + '。' : '')
-        + '每人严格与上面对应序号的定妆参考图保持同一人（五官、年龄、发型、发色、服装各自一致）；'
+        + (refCast.length
+          ? '每人严格与上面对应序号的定妆参考图保持同一人（五官、年龄、发型、发色、服装各自一致）；'
+          : '各人严格按角色档案外貌描述分别画出（五官、年龄、发型、发色、服装各自一致）；')
         + '角色之间必须外貌明显不同，严禁画成同一张脸、双胞胎或互换形象，严禁只画其中一人或用同一套五官/服装重复出镜。');
     } else if (names.length === 1) {
-      lines.push('出镜角色仅「' + names[0] + '」一人，形象与随附第 1 张角色定妆参考图保持同一人（五官、发型、服装一致）；画面中不要出现第二个长相相同的人。');
+      /* 该角色无定妆图时绝不引用「第 1 张参考图」——此时第 1 张可能是产品图/阶段图，会被误当人像基准 */
+      lines.push('出镜角色仅「' + names[0] + '」一人，'
+        + (refCast.length
+          ? '形象与随附第 1 张角色定妆参考图保持同一人（五官、年龄、发型、服装一致）'
+          : '该角色尚未上传公网定妆图，请严格按角色档案外貌描述画出（五官、年龄、发型、服装一致）')
+        + '；本段其他角色不要入画，画面中不要出现第二个长相相同的人。');
     }
     const missing = cast.filter(c => !Core.charPick(c) && (c.name || '角色')).map(c => c.name || '角色');
-    if (missing.length) lines.push('本镜角色「' + missing.join('、') + '」尚未上传公网定妆图，请按角色档案外貌描述画出，并与已出镜角色明显区分；建议回第 3 步补齐定妆图。');
+    if (missing.length && names.length !== 1) lines.push('本镜角色「' + missing.join('、') + '」尚未上传公网定妆图，请按角色档案外貌描述画出，并与已出镜角色明显区分；建议回第 3 步补齐定妆图。');
     if (process) lines.push('本镜无人出镜（允许手部与工具操作特写），画面主体为' + (Core.stageLabel(shot.stage) || '产品/工艺') + '画面。');
     if (needProduct && !knowledge && pname) lines.push('产品「' + pname + '」外观、包装、配色与产品参考图一致，产品中文字样清晰可辨。');
     if (needProduct) lines.push('本段有产品出镜，产品必须是画面主体或清晰可见。');
@@ -1122,18 +1130,25 @@ ${compactReq}
   segmentVideoPrompt(doc, shot, seg, idx) {
     const g = seg || {};
     const cast = Core.shotCast(doc, shot);
-    const speakerNm = Core.speakerName(doc, shot);
     const charVoice = !Core.isProcess(doc) && (doc.characters || []).length > 0;
     const dlg = String(g.dialogue || '').trim();
     const lines = Core.parseDialogue(doc, dlg);
-    const multiSpeaker = lines.filter(x => x.who).length > 1;
+    const marked = lines.filter(x => x.who);
+    const multiSpeaker = marked.length > 1;
+    /* 段级说话人：本段台词明确标了「角色名：」时只归属该角色；未标注才退到镜头显式 speaker /
+     * 唯一出场角色 / 镜头主说话人，避免写出「台词由『妈妈』说出：女儿：真香！」这类自相矛盾提示词。 */
+    const explicit = shot && shot.speaker ? (doc.characters || []).find(c => c.id === shot.speaker) : null;
+    const segSpeakerNm = marked.length === 1 ? marked[0].who
+      : explicit && explicit.name ? String(explicit.name).trim()
+        : cast.length === 1 ? String(cast[0].name || '角色').trim()
+          : Core.speakerName(doc, shot);
     let speak;
     if (!dlg) speak = '无口播';
-    else if (!charVoice) speak = '旁白：' + dlg;
+    else if (!charVoice) speak = '旁白：' + lines.map(x => x.text).join('\n');
     else if (multiSpeaker) {
       speak = lines.map(x => x.who ? '「' + x.who + '」说：' + x.text : x.text).join('\n')
         + '\n（多人轮流对白：各角色按各自年龄与声线分别开口，切换说话人时声线同步切换，非当前说话人只做聆听与反应、不张嘴）';
-    } else speak = `台词由「${speakerNm}」${cast.length ? '说出' : '画外说出（本镜不出镜）'}：${dlg}`;
+    } else speak = `台词由「${segSpeakerNm}」${cast.length ? '说出' : '画外说出（本镜不出镜）'}：${lines.map(x => x.text).join('\n')}`;
     const dir = [];
     if (g.shotSize) dir.push('段总览景别：' + g.shotSize);
     if (g.camera) dir.push('段总览运镜：' + g.camera);
@@ -1211,21 +1226,24 @@ ${compactReq}
       transLine = '结尾画面保持稳定构图，为下一镜头预留衔接状态。';
     } else {
       const dlgLines = Core.parseDialogue(doc, shot.dialogue);
-      const dlgMulti = dlgLines.filter(x => x.who).length > 1;
+      const dlgMarked = dlgLines.filter(x => x.who);
+      const dlgMulti = dlgMarked.length > 1;
+      const dlgSpeakerNm = dlgMarked.length === 1 ? dlgMarked[0].who : speakerNm;
+      const dlgPure = dlgLines.map(x => x.text).join('\n');
       const speakReq = shot.dialogue
         ? (charVoice
           ? (dlgMulti
             ? '多人轮流对白：' + dlgLines.map(x => x.who ? '「' + x.who + '」说：' + x.text : x.text).join('；')
               + '。各角色按各自年龄与声线分别开口，切换说话人时声线同步切换，非当前说话人只做聆听与反应、不张嘴。'
-            : `口播台词由「${speakerNm}」${cast.length ? '说出' : '画外说出（本镜不出镜）'}：${shot.dialogue}。`)
-          : `旁白口播：${shot.dialogue}。`)
+            : `口播台词由「${dlgSpeakerNm}」${cast.length ? '说出' : '画外说出（本镜不出镜）'}：${dlgPure}。`)
+          : `旁白口播：${dlgPure}。`)
         : '本镜无口播。';
       const dir = [];
       if (shot.shotSize) dir.push('景别：' + shot.shotSize);
       if (shot.camera) dir.push('机位与运镜：' + shot.camera);
       if (shot.lighting) dir.push('光影：' + shot.lighting);
       const dirLine = dir.length ? dir.join('；') + '。' : '景别与运镜：中景平视，镜头稳定，缓慢推近主体。';
-      contentSection = `【画面内容】${shot.scene || shot.dialogue}。${speakReq}${castReq}情绪写成可见动作（眼神落点/呼吸起伏/停顿/姿态变化/物件交互），不用抽象心理描写。`;
+      contentSection = `【画面内容】${shot.scene || dlgPure}。${speakReq}${castReq}情绪写成可见动作（眼神落点/呼吸起伏/停顿/姿态变化/物件交互），不用抽象心理描写。`;
       dirSection = `【镜头设计】${dirLine}术语用中文名称（英文）+具体执行；运镜写明起幅、运动路径与速度、落幅，固定镜头写明主体与观察目的。一个镜头只表达一个核心动作，动作有起点、方向、过程与结束状态。`;
       transLine = shot.transition ? '转场衔接：' + shot.transition + '，结尾画面为下一镜头预留衔接状态。' : '结尾画面保持稳定构图，为下一镜头预留衔接状态。';
     }
@@ -1238,7 +1256,7 @@ ${compactReq}
       ? '负面约束：禁止完整人物出镜与人脸特写（手部操作除外）；禁止产品外观/包装/配色/Logo漂移；禁止手部畸形、多余手指、动作瞬移断裂、穿模、物体无故消失；'
       : '负面约束：禁止人物变脸、五官漂移、年龄/发型/服装变化' + (n > 1 ? '；禁止同镜多角色合并为同一张脸、变成双胞胎或互换角色形象' : '') + '；禁止肢体畸形、多余手指、动作瞬移断裂、穿模、物体无故消失；';
     const neg = negHead + '禁止背景闪烁、空间结构变化、道具位置无故改变、光线方向突变；禁止无意义镜头抖动、突然变焦、无目的环绕；' + (process ? '手部/工具与物体接触合理' : '人物与物体接触合理') + '，运动符合重力与惯性。音频负面约束：禁止' + VOICE_NEG + '。';
-    const chars = Core.speechChars(shot.dialogue);
+    const chars = Core.speechChars(shot.dialogue, doc);
     const paceLine = chars ? `本镜台词共 ${chars} 字，按≤4.5字/秒含句读停顿至少需 ${(chars / 4.5).toFixed(1)} 秒，剩余时间完成动作与落幅，不为凑时长快放台词。` : '';
     const sidx = doc.shots.findIndex(x => x.id === shot.id);
     const prev = sidx > 0 ? doc.shots[sidx - 1] : null;
@@ -1261,7 +1279,10 @@ ${neg}`;
     const process = Core.isProcess(doc);
     const knowledge = Core.isKnowledge(doc);
     const pname = doc.product.name || doc.basics.productName;
-    const charNames = Core.castNames(doc, shot).join('、') || (doc.characters || []).map(c => c.name).filter(Boolean).join('、') || (doc.character && doc.character.name) || '主播';
+    /* 用全部出场角色名（不只限已上传定妆图的），否则第二角色缺定妆图时优化提示词会漏掉他、也不加防同脸约束 */
+    const castNames = Core.shotCast(doc, shot).filter(c => c && String(c.name || '').trim()).map(c => String(c.name).trim());
+    const allNames = castNames.length ? castNames : (doc.characters || []).map(c => String(c.name || '').trim()).filter(Boolean);
+    const charNames = (allNames.length ? allNames : [(doc.character && doc.character.name) || '主播']).map(n => '「' + n + '」').join('、');
     const idx = doc.shots.findIndex(x => x.id === shot.id);
     const next = doc.shots[idx + 1];
     const contReq = next ? '结尾为下一镜头（' + String(next.scene || next.dialogue || '').slice(0, 30) + '）预留衔接状态。' : '结尾画面保持稳定，便于收尾。';
@@ -1269,13 +1290,13 @@ ${neg}`;
     const keepReq = process
       ? `保留产品名「${pname}」与 @图片N / @音频N 引用标记（如有），保留字幕安全区与无水印要求；本镜无人出镜（允许手部操作特写），不要加入人物角色与人脸特写。`
       : knowledge
-        ? `保留角色名「${charNames}」，保留 @图片N / @音频N 引用标记（如有），保留字幕安全区与无水印要求；不要加入商品推销、带货话术与品牌植入。`
-        : `保留角色名「${charNames}」与产品名「${pname}」，保留 @图片N / @音频N 引用标记（如有），保留字幕安全区与无水印要求。`;
-    const multiChar = !process && Core.castNames(doc, shot).length > 1;
+        ? `保留角色名 ${charNames}，保留 @图片N / @音频N 引用标记（如有），保留字幕安全区与无水印要求；不要加入商品推销、带货话术与品牌植入。`
+        : `保留角色名 ${charNames}与产品名「${pname}」，保留 @图片N / @音频N 引用标记（如有），保留字幕安全区与无水印要求。`;
+    const multiChar = !process && castNames.length > 1;
     const negReq = process
       ? '加入负面约束：禁止完整人物出镜与人脸特写（手部操作除外）、产品外观/包装/配色/Logo漂移、手部畸形/多余手指/动作瞬移断裂/穿模、背景闪烁/空间结构变化/道具位置无故改变/光线突变、无意义抖动/突然变焦/无目的环绕；运动符合物理逻辑。'
       : '加入负面约束：禁止人物变脸/五官漂移/年龄发型服装变化' + (multiChar ? '/同镜多角色合并成同一张脸或双胞胎' : '') + '、肢体畸形/多余手指/动作瞬移断裂/穿模、背景闪烁/空间结构变化/道具位置无故改变/光线突变、无意义抖动/突然变焦/无目的环绕；运动符合物理逻辑。';
-    const chars = Core.speechChars(shot.dialogue);
+    const chars = Core.speechChars(shot.dialogue, doc);
     const lockLine = `【时长与台词锁定】本镜时长固定 ${shot.duration} 秒，台词原文与说话人不得增删改写；${chars ? `台词 ${chars} 字（不含标点）按≤4.5字/秒含句读停顿至少需 ${(chars / 4.5).toFixed(1)} 秒，动作与运镜安排在剩余时间内，不为凑时长快放台词；` : ''}不引入新剧情、新角色、新道具。`;
     return `你是顶级AI视频提示词架构师和电影级视觉设计师。请把以下${knowledge ? '科普' : '带货'}镜头提示词优化为可直接用于AI视频生成模型的专业提示词。
 ${CINE_TERMS}
@@ -1295,7 +1316,7 @@ ${base}`;
     const knowledge = Core.isKnowledge(doc);
     const g = seg || {};
     const dlg = String(g.dialogue || '').trim();
-    const chars = Core.speechChars(dlg);
+    const chars = Core.speechChars(dlg, doc);
     const dur = (Number(g.end) || 0) - (Number(g.start) || 0);
     const lockLine = dlg
       ? `台词原文与说话人不得增删改写；台词 ${chars} 字按≤4.5字/秒含停顿至少需 ${(chars / 4.5).toFixed(1)} 秒，本段 ${dur} 秒，动作与运镜安排在剩余时间内，不为凑时长快放。`

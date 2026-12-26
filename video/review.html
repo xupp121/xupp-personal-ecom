@@ -192,7 +192,7 @@ document.getElementById('btn-export').onclick = async (ev) => {
   if (!subset.length) { UI.toast('请至少勾选 1 个合格镜头', 'error'); return; }
   const ok = await UI.confirm({
     title: '导出勾选的视频文件？',
-    body: '将下载 ' + subset.length + ' 个合格镜头的视频文件（按 S01_SHOT-001_v1.mp4 规则命名），不再生成 CSV / manifest 清单。若浏览器跨域受限无法直接下载，会自动打开新标签页，请手动另存。导出后项目标记为「已评审」。',
+    body: '将下载 ' + subset.length + ' 个合格镜头的视频文件（按 S01_SHOT-001_v1.mp4 规则命名），不再生成 CSV / manifest 清单。若浏览器跨域受限无法直接下载，会自动打开新标签页，请手动另存。成功下载的镜头才会标记为「已评审」。',
     ok: '开始下载'
   });
   if (!ok) return;
@@ -202,7 +202,7 @@ document.getElementById('btn-export').onclick = async (ev) => {
   try {
     for (const s of passShots) {
       try {
-        let blob = await Core.downloadMediaBlob(s.video.url); // R2 文件走同源代理，规避 R2 公共地址无 CORS
+        let blob = await Core.downloadMediaBlob(s.video.url, true); // R2 文件走同源代理，规避 R2 公共地址无 CORS；失败交由下方统一记一条日志
         let err = '';
         if (!blob) {
           try {
@@ -226,9 +226,10 @@ document.getElementById('btn-export').onclick = async (ev) => {
       }
       await new Promise(r => setTimeout(r, 350)); // 间隔触发，避免浏览器拦截连续下载
     }
-    doc = Core.markExported(doc, subset);
+    /* 只有实际下载成功的镜头才标记已评审，全部失败时保持评审状态不变，避免误判导出完成 */
+    if (okN > 0) doc = Core.markExported(doc, subset.filter(id => !failed.includes(id)));
     render(); UI.stepper(doc, 9);
-    UI.toast(okN + ' 个视频文件已开始下载' + (failed.length ? '；' + failed.length + ' 个（' + failed.join('、') + '）受跨域限制已打开新标签页，请手动另存' : ''), failed.length ? 'error' : 'success');
+    UI.toast(okN + ' 个视频文件已开始下载' + (failed.length ? '；' + failed.length + ' 个（' + failed.join('、') + '）下载失败已打开新标签页，请手动另存（未标记已评审）' : ''), failed.length ? 'error' : 'success');
   } finally { UI.busy(btn, false); }
 };
 document.getElementById('btn-archive').onclick = async () => {

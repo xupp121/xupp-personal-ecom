@@ -169,7 +169,8 @@ async function handleAiProxy(request, env) {
  */
 const MEDIA_CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  /* /api/media/download 为 GET（同源导出代理），非同源/本地调试的预检需要 GET 在允许方法内 */
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers': 'content-type, x-access-token',
   'Access-Control-Max-Age': '86400'
 };
@@ -301,12 +302,12 @@ async function handleMediaDownload(request, env) {
   if (!obj) return mediaJson({ error: '文件不存在或已被清理' }, 404);
   const ct = (obj.httpMetadata && obj.httpMetadata.contentType) || mediaTypeFromUrl(src, 'video');
   const name = key.split('/').pop().replace(/[^A-Za-z0-9._-]/g, '_');
-  const headers = new Headers({
-    'Content-Type': ct,
-    'Content-Disposition': 'attachment; filename="' + name + '"',
-    'Content-Length': String(obj.size),
-    'Cache-Control': 'private, max-age=3600'
-  });
+  /* 带上 MEDIA_CORS：同源导出用不到，但非同源/本地调试 fetch 需要响应也含 Allow-Origin，否则预检过了仍被拦 */
+  const headers = new Headers(MEDIA_CORS);
+  headers.set('Content-Type', ct);
+  headers.set('Content-Disposition', 'attachment; filename="' + name + '"');
+  headers.set('Content-Length', String(obj.size));
+  headers.set('Cache-Control', 'private, max-age=3600');
   return new Response(obj.body, { headers });
 }
 

@@ -85,20 +85,15 @@ function promptFor(s) {
   const base = hasSegText
     ? API.assembleShotPrompt(doc, s, true).trim()
     : (s.prompt.text || '').trim();
-  let text;
-  if (!base) text = API.shotVideoPrompt(doc, s, true);
-  else {
-    text = base;
-    if (!text.includes('@图片')) {
-      const head = Core.videoRefPlan(doc, s).map((it, i) => '@图片' + (i + 1) + ' 是' + it.label).join('，') + '。\n';
-      text = head + text;
-    }
-  }
-  /* 音频引用与实际下发严格一致：模型不支持 / 无样本时不加引用，保持纯文字音色描述 */
+  let text = base || API.shotVideoPrompt(doc, s, true);
+  /* 引用标记与实际下发严格一致：先剥离旧的 @图片N / @音频N 说明行与裸标记
+   * （用户可能复制了第六步聚合预览中的旧引用，或模型上限 / 试音样本已变化），再按当前计划重新注入。 */
+  text = text.split('\n').filter(line => !/^\s*@(?:图片|音频)\d+\s*是/.test(line)).join('\n');
+  text = text.replace(/@(?:图片|音频)\d+/g, '').replace(/[ \t]{2,}/g, ' ').replace(/^\n+/, '').trim();
   const auds = audiosFor(s);
-  if (auds.length && !text.includes('@音频')) {
-    text = auds.map((it, i) => '@音频' + (i + 1) + ' 是' + it.label).join('，') + '。\n' + text;
-  }
+  if (auds.length) text = auds.map((it, i) => '@音频' + (i + 1) + ' 是' + it.label).join('，') + '。\n' + text;
+  const refs = Core.videoRefPlan(doc, s);
+  if (refs.length) text = refs.map((it, i) => '@图片' + (i + 1) + ' 是' + it.label).join('，') + '。\n' + text;
   return text;
 }
 function curMeta() { return Core.videoModelMeta(doc.generation.videoModel); }
@@ -112,8 +107,10 @@ function modelIssue(s) {
   if (!meta) return '';
   if (s.duration > meta.maxDuration) return s.id + '（' + meta.id + '）时长 ' + s.duration + 's 超出该模型上限 ' + meta.maxDuration + 's';
   const refs = refsFor(s);
-  if (meta.maxImages && refs.length > meta.maxImages) return s.id + '（' + meta.id + '）参考图 ' + refs.length + ' 张超出该模型上限 ' + meta.maxImages + ' 张';
-  if (meta.requiresImage && !refs.length) return s.id + '（' + meta.id + '）仅支持图生视频，请先准备产品图 / 分镜图';
+  const auds = audiosFor(s);
+  /* 上游 images 数组混装分镜图 + 音频 URL，按总条数校验：只比图片数会在音频挤入后静默超限 */
+  if (meta.maxImages && refs.length + auds.length > meta.maxImages) return s.id + '（' + meta.id + '）参考素材 ' + (refs.length + auds.length) + ' 条（' + refs.length + ' 张分镜图 + ' + auds.length + ' 条音频）超出该模型上限 ' + meta.maxImages + ' 条，请减少分镜图或停用音色样本';
+  if (meta.requiresImage && !refs.length) return s.id + '（' + meta.id + '）仅支持图生视频，请先在第 7 步生成本镜分镜图';
   return '';
 }
 /* 提示词长度预警：不阻塞生成，提交前按节拍感知压缩；拍数被迫省略时明确提醒拆分镜头 */
@@ -146,9 +143,10 @@ function cardHtml(s) {
   const fitWarn = promptFitWarn(s);
   /* 音频参考状态：已下发显示 @音频N 与音色名；模型支持但拿不到样本时提示原因（不阻塞生成，回退文字音色描述） */
   const auds = audiosFor(s);
-  const spk = Core.shotSpeakers(doc, s);
-  const capWarn = sm && sm.maxAudios > 0 && spk.length > sm.maxAudios
-    ? '（本镜 ' + spk.length + ' 位说话人，模型音频上限 ' + sm.maxAudios + ' 条，其余角色仅用文字声线描述）' : '';
+  /* 上限提示按「有可下发音色样本的说话人」算：未绑音色的角色本就不产生音频条目，用说话人总数会误报 */
+  const fullAuds = Core.videoAudioPlan(doc, s);
+  const capWarn = sm && sm.maxAudios > 0 && fullAuds.length > auds.length
+    ? '（本镜 ' + fullAuds.length + ' 位说话人有可下发音色样本，模型音频上限 ' + sm.maxAudios + ' 条，其余角色仅用文字声线描述）' : '';
   const audioHint = auds.length
     ? '<p class="mx-4 pt-0.5 text-[10px] text-emerald-600" data-name="vg-audio-' + s.id + '">♪ 音色参考随提示词下发：' + auds.map((it, i) => '@音频' + (i + 1) + '（' + (it.who ? Core.esc(it.who) + '·' : '') + Core.esc(it.type) + '）').join('、') + capWarn + '</p>'
     : (sm && sm.maxAudios > 0 && String(s.dialogue || '').trim()
@@ -163,7 +161,7 @@ function cardHtml(s) {
     </div>
     <div class="relative mx-4 mt-2 aspect-video overflow-hidden rounded-xl bg-slate-100" data-name="vg-mediabox-${s.id}">${media}</div>
     <p class="mx-4 mt-2 line-clamp-1 text-[11px] text-slate-500" data-name="vg-scene-${s.id}">${Core.esc(s.scene || s.dialogue || '—')}</p>
-      ${Core.isProcess(doc) ? `<p class="mx-4 mt-0.5 text-[10px] text-slate-400" data-name="vg-cast-${s.id}">阶段：${Core.stageLabel(s.stage) || '成品展示'} · 无人出镜 · 旁白</p>` : (doc.characters || []).length > 1 ? `<p class="mx-4 mt-0.5 text-[10px] text-slate-400" data-name="vg-cast-${s.id}">出场：${Core.esc(Core.shotCast(doc, s).map(c => c.name || '未命名').join('、')) || '空镜'} · 说话：${Core.esc(s.dialogue ? Core.speakerName(doc, s) : '无口播')}</p>` : ''}
+      ${Core.isProcess(doc) ? `<p class="mx-4 mt-0.5 text-[10px] text-slate-400" data-name="vg-cast-${s.id}">阶段：${Core.stageLabel(s.stage) || '成品展示'} · 无人出镜 · 旁白</p>` : (doc.characters || []).length > 1 ? `<p class="mx-4 mt-0.5 text-[10px] text-slate-400" data-name="vg-cast-${s.id}">出场：${Core.esc(Core.shotCast(doc, s).map(c => c.name || '未命名').join('、')) || '空镜'} · 说话：${Core.esc(s.dialogue ? Core.speakerLabel(doc, s) : '无口播')}</p>` : ''}
     <p class="mx-4 mt-0.5 min-h-[1rem] text-[10px] text-slate-400" id="vg-msg-${s.id}" data-name="vg-msg-${s.id}">${v.taskId && v.status === 'generating' ? '任务 ' + Core.esc(v.taskId) : ''}</p>
     <div class="flex flex-wrap items-center gap-1.5 px-4 pt-1" data-name="vg-model-row-${s.id}">
       <span class="shrink-0 text-[10px] text-slate-400">模型</span>
@@ -333,9 +331,14 @@ document.getElementById('btn-batch').onclick = async () => {
   if (!UI.needVideoProfile()) return;
   const queue = doc.shots.filter(s => s.video.status !== 'success');
   if (!queue.length) { UI.toast('全部镜头已生成', 'success'); return; }
-  const missingSb = queue.filter(s => !s.storyboard.url).length;
-  if (missingSb) {
-    const ok = await UI.confirm({ title: missingSb + ' 个镜头缺分镜图', body: '缺少分镜构图参考（v2 提示词中的 @图片N 最后一位），画面构图可能不稳定。建议先回页面 7 补齐；也可继续。', ok: '仍然继续' });
+  /* 缺图按「已生成段图数 / 应生成段数」判定：s.storyboard.url 只是第一段图（旧数据兼容字段），
+   * 4 段只出了第 1 张时该字段非空，会漏掉提醒，而实际下发只带 1 张。 */
+  const segCount = s => Array.isArray(s.segments) && s.segments.length ? s.segments.length : 1;
+  const shortSb = queue.map(s => ({ id: s.id, need: segCount(s), has: Core.storyboardUrls(s).length })).filter(x => x.has < x.need);
+  if (shortSb.length) {
+    const lack = shortSb.reduce((a, x) => a + x.need - x.has, 0);
+    const eg = shortSb[0];
+    const ok = await UI.confirm({ title: shortSb.length + ' 个镜头分镜图未补齐（共缺 ' + lack + ' 张）', body: '第 8 步参考图只带本镜分镜图（@图片N，一段一张），缺图会让画面构图不稳定。例如 ' + eg.id + ' 应 ' + eg.need + ' 张、已有 ' + eg.has + ' 张。建议先回第 7 步补齐；也可继续。', ok: '仍然继续' });
     if (!ok) return;
   }
   const bad = queue.filter(s => modelIssue(s));

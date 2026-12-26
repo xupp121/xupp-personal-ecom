@@ -116,7 +116,7 @@ function segHtml(s, g) {
 }
 function rowHtml(s) {
   const process = Core.isProcess(doc);
-  const rate = s.duration > 0 ? Core.speechChars(s.dialogue) / s.duration : 0;
+  const rate = s.duration > 0 ? Core.speechChars(s.dialogue, doc) / s.duration : 0;
   const promptBadge = s.prompt.status === 'confirmed'
     ? '<span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-700" data-name="prompt-ok-' + s.id + '">提示词已确认</span>'
     : '<span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-500" data-name="prompt-draft-' + s.id + '">提示词待编辑</span>';
@@ -165,17 +165,20 @@ function renderSummary() {
   const target = doc.basics.durationTarget;
   const sd = document.getElementById('sum-duration');
   sd.textContent = '共 ' + rows.length + ' 个镜头 · 总时长 ' + dur + 's / 目标 ' + target + 's' + (Math.abs(dur - target) > target * 0.2 ? '（偏差 >20% ⚠）' : '');
-  let max = 0; rows.forEach(r => { if (r.duration > 0) max = Math.max(max, Core.speechChars(r.dialogue) / r.duration); });
+  let max = 0; rows.forEach(r => { if (r.duration > 0) max = Math.max(max, Core.speechChars(r.dialogue, doc) / r.duration); });
   const ss = document.getElementById('sum-speech');
   ss.textContent = '最高语速 ' + max.toFixed(2) + ' / 4.5 字/秒' + (max > 4.5 ? '（超速 ⚠）' : ' ✓');
   ss.className = 'text-xs ' + (max > 4.5 ? 'text-amber-600' : 'text-emerald-600');
   /* 提示词长度预警：按当前镜头逐拍实际估算提交文本，超限时提前告知压缩方式与拍数保全情况 */
   const sp = document.getElementById('sum-prompt');
   if (sp) {
+    /* 第 5 步尚无镜头级模型覆盖，按项目默认视频模型的 maxPromptChars 估算（与第 8 步提交时口径一致） */
+    const dm = Core.videoModelMeta((doc.generation && doc.generation.videoModel) || '');
+    const limit = (dm && dm.maxPromptChars) || undefined;
     const fits = rows.map(r => {
       const base = doc.shots.find(x => x.id === r.id) || Core.newShot(0, {});
       const preview = Object.assign({}, base, r);
-      return { id: r.id, fit: API.promptFitInfo(API.assembleShotPrompt(doc, preview, true)) };
+      return { id: r.id, fit: API.promptFitInfo(API.assembleShotPrompt(doc, preview, true), limit) };
     }).filter(x => x.fit.over);
     if (!fits.length) {
       sp.textContent = '提示词长度 ✓ 全部 1–2 秒节拍可完整下发';
@@ -260,7 +263,7 @@ function collectRows(strict) {
         const keyEl = beatEl.querySelector('[data-bf="key"]');
         beats.push({
           scene: bf('scene').trim(), shotSize: bf('shotSize').trim(), camera: bf('camera').trim(),
-          lighting: bf('lighting').trim(), dialogue: bf('dialogue').trim(), key: !!(keyEl && keyEl.checked)
+          lighting: bf('lighting').trim(), key: !!(keyEl && keyEl.checked)
         });
       });
       segments.push({
@@ -370,15 +373,16 @@ document.getElementById('btn-split').onclick = async (ev) => {
     }
     if (!arr.length) throw new Error('AI 未返回有效分镜数组');
     const nameToId = {}; (doc.characters || []).forEach(c => { if (c.name) nameToId[c.name] = c.id; });
-    /* AI 返回的说话人名与角色名略有出入时做唯一包含匹配，避免 speaker 落空导致音色错配 */
+    /* AI 返回的角色名容错：先精确（忽略空格/大小写），再仅「库内名包含输入」的唯一匹配；
+     * 禁止反向包含，避免「妈妈」被库内短名或「妈妈的朋友」劫持导致少一个角色 */
+    const normName = nm => String(nm || '').replace(/\s+/g, '').toLowerCase();
     const matchCharId = nm => {
-      const s = String(nm || '').replace(/\s+/g, '');
+      const s = normName(nm);
       if (!s) return '';
-      if (nameToId[s]) return nameToId[s];
-      const hits = (doc.characters || []).filter(c => {
-        const x = String(c.name || '').replace(/\s+/g, '');
-        return x && (x.includes(s) || s.includes(x));
-      });
+      const chars = doc.characters || [];
+      const exact = chars.find(c => normName(c.name) === s);
+      if (exact) return exact.id;
+      const hits = chars.filter(c => { const x = normName(c.name); return x && x.includes(s); });
       return hits.length === 1 ? hits[0].id : '';
     };
     const allIds = (doc.characters || []).map(c => c.id);

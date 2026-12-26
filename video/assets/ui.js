@@ -90,14 +90,16 @@ const UI = {
     setTimeout(() => { div.remove(); }, 4200);
   },
 
-  confirm({ title, body, ok = '确认', danger = false }) {
+  confirm({ title, body, ok = '确认', danger = false, requireToken = false }) {
     return new Promise(resolve => {
       const root = document.getElementById('ui-modal-root'); if (!root) { resolve(window.confirm(title + '\n' + (body || ''))); return; }
+      const wantToken = requireToken ? String((typeof cloudCfg === 'function' && cloudCfg().token) || localStorage.getItem('ai-workbench-v1-token') || '') : '';
       root.innerHTML = `
         <div class="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-4" data-name="confirm-overlay">
           <div class="w-full max-w-md rounded-2xl border border-sky-100 bg-white p-5 shadow-xl" data-name="confirm-dialog">
             <div class="mb-2 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="confirm-title"><i data-lucide="${danger ? 'alert-triangle' : 'help-circle'}" class="h-4 w-4 ${danger ? 'text-rose-500' : 'text-sky-600'}" data-name="confirm-title-icon"></i>${Core.esc(title)}</div>
             <div class="mb-4 text-xs leading-5 text-slate-500" data-name="confirm-body">${body || ''}</div>
+            ${requireToken ? '<div class="mb-4"><label class="mb-1 block text-xs font-medium text-rose-700" for="ui-confirm-token">请输入登录口令以确认此高危操作</label><input id="ui-confirm-token" data-name="confirm-token" type="password" autocomplete="off" class="w-full rounded-lg border border-rose-200 px-3 py-2 text-xs focus:border-rose-400 focus:outline-none" placeholder="登录口令"></div>' : ''}
             <div class="flex justify-end gap-2" data-name="confirm-actions">
               <button type="button" class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="confirm-cancel">取消</button>
               <button type="button" class="rounded-lg px-4 py-2 text-xs font-medium text-white ${danger ? 'bg-rose-600 hover:bg-rose-700' : 'bg-sky-600 hover:bg-sky-700'}" data-name="confirm-ok">${Core.esc(ok)}</button>
@@ -105,8 +107,19 @@ const UI = {
           </div>
         </div>`;
       this.icons();
+      const okBtn = root.querySelector('[data-name="confirm-ok"]');
+      if (requireToken) {
+        const inp = root.querySelector('[data-name="confirm-token"]');
+        okBtn.disabled = true; okBtn.classList.add('opacity-40', 'cursor-not-allowed');
+        inp.addEventListener('input', () => {
+          okBtn.disabled = inp.value.trim() !== wantToken;
+          okBtn.classList.toggle('opacity-40', okBtn.disabled);
+        });
+        inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !okBtn.disabled) okBtn.click(); });
+        setTimeout(() => inp.focus(), 50);
+      }
       root.querySelector('[data-name="confirm-cancel"]').onclick = () => { root.innerHTML = ''; resolve(false); };
-      root.querySelector('[data-name="confirm-ok"]').onclick = () => { root.innerHTML = ''; resolve(true); };
+      okBtn.onclick = () => { root.innerHTML = ''; resolve(true); };
     });
   },
 
