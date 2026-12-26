@@ -244,7 +244,7 @@ function renderRefs() {
   const audPlan = s ? Core.videoAudioPlan(doc, s) : [];
   audPlan.forEach((it, i) => lines.push('· @音频' + (i + 1) + ' = ' + it.label + '（第八步生成时，该镜生效模型「音频数量上限」>0 才随请求下发；不支持或未设样本时仅用文字音色描述）'));
   if (process) lines.unshift('· 本镜无人出镜（产品/过程画面，允许手部操作特写）');
-  else if (s && !Core.castNames(doc, s).length) lines.unshift('· 本镜无角色出镜（' + (Core.isKnowledge(doc) ? '科普主体/演示空镜' : '产品空镜') + '）');
+  else if (s && !Core.shotCast(doc, s).length) lines.unshift('· 本镜无角色出镜（' + (Core.isKnowledge(doc) ? '科普主体/演示空镜' : '产品空镜') + '）');
   lines.push('· 只带分镜图：角色长相/产品外观已在分镜图中，不再重复下发定妆图与产品图；编号与实际下发顺序一致');
   el.innerHTML = lines.map((t, i) => '<li data-name="ref-rule-' + (i + 1) + '">' + Core.esc(t) + '</li>').join('');
 }

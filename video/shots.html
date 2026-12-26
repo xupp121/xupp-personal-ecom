@@ -382,12 +382,25 @@ document.getElementById('btn-split').onclick = async (ev) => {
       return hits.length === 1 ? hits[0].id : '';
     };
     const allIds = (doc.characters || []).map(c => c.id);
+    /* 台词里出现「角色名：」时把对应角色补进出场清单：AI 常只填第一位说话人，
+     * 导致第二位角色没进 shotCast，分镜图与视频提示词都只画一个人 */
+    const idsFromDialogue = texts => {
+      const out = [];
+      texts.forEach(t => (Core.parseDialogue(doc, t) || []).forEach(p => {
+        if (p.who && nameToId[p.who] && !out.includes(nameToId[p.who])) out.push(nameToId[p.who]);
+      }));
+      return out;
+    };
     const process = Core.isProcess(doc);
     let overSeg = 0; // AI 返回的超额段数（超过项目配置的每镜上限被截断）
     let aiHadBeats = false; // 第一阶段是否已直接输出 beats（兼容不遵守精简要求的模型）
     const shots = arr.slice(0, 20).map((x, i) => {
-      let ids = process ? [] : (Array.isArray(x.characters) ? x.characters : []).map(nm => nameToId[String(nm).trim()]).filter(Boolean);
-      if (!process && !ids.length && !Array.isArray(x.characters)) ids = allIds.slice(); // AI 未给出场角色时默认全部
+      let ids = process ? [] : (Array.isArray(x.characters) ? x.characters : []).map(matchCharId).filter(Boolean);
+      if (!process) {
+        const segTexts = [String(x.dialogue || '')].concat((Array.isArray(x.segments) ? x.segments : []).map(g => g && g.dialogue));
+        idsFromDialogue(segTexts).forEach(id => { if (!ids.includes(id)) ids.push(id); });
+        if (!ids.length && !Array.isArray(x.characters)) ids = allIds.slice(); // AI 未给出场角色时默认全部
+      }
       const speaker = process ? '' : matchCharId(x.speaker);
       if (speaker && !ids.includes(speaker)) ids.push(speaker);
       const stage = process ? (PRODUCT_STAGES.some(p => p.key === x.stage) ? x.stage : 'product') : ''; // 过程模式阶段非法时按成品兜底

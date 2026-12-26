@@ -1037,7 +1037,24 @@ ${compactReq}
       `画面内容：${scene || dlg || shot.scene || shot.dialogue || '主体清晰、构图稳重的场景'}。`
     ].filter(Boolean);
     if (dir.length) lines.push('镜头语言：' + dir.join('；') + '。');
-    if (names.length) lines.push('出镜角色：' + names.join('、') + '，形象与角色定妆参考图保持同一人（五官、发型、服装一致）。');
+    /* 多角色分镜图最容易把两人画成同一张脸：必须把随附定妆图按 shotCast 顺序逐一绑定到角色名，
+     * 并显式要求两人外貌明显不同。视频阶段只以分镜图为视觉参考，这里一旦合并，成片必然同脸。 */
+    const refCast = cast.filter(c => Core.charPick(c));
+    if (refCast.length) {
+      const map = refCast.map((c, i) => '第 ' + (i + 1) + ' 张＝角色「' + (c.name || '角色') + '」').join('；');
+      lines.push('随附的角色定妆参考图按以下顺序一一对应：' + map + '。');
+    }
+    if (names.length > 1) {
+      const detail = cast.filter(c => c.name && c.profile && c.profile.appearance)
+        .map(c => '「' + c.name + '」：' + String(c.profile.appearance).slice(0, 46)).join('；');
+      lines.push('出镜角色：' + names.join('、') + '（共 ' + names.length + ' 个不同的人）。' + (detail ? '外貌区分：' + detail + '。' : '')
+        + '每人严格与上面对应序号的定妆参考图保持同一人（五官、年龄、发型、发色、服装各自一致）；'
+        + '角色之间必须外貌明显不同，严禁画成同一张脸、双胞胎或互换形象，严禁只画其中一人或用同一套五官/服装重复出镜。');
+    } else if (names.length === 1) {
+      lines.push('出镜角色仅「' + names[0] + '」一人，形象与随附第 1 张角色定妆参考图保持同一人（五官、发型、服装一致）；画面中不要出现第二个长相相同的人。');
+    }
+    const missing = cast.filter(c => !Core.charPick(c) && (c.name || '角色')).map(c => c.name || '角色');
+    if (missing.length) lines.push('本镜角色「' + missing.join('、') + '」尚未上传公网定妆图，请按角色档案外貌描述画出，并与已出镜角色明显区分；建议回第 3 步补齐定妆图。');
     if (process) lines.push('本镜无人出镜（允许手部与工具操作特写），画面主体为' + (Core.stageLabel(shot.stage) || '产品/工艺') + '画面。');
     if (needProduct && !knowledge && pname) lines.push('产品「' + pname + '」外观、包装、配色与产品参考图一致，产品中文字样清晰可辨。');
     if (needProduct) lines.push('本段有产品出镜，产品必须是画面主体或清晰可见。');
@@ -1154,7 +1171,10 @@ ${compactReq}
     const process = Core.isProcess(doc);
     const knowledge = Core.isKnowledge(doc);
     const cast = Core.shotCast(doc, shot);
-    const names = Core.castNames(doc, shot);
+    /* 用全部出场角色名（不只限已上传定妆图的）：否则第二个角色缺定妆图时会被提示词完全漏掉，
+     * 成片容易把两个角色画成同一个 */
+    const namedCast = cast.filter(c => c && String(c.name || '').trim());
+    const names = namedCast.map(c => String(c.name).trim());
     const n = names.length;
     const pname = doc.product.name || doc.basics.productName;
     let prefix = '';
@@ -1162,12 +1182,18 @@ ${compactReq}
       prefix = Core.videoRefPlan(doc, shot).map((it, i) => '@图片' + (i + 1) + ' 是' + it.label).join('，') + '。\n';
     }
     const stageName = process ? Core.stageLabel(shot.stage) : '';
+    const noFront = namedCast.filter(c => !Core.charPick(c)).map(c => '「' + c.name + '」' + (c.profile && c.profile.appearance ? '（' + String(c.profile.appearance).slice(0, 40) + '）' : '（按角色档案外貌）'));
     const charDesc = process
       ? '本镜无人出镜（允许手部操作特写），画面主体为' + (stageName ? stageName + '画面' : '产品/工艺画面')
-      : n
-        ? names.map(nm => `角色「${nm}」形象、五官、发型、服装与分镜构图参考中的人物保持一致`).join('，')
-        : `本镜无角色出镜（${knowledge ? '科普主体/演示空镜画面' : '产品/空镜画面'}）`;
-    const castReq = n > 1 ? `本镜仅出场角色：${names.join('、')}，其他角色不要入画。` : n === 1 ? `本镜仅角色「${names[0]}」出镜。` : '';
+      : n > 1
+        ? names.map(nm => `角色「${nm}」的五官、年龄、发型、服装各自与分镜构图参考中对应人物保持一致`).join('；')
+          + '；' + names.join('、') + '是外貌明显不同的多个人，严禁画成同一张脸/双胞胎或共用同一套五官服装'
+          + (noFront.length ? '；其中 ' + noFront.join('、') + ' 未上传定妆图，按档案描述与其他角色明显区分' : '')
+        : n === 1
+          ? `角色「${names[0]}」形象、五官、发型、服装与分镜构图参考中的人物保持一致`
+            + (noFront.length ? '（未上传定妆图，按角色档案外貌描述）' : '')
+          : `本镜无角色出镜（${knowledge ? '科普主体/演示空镜画面' : '产品/空镜画面'}）`;
+    const castReq = n > 1 ? `本镜仅出场角色：${names.join('、')}（${n} 个不同的人，各自的年龄/脸型/发型/服装按角色档案与分镜构图参考严格区分，不得合并成同一人），其他角色不要入画。` : n === 1 ? `本镜仅角色「${names[0]}」出镜。` : '';
     const segs = Array.isArray(shot.segments) ? shot.segments.filter(g => g) : [];
     const speakerNm = Core.speakerName(doc, shot);
     const charVoice = !process && (doc.characters || []).length > 0;
@@ -1210,7 +1236,7 @@ ${compactReq}
         : charDesc + '，产品「' + pname + '」外观、包装与分镜构图参考中的产品保持一致。';
     const negHead = process
       ? '负面约束：禁止完整人物出镜与人脸特写（手部操作除外）；禁止产品外观/包装/配色/Logo漂移；禁止手部畸形、多余手指、动作瞬移断裂、穿模、物体无故消失；'
-      : '负面约束：禁止人物变脸、五官漂移、年龄/发型/服装变化；禁止肢体畸形、多余手指、动作瞬移断裂、穿模、物体无故消失；';
+      : '负面约束：禁止人物变脸、五官漂移、年龄/发型/服装变化' + (n > 1 ? '；禁止同镜多角色合并为同一张脸、变成双胞胎或互换角色形象' : '') + '；禁止肢体畸形、多余手指、动作瞬移断裂、穿模、物体无故消失；';
     const neg = negHead + '禁止背景闪烁、空间结构变化、道具位置无故改变、光线方向突变；禁止无意义镜头抖动、突然变焦、无目的环绕；' + (process ? '手部/工具与物体接触合理' : '人物与物体接触合理') + '，运动符合重力与惯性。音频负面约束：禁止' + VOICE_NEG + '。';
     const chars = Core.speechChars(shot.dialogue);
     const paceLine = chars ? `本镜台词共 ${chars} 字，按≤4.5字/秒含句读停顿至少需 ${(chars / 4.5).toFixed(1)} 秒，剩余时间完成动作与落幅，不为凑时长快放台词。` : '';
@@ -1245,9 +1271,10 @@ ${neg}`;
       : knowledge
         ? `保留角色名「${charNames}」，保留 @图片N / @音频N 引用标记（如有），保留字幕安全区与无水印要求；不要加入商品推销、带货话术与品牌植入。`
         : `保留角色名「${charNames}」与产品名「${pname}」，保留 @图片N / @音频N 引用标记（如有），保留字幕安全区与无水印要求。`;
+    const multiChar = !process && Core.castNames(doc, shot).length > 1;
     const negReq = process
       ? '加入负面约束：禁止完整人物出镜与人脸特写（手部操作除外）、产品外观/包装/配色/Logo漂移、手部畸形/多余手指/动作瞬移断裂/穿模、背景闪烁/空间结构变化/道具位置无故改变/光线突变、无意义抖动/突然变焦/无目的环绕；运动符合物理逻辑。'
-      : '加入负面约束：禁止人物变脸/五官漂移/年龄发型服装变化、肢体畸形/多余手指/动作瞬移断裂/穿模、背景闪烁/空间结构变化/道具位置无故改变/光线突变、无意义抖动/突然变焦/无目的环绕；运动符合物理逻辑。';
+      : '加入负面约束：禁止人物变脸/五官漂移/年龄发型服装变化' + (multiChar ? '/同镜多角色合并成同一张脸或双胞胎' : '') + '、肢体畸形/多余手指/动作瞬移断裂/穿模、背景闪烁/空间结构变化/道具位置无故改变/光线突变、无意义抖动/突然变焦/无目的环绕；运动符合物理逻辑。';
     const chars = Core.speechChars(shot.dialogue);
     const lockLine = `【时长与台词锁定】本镜时长固定 ${shot.duration} 秒，台词原文与说话人不得增删改写；${chars ? `台词 ${chars} 字（不含标点）按≤4.5字/秒含句读停顿至少需 ${(chars / 4.5).toFixed(1)} 秒，动作与运镜安排在剩余时间内，不为凑时长快放台词；` : ''}不引入新剧情、新角色、新道具。`;
     return `你是顶级AI视频提示词架构师和电影级视觉设计师。请把以下${knowledge ? '科普' : '带货'}镜头提示词优化为可直接用于AI视频生成模型的专业提示词。
