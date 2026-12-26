@@ -288,6 +288,28 @@ async function handleMediaDelete(request, env) {
   return mediaJson({ ok: true, deleted: keys.length, keys });
 }
 
+/* 同源媒体下载代理：R2 公共开发 URL 默认不带 CORS 头，浏览器第 9 步导出 fetch 视频直链会报 Failed to fetch。
+ * 由 Worker 直接用 R2 绑定读取对象并返回附件响应，彻底绕开跨域；只接受本桶 media/ 前缀的 key，杜绝 SSRF。 */
+async function handleMediaDownload(request, env) {
+  const base = String(env.R2_PUBLIC_BASE || '').replace(/\/+$/, '');
+  if (!base) return mediaJson({ error: '服务端未配置 R2_PUBLIC_BASE：请检查 wrangler.toml 的 [vars]' }, 503);
+  const src = String(new URL(request.url).searchParams.get('url') || '');
+  if (!src.startsWith(base + '/media/')) return mediaJson({ error: '仅支持下载本系统转存的媒体文件' }, 400);
+  const key = src.slice(base.length + 1);
+  if (!/^media\/[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+$/.test(key) || key.includes('..')) return mediaJson({ error: '媒体路径不合法' }, 400);
+  const obj = await env.MEDIA.get(key);
+  if (!obj) return mediaJson({ error: '文件不存在或已被清理' }, 404);
+  const ct = (obj.httpMetadata && obj.httpMetadata.contentType) || mediaTypeFromUrl(src, 'video');
+  const name = key.split('/').pop().replace(/[^A-Za-z0-9._-]/g, '_');
+  const headers = new Headers({
+    'Content-Type': ct,
+    'Content-Disposition': 'attachment; filename="' + name + '"',
+    'Content-Length': String(obj.size),
+    'Cache-Control': 'private, max-age=3600'
+  });
+  return new Response(obj.body, { headers });
+}
+
 /* R2 存储用量统计：绑定 list() 列举桶内全部对象并汇总大小，无需创建 Cloudflare API 密钥。
  * list 属 Class A 操作（免费 100 万次/月），每页 1000 条，个人桶通常几页；
  * 上限 100 页（10 万文件）防极端情况超时，超出时返回 truncated=true（用量为部分统计）。 */
@@ -501,6 +523,18 @@ export default {
       catch (e) {
         console.error('媒体转存失败:', e && e.stack ? e.stack : e);
         return mediaJson({ error: '转存失败：' + (e && e.message ? String(e.message).slice(0, 160) : '服务异常，请稍后重试') }, 500);
+      }
+    }
+    if (url.pathname === '/api/media/download') {
+      if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: MEDIA_CORS });
+      if (!env.ACCESS_TOKEN) return mediaJson({ error: '服务端未设置访问口令：请在 Dashboard 的 Worker 设置中添加 Secret 变量 ACCESS_TOKEN' }, 503);
+      if ((request.headers.get('X-Access-Token') || '') !== env.ACCESS_TOKEN) return mediaJson({ error: '口令错误' }, 401);
+      if (request.method !== 'GET') return mediaJson({ error: 'method not allowed' }, 405);
+      if (!env.MEDIA) return mediaJson({ error: '未绑定 R2：请检查 wrangler.toml 的 [[r2_buckets]]（binding = "MEDIA"）并重新部署' }, 503);
+      try { return await handleMediaDownload(request, env); }
+      catch (e) {
+        console.error('媒体下载失败:', e && e.stack ? e.stack : e);
+        return mediaJson({ error: '下载失败：' + (e && e.message ? String(e.message).slice(0, 160) : '服务异常，请稍后重试') }, 500);
       }
     }
     if (url.pathname === '/api/media/delete') {

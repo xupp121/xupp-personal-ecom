@@ -202,10 +202,23 @@ document.getElementById('btn-export').onclick = async (ev) => {
   try {
     for (const s of passShots) {
       try {
-        const res = await fetch(s.video.url);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        Core.downloadBlob(fileName(s), await res.blob());
-        okN++;
+        let blob = await Core.downloadMediaBlob(s.video.url); // R2 文件走同源代理，规避 R2 公共地址无 CORS
+        let err = '';
+        if (!blob) {
+          try {
+            const res = await fetch(s.video.url);
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            blob = await res.blob();
+          } catch (e) { err = e && e.message ? e.message : String(e); }
+        }
+        if (!blob) {
+          Core.logError('review-export', s.id + ' 视频下载失败：' + (err || '同源代理未取到文件'), { url: s.video.url });
+          failed.push(s.id);
+          window.open(s.video.url, '_blank', 'noopener');
+        } else {
+          Core.downloadBlob(fileName(s), blob);
+          okN++;
+        }
       } catch (e) {
         Core.logError('review-export', s.id + ' 视频下载失败：' + e.message, { url: s.video.url });
         failed.push(s.id);

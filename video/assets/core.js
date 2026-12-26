@@ -1163,6 +1163,24 @@ const Core = {
   newId() { const d = new Date(); const p = n => String(n).padStart(2, '0'); const day = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`; let id; do { id = `PRJ-${day}-${String(Math.floor(Math.random() * 900) + 100)}`; } while (NB.get('alien:project:' + id)); return id; },
   download(filename, text, mime) { const blob = new Blob([text], { type: mime || 'application/octet-stream' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
   downloadBlob(filename, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
+  /* 同源代理下载 R2 媒体：R2 公共开发 URL 默认无 CORS 头，浏览器 fetch 直连会报 Failed to fetch。
+   * 走 Worker /api/media/download（同源、带登录口令）取回 blob；非云端或代理失败返回 null，由调用方降级直连 / 新标签页。 */
+  async downloadMediaBlob(url) {
+    const src = String(url || '');
+    if (!/^https?:\/\//i.test(src)) return null;
+    const cfg = cloudCfg();
+    if (!cfg.enabled || !cfg.workerUrl) return null;
+    try {
+      const res = await fetch(cloudBase(cfg) + '/api/media/download?url=' + encodeURIComponent(src), {
+        headers: cloudHeaders(cfg, false), cache: 'no-store'
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return await res.blob();
+    } catch (e) {
+      this.logError('media-download', '同源代理下载失败：' + (e && e.message ? e.message : e), { url: src });
+      return null;
+    }
+  },
   speechChars(s) { return String(s || '').replace(/[\s，。！？、；：""''（）,.!?;:'"()\-—…·｜|]/g, '').length; },
   /* 从剧本正文提取真正口播的台词：先去掉（）/() 舞台提示与语气标注，优先取「」内台词；
    * 无引号时去掉行首说话人标注（角色A：/旁白：/姓名：）。供口播字数与语速估算，排除画面/动作/说话人描述 */
