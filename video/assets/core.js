@@ -1681,14 +1681,28 @@ const Core = {
     shot.storyboard.attempts = list.reduce((a, x) => a + (Number(x && x.attempts) || 0), 0);
     shot.storyboard.confirmed = list.length > 0 && list.every(x => x && x.confirmed && this.sbReady(x));
   },
-  /* 本镜头所有「当前可用」分镜图（按段顺序），供视频参考图下发与进度统计；无段图时兼容回退到 storyboard.url。
-   * 失效段图（status=pending，url 仍在）不算可用：否则第 5 步改镜头后，第 8 步仍把过期旧图当参考图下发，
-   * 且步骤条第 7 步 / 批量缺图提醒都会误判「已出齐」。 */
-  storyboardUrls(shot) {
+  /* 本镜头所有「当前可用」段图及其真实段序（唯一口径）。失效段图（status=pending，url 仍在）不算可用：
+   * 否则第 5 步改镜头后，第 8 步仍把过期旧图当参考图下发，且步骤条第 7 步 / 缺图提醒都会误判「已出齐」。
+   * 必须带 segIndex：过滤后数组的下标不等于段号（第 1 段失效时，剩余 3 张是第 2/3/4 段），
+   * 用下标当段号写进 @图片N 说明会让模型把画面对到错误时间段与错误角色。 */
+  storyboardRefs(shot) {
     const list = Array.isArray(shot && shot.storyboards) ? shot.storyboards : [];
-    const urls = list.filter(x => this.sbReady(x)).map(x => x.url);
-    if (!urls.length && shot && shot.storyboard && this.sbReady(shot.storyboard)) return [shot.storyboard.url];
-    return urls;
+    const out = list.map((x, i) => ({ url: this.sbReady(x) ? x.url : '', segIndex: i + 1, segId: (x && x.segId) || 'G' + String(i + 1).padStart(2, '0') }))
+      .filter(x => x.url);
+    if (!out.length && shot && shot.storyboard && this.sbReady(shot.storyboard)) return [{ url: shot.storyboard.url, segIndex: 1, segId: 'G01' }];
+    return out;
+  },
+  /* 兼容既有调用：只要 URL 列表（顺序与 storyboardRefs 一致） */
+  storyboardUrls(shot) { return this.storyboardRefs(shot).map(x => x.url); },
+  /* 段图说明标签：真实段号 + 该段出镜角色，供 @图片N 前缀与页面参考清单共用。
+   * 视频阶段只以分镜图为视觉参考，明确每张图里有谁，模型才不会在单人段补出第二个人或把两人合并。 */
+  storyboardLabel(doc, shot, ref, single) {
+    const segs = Array.isArray(shot && shot.segments) ? shot.segments : [];
+    const seg = segs[ref.segIndex - 1] || null;
+    const cast = seg ? this.segCast(doc, shot, seg).map(c => c.name || '角色').filter(Boolean) : [];
+    const who = cast.length ? '（出镜：' + cast.join('、') + '）' : this.isProcess(doc) ? '（无人出镜）' : '';
+    /* 多段镜头只出了 1 张也要写真实段号：否则模型不知道这张画面对应时间轴哪一段 */
+    return (single && segs.length <= 1 ? '分镜构图参考' : '第' + ref.segIndex + '段分镜构图参考') + who;
   },
   /* 第 7 步出图进度（唯一口径）：按第 5 步分镜编排段数逐镜统计，杜绝「首张段图代表全部」。
    * s.storyboard.url 只是聚合视图的首张有图段图，不能用来判断整步是否完成。
@@ -2136,9 +2150,8 @@ const Core = {
       if (pu) items.push({ url: pu, label: '产品参考图' }); // 科普流量无产品图
     }
     if (includeStoryboard) {
-      const urls = this.storyboardUrls(s);
-      if (urls.length > 1) urls.forEach((u, i) => items.push({ url: u, label: '第' + (i + 1) + '段分镜构图参考' }));
-      else if (urls.length === 1) items.push({ url: urls[0], label: '分镜构图参考' });
+      const refs = this.storyboardRefs(s);
+      refs.forEach(r => items.push({ url: r.url, label: this.storyboardLabel(doc, s, r, refs.length === 1) }));
     }
     return items;
   },
@@ -2146,11 +2159,8 @@ const Core = {
    * 分镜图已把角色长相 / 产品外观画进去，视频阶段不再重复下发角色定妆图 / 产品主参考 / 阶段图，
    * 既避免超模型图片上限，也让 @图片N 编号只对应分镜图。无分镜图时返回空数组（由 modelIssue 提示先生成分镜图）。 */
   videoRefPlan(doc, s) {
-    const items = [];
-    const urls = this.storyboardUrls(s);
-    if (urls.length > 1) urls.forEach((u, i) => items.push({ url: u, label: '第' + (i + 1) + '段分镜构图参考' }));
-    else if (urls.length === 1) items.push({ url: urls[0], label: '分镜构图参考' });
-    return items;
+    const refs = this.storyboardRefs(s);
+    return refs.map(r => ({ url: r.url, label: this.storyboardLabel(doc, s, r, refs.length === 1) }));
   },
   /* 视频生成音频参考口径（第八步）：
    * · 多人轮流对白（台词用「角色名：」标注 ≥2 位说话人）：按说话人顺序各取 1 条音色样本，明确绑定角色，
@@ -2165,20 +2175,30 @@ const Core = {
     const targets = speakers.length > 1
       ? speakers.map(c => ({ who: c.name || '角色', type: String((c.voice && c.voice.type) || '').trim(), kind: 'dialogue' }))
       : [{ who: a.who, type: a.type, kind: a.kind }];
-    const out = [], seen = new Set();
+    const out = [], byUrl = new Map();
     for (const t of targets) {
       if (!t.type) continue;
       const v = this.resolveVoice(t.type);
       const url = v && v.sample ? String(v.sample.url || '').trim() : '';
       if (!/^https?:\/\//.test(url) || !/\.(mp3|wav|ogg|m4a|aac|flac)(\?|#|$)/i.test(url)) continue;
-      if (seen.has(url)) continue;
-      seen.add(url);
-      const label = t.kind === 'narration'
-        ? '旁白的音色参考音频（音色：' + t.type + '），本镜旁白用这段音频的声线讲述'
-        : '角色「' + t.who + '」的音色参考音频（音色：' + t.type + '），仅用于该角色开口时的声线，其他角色不要使用这段声线';
-      out.push({ url, label, who: t.who, type: t.type });
+      const hit = byUrl.get(url);
+      if (hit) { if (!hit.owners.some(o => o.who === t.who)) hit.owners.push(t); continue; }
+      const item = { url, who: t.who, type: t.type, owners: [t] };
+      byUrl.set(url, item);
+      out.push(item);
     }
-    return out;
+    /* 多个角色 resolveVoice 到同一条样本时合并说明：只写第一个角色并附「其他角色不要使用这段声线」
+     * 会与【声音设计】的逐人音色要求自相矛盾，模型容易让其中一人串到别人的声线。
+     * sharedWith 供页面提示用户换音色（不下发到模型）。 */
+    return out.map(it => {
+      const owners = it.owners, shared = owners.length > 1;
+      const label = owners[0].kind === 'narration'
+        ? '旁白的音色参考音频（音色：' + it.type + '），本镜旁白用这段音频的声线讲述'
+        : shared
+          ? '角色「' + owners.map(o => o.who).join('」「') + '」共用的音色参考音频（音色：' + it.type + '），这几位角色使用同一声线，不要随意改变其中一人的年龄或性别感'
+          : '角色「' + it.who + '」的音色参考音频（音色：' + it.type + '），仅用于该角色开口时的声线，其他角色不要使用这段声线';
+      return { url: it.url, label, who: it.who, type: it.type, sharedWith: shared ? owners.map(o => o.who) : [] };
+    });
   },
   /* 评审检查项：过程展示无角色，characterMatch 项改为「无真人出镜」检查；
    * 科普流量无产品，productMatch 项改为「科普主体与讲解一致」检查（key 均不变，数据兼容） */
@@ -2596,7 +2616,9 @@ const Core = {
     if (tail) out.push({ who: curWho, text: tail });
     return out.length ? out : [{ who: '', text: clean(raw) }];
   },
-  /* 本镜实际说话人清单（按显式 speaker → 台词标注出现顺序，去重），供多人对白声线绑定使用 */
+  /* 本镜实际说话人清单（按台词标注出现顺序去重），供多人对白声线绑定使用。
+   * 台词里的「角色名：」/「角色名说…」是唯一发声依据：显式 speaker 只在台词完全没有标注时兜底。
+   * 否则 speaker 停在 A、台词却全改成 B 说时，A 也会被算作说话人并下发 A 的音色样本 → 串音 / 年龄对不上。 */
   shotSpeakers(doc, shot) {
     const chars = doc.characters || [];
     const seen = new Set(), out = [];
@@ -2604,15 +2626,15 @@ const Core = {
       const c = chars.find(x => x.name === nm);
       if (c && !seen.has(c.id)) { seen.add(c.id); out.push(c); }
     };
-    if (shot && shot.speaker) {
-      const sp = chars.find(c => c.id === shot.speaker);
-      if (sp) push(sp.name);
-    }
     const texts = [
       String((shot && shot.dialogue) || ''),
       ...((shot && Array.isArray(shot.segments)) ? shot.segments.map(g => String((g && g.dialogue) || '')) : [])
     ];
     texts.forEach(t => this.dialogueMarks(doc, t).forEach(x => push(x.who)));
+    if (!out.length && shot && shot.speaker) {
+      const sp = chars.find(c => c.id === shot.speaker);
+      if (sp) push(sp.name);
+    }
     return out;
   },
   /* 页面展示用说话人标签：多人轮流对白时列出全部说话人，避免只显示其中一人造成误解 */
@@ -2622,15 +2644,11 @@ const Core = {
     if (list.length > 1) return list.map(c => c.name || '角色').join('、') + '（轮流对白）';
     return this.speakerName(doc, s);
   },
-  /* 本镜主说话人判定：显式 speaker 优先；否则在台词/段台词中按统一标注识别；
+  /* 本镜主说话人判定：台词/段台词中的标注优先（与 shotSpeakers 同一口径），都没标注才用显式 speaker；
    * 都不命中返回 null，绝不默认取首位出场角色（多角色时极易拿错声线年龄）。 */
   resolveSpeaker(doc, shot) {
     const chars = doc.characters || [];
     if (!chars.length) return null;
-    if (shot && shot.speaker) {
-      const sp = chars.find(c => c.id === shot.speaker);
-      if (sp) return sp;
-    }
     const texts = [
       String((shot && shot.dialogue) || ''),
       ...((shot && Array.isArray(shot.segments)) ? shot.segments.map(g => String((g && g.dialogue) || '')) : [])
@@ -2643,6 +2661,7 @@ const Core = {
       const mark = this.dialogueMarks(doc, t)[0];
       if (mark) return chars.find(c => c.name === mark.who) || null;
     }
+    if (shot && shot.speaker) return chars.find(c => c.id === shot.speaker) || null;
     return null;
   },
   speakerName(doc, s) {
@@ -2726,6 +2745,35 @@ const Core = {
     parts.push(this.shotMusicPrompt(doc, shot));
     parts.push('音量层次：人声＞动作音效＞配乐＞环境音');
     return parts.join('，') + '。负面词：' + VOICE_NEG;
+  },
+  /* 角色声线绑定（独立成行，供提示词长度保护的各级别保留）：
+   * 【声音设计】是一整行长文本，提示词超限时会被压缩成配乐锚点，逐人音色明细与说话人切换约束会一起消失；
+   * 这条独立短行不参与压缩，保证即使提示词被裁短，模型仍拿得到「谁用哪条声线、切换时怎么变」。
+   * 与 shotVoicePrompt / videoAudioPlan 共用 shotSpeakers 与 shotVoiceAnchor，口径不漂移。 */
+  voiceBindingLine(doc, shot) {
+    if (!shot || !String(shot.dialogue || '').trim()) return '';
+    const a = this.shotVoiceAnchor(doc, shot);
+    const spk = this.isProcess(doc) ? [] : this.shotSpeakers(doc, shot);
+    const descOf = c => String((c.voice && c.voice.desc) || '').trim()
+      || this.voiceDesc(c.voice && c.voice.type) || '符合其年龄性别的自然人声';
+    const body = spk.length > 1
+      ? spk.map(c => '「' + (c.name || '角色') + '」：' + descOf(c)).join('；')
+        + '；说话人切换时声线同步切换，各角色不混用同一声线，非当前说话人只做聆听与反应、不张嘴'
+      : (a.kind === 'unknown' ? '本镜说话人未指定：' + a.desc : '「' + a.who + '」：' + a.desc)
+        + (this.isProcess(doc) ? '' : '；同场其他角色不张嘴');
+    return '【声线绑定】' + body + '。';
+  },
+  /* 分段出镜清单（兜底用）：第 6 步曾保存过「聚合预览」文本的老项目，第 8 步直接沿用旧文本，
+   * 里面没有新的「本段仅出镜：」标注。这里单独给一行完整清单，追加到提交提示词上，不改写用户原文。 */
+  segCastSummary(doc, shot) {
+    if (!shot || this.isProcess(doc)) return '';
+    const segs = Array.isArray(shot.segments) ? shot.segments : [];
+    if (segs.length < 2 || (doc.characters || []).length < 2) return '';
+    const rows = segs.map((g, i) => {
+      const cast = this.segCast(doc, shot, g).map(c => c.name || '角色');
+      return '第' + (i + 1) + '段：' + (cast.length ? cast.join('、') : '空镜');
+    });
+    return '【分段出镜】' + rows.join('；') + '；各段只出现该段标明的角色，未标明的角色不要入画。';
   },
   /* ---------- 自动配乐引擎：把影视配乐规范蒸馏为按镜头实时计算的方向，无需手动操作 ----------
    * 全片统一音色宇宙（按体裁+风格锁定），逐镜按情绪/对白密度/位置/时长自动定调；

@@ -91,6 +91,16 @@ function promptFor(s) {
    * （用户可能复制了第六步聚合预览中的旧引用，或模型上限 / 试音样本已变化），再按当前计划重新注入。 */
   text = text.split('\n').filter(line => !/^\s*@(?:图片|音频)\d+\s*是/.test(line)).join('\n');
   text = text.replace(/@(?:图片|音频)\d+/g, '').replace(/[ \t]{2,}/g, ' ').replace(/^\n+/, '').trim();
+  /* 第六步手写的整镜提示词 / 历史聚合文本没有新的声线绑定与分段出镜标注：补独立行，
+   * 保证多角色逐人音色、说话人切换约束与逐段出镜角色不被长度压缩丢掉，也不改写用户原文。 */
+  if (!/【声线绑定】/.test(text)) {
+    const bl = Core.voiceBindingLine(doc, s);
+    if (bl) text += '\n' + bl;
+  }
+  if (!/本段仅出镜：/.test(text)) {
+    const cs = Core.segCastSummary(doc, s);
+    if (cs) text += '\n' + cs;
+  }
   const auds = audiosFor(s);
   if (auds.length) text = auds.map((it, i) => '@音频' + (i + 1) + ' 是' + it.label).join('，') + '。\n' + text;
   const refs = Core.videoRefPlan(doc, s);
@@ -148,10 +158,15 @@ function cardHtml(s) {
   const fullAuds = Core.videoAudioPlan(doc, s);
   const capWarn = sm && sm.maxAudios > 0 && fullAuds.length > auds.length
     ? '（本镜 ' + fullAuds.length + ' 位说话人有可下发音色样本，模型音频上限 ' + sm.maxAudios + ' 条，其余角色仅用文字声线描述）' : '';
+  /* 多个角色解析到同一条试音样本：声线本来就无法区分，明确提示换音色，避免误以为已逐人绑定 */
+  const shared = auds.filter(it => it.sharedWith && it.sharedWith.length > 1);
+  const shareWarn = shared.length
+    ? '（注意：' + shared.map(it => Core.esc(it.sharedWith.join('、')) + ' 共用音色「' + Core.esc(it.type) + '」').join('；') + '，无法区分声线，建议在第 3 步给其中一位换用不同音色）' : '';
+  const warn = capWarn + shareWarn;
   const audioHint = auds.length
-    ? '<p class="mx-4 pt-0.5 text-[10px] text-emerald-600" data-name="vg-audio-' + s.id + '">♪ 音色参考随提示词下发：' + auds.map((it, i) => '@音频' + (i + 1) + '（' + (it.who ? Core.esc(it.who) + '·' : '') + Core.esc(it.type) + '）').join('、') + capWarn + '</p>'
+    ? '<p class="mx-4 pt-0.5 text-[10px] ' + (shareWarn ? 'text-amber-600' : 'text-emerald-600') + '" data-name="vg-audio-' + s.id + '">♪ 音色参考随提示词下发：' + auds.map((it, i) => '@音频' + (i + 1) + '（' + (it.who ? Core.esc(it.who) + '·' : '') + Core.esc(it.type) + '）').join('、') + warn + '</p>'
     : (sm && sm.maxAudios > 0 && String(s.dialogue || '').trim()
-      ? '<p class="mx-4 pt-0.5 text-[10px] text-slate-400" data-name="vg-audio-' + s.id + '">该模型支持音频参考，本次未下发样本（未识别到说话人 / 音色未设置带音频扩展名的公网试音直链），仅用文字音色描述' + capWarn + '</p>'
+      ? '<p class="mx-4 pt-0.5 text-[10px] text-slate-400" data-name="vg-audio-' + s.id + '">该模型支持音频参考，本次未下发样本（未识别到说话人 / 音色未设置带音频扩展名的公网试音直链），仅用文字音色描述' + warn + '</p>'
       : '');
   return `
   <section class="overflow-hidden rounded-2xl border ${v.status === 'success' ? 'border-emerald-200' : v.status === 'failed' ? 'border-rose-200' : 'border-sky-100'} bg-white shadow-sm" data-name="vg-card-${s.id}">

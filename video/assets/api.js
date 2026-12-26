@@ -183,6 +183,8 @@ const API = {
       s = s.replace(/^【镜头设计】.*$/m, '【镜头设计】逐拍写明景别、机位与运镜起幅→路径→落幅，人物/产品/空间/光线连续一致，动作有起止，不复位。');
       s = s.replace(/^【起始与结束】.*$/m, '【起止】开场承接上镜末态，起始主体位置明确；结尾稳定构图并留下一镜衔接状态。');
       s = s.replace(/^【(人物与产品一致性|人物与科普画面一致性|产品与过程一致性)】.*$/m, '【一致性】角色、产品外观与分镜构图参考一致，不漂移。');
+      /* 【声音设计】整行可压缩成配乐锚点，但角色声线绑定在独立的【声线绑定】行，这里不碰它。
+       * 长度压缩若把逐人音色明细 / 说话人切换约束一起删掉，只剩 @音频N 样本，多角色镜头会串音、年龄对不上。 */
       s = s.replace(/^【声音设计】.*$/m, '【声音设计】' + (anchor0 ? 'Global Sonic Anchor: ' + anchor0 + '；' : '') + avoid0 + '；purely instrumental, no vocals, no singing, no lyrics, no spoken word；动作音效与画面同步，环境音低于人声。');
     }
     if (level >= 2) s = s.replace(/^段级补充：.*$/gm, '');
@@ -254,13 +256,18 @@ const API = {
       const r = build(k, true);
       if (r.text.length <= max) return r;
     }
-    /* 极端场景：固定块本身就接近上限，仅保留首拍 + 核心约束并裁到上限 */
+    /* 极端场景：固定块本身就接近上限，仅保留首拍 + 核心约束并裁到上限。
+     * 头部硬截断会砍掉靠后的【声线绑定】行，单独抽出重注入（与 guardPromptLength 非节拍兜底同一口径）。 */
     const last = build(1, true);
     if (last.text.length <= max) return last;
+    const lockText = last.text.split('\n').filter(l => /^【(声线绑定|分段出镜)】/.test(l)).join('\n');
     const negIdx = last.text.lastIndexOf('负面约束：');
     const neg = negIdx > 0 ? last.text.slice(negIdx) : '';
-    const head = last.text.slice(0, Math.max(0, max - neg.length - 1));
-    return { text: (head + '\n' + neg).slice(0, max), keptBeats: 1, totalBeats: total };
+    let head = negIdx > 0 ? last.text.slice(0, negIdx) : last.text;
+    if (lockText) { const locks = new Set(lockText.split('\n')); head = head.split('\n').filter(l => !locks.has(l)).join('\n'); }
+    const fixLen = (lockText ? lockText.length + 1 : 0) + (neg ? neg.length + 1 : 0);
+    head = head.slice(0, Math.max(0, max - fixLen));
+    return { text: [head, lockText, neg].filter(Boolean).join('\n').slice(0, max), keptBeats: 1, totalBeats: total };
   },
   /* 提示词长度保护：超过安全上限时按「节拍感知」顺序精简，防止模型端截断尾部约束。
    * 顺序：段级总览/同光影去重 → 配乐/音效/环境音 → 固定话术 → 拍行标签紧凑 → 均匀保拍；
@@ -314,22 +321,28 @@ const API = {
       if (!quiet) console.warn('[prompt] 长度保护均匀保拍：' + orig + '→' + text.length + ' 字符（省略 ' + (s.totalBeats - s.keptBeats) + ' 拍，建议拆分镜头）');
       return finish('');
     }
-    /* 非节拍镜头兜底：按句边界截断正文，完整保留音色锚点与尾部负面约束 */
+    /* 非节拍镜头兜底：按句边界截断正文，完整保留音色锚点、角色锁定行与尾部负面约束。
+     * 【声线绑定】/【分段出镜】行位置靠后，头部截断会砍掉，必须单独抽出并注入，
+     * 否则压缩后多角色无逐人声线依据、无逐段出镜依据。 */
     const anchorLine = anchor0 ? '【配乐锚点】Global Sonic Anchor: ' + anchor0 + '；' + avoid0 + '；purely instrumental, no vocals, no singing, no lyrics, no spoken word。' : '';
+    const lockText = text.split('\n').filter(l => /^【(声线绑定|分段出镜)】/.test(l)).join('\n');
     const ni = text.lastIndexOf('负面约束：');
     const neg = ni > 0 ? text.slice(ni) : '';
     let head = ni > 0 ? text.slice(0, ni) : text;
-    const budget = max - neg.length - 1 - (anchorLine ? anchorLine.length + 1 : 0);
+    if (lockText) { const locks = new Set(lockText.split('\n')); head = head.split('\n').filter(l => !locks.has(l)).join('\n'); }
+    const fixedLen = (anchorLine ? anchorLine.length + 1 : 0) + (lockText ? lockText.length + 1 : 0);
+    const budget = max - neg.length - 1 - fixedLen;
     if (budget > 100) {
       head = head.slice(0, budget);
       const cut = head.lastIndexOf('。');
       if (cut > 100) head = head.slice(0, cut + 1);
       const parts = [head];
+      if (lockText) parts.push(lockText);
       if (anchorLine && !head.includes(anchor0)) parts.push(anchorLine);
       if (neg) parts.push(neg);
       text = parts.join('\n');
     } else {
-      text = (anchorLine ? anchorLine + '\n' : '') + neg;
+      text = (lockText ? lockText + '\n' : '') + (anchorLine ? anchorLine + '\n' : '') + neg;
       if (text.length > max) text = text.slice(0, max);
     }
     record('按句截断兜底', text);
@@ -1183,6 +1196,13 @@ ${compactReq}
     const emo = g.emotion ? '；台词情绪：' + g.emotion : '';
     const amb = g.ambient ? '；环境音：' + g.ambient + '（音量低于人声）' : '';
     const trans = g.transition ? '；承接：' + g.transition : '';
+    /* 段级出镜角色（与第 7 步分镜图 segCast / @图片N 说明同一口径）：
+     * 之前【分镜序列】只给整镜角色名单，模型在「只画了妈妈」的单人段容易补出女儿或把两人合并成同脸。
+     * 写进「段台词：」行，长度保护的各级别都不删台词行。 */
+    const segCast = Core.isProcess(doc) ? [] : Core.segCast(doc, shot, g);
+    const castLine = Core.isProcess(doc) ? ''
+      : segCast.length ? '；本段仅出镜：' + segCast.map(c => c.name || '角色').join('、') + '，其他角色不要入画'
+        : '；本段无人出镜';
     const beats = Core.beatsOf(g);
     if (beats.length) {
       const beatLines = beats.map(b => {
@@ -1192,9 +1212,9 @@ ${compactReq}
         if (b.lighting) parts.push('光影：' + b.lighting);
         return `· ${b.start}–${b.end}秒：${String(b.scene || '').trim() || '—'}` + (parts.length ? '｜' + parts.join('；') : '') + (b.key ? '（关键帧）' : '');
       }).join('\n');
-      return `第${(Number(idx) || 0) + 1}段（${g.start}–${g.end}秒，共 ${beats.length} 个 1–2 秒画面节拍）：${String(g.scene || '').trim() || '—'}。${dirTxt}。\n段台词：${speak}${emo}${amb}${trans}。\n画面节拍（每拍 1–2 秒，连续推进不硬切）：\n${beatLines}`;
+      return `第${(Number(idx) || 0) + 1}段（${g.start}–${g.end}秒，共 ${beats.length} 个 1–2 秒画面节拍）：${String(g.scene || '').trim() || '—'}。${dirTxt}。\n段台词：${speak}${castLine}${emo}${amb}${trans}。\n画面节拍（每拍 1–2 秒，连续推进不硬切）：\n${beatLines}`;
     }
-    return `第${(Number(idx) || 0) + 1}段（${g.start}–${g.end}秒）：${String(g.scene || '').trim() || dlg || '—'}。${speak}。${dirTxt}${emo}${amb}${trans}。`;
+    return `第${(Number(idx) || 0) + 1}段（${g.start}–${g.end}秒）：${String(g.scene || '').trim() || dlg || '—'}。${speak}${castLine}。${dirTxt}${emo}${amb}${trans}。`;
   },
   /* 聚合视图：按段提示词组装为完整镜头提示词（视频生成仍 1 镜头 1 条）。无段或段为空时回退到模板自动生成。 */
   assembleShotPrompt(doc, shot, useAtRefs) {
@@ -1247,7 +1267,9 @@ ${compactReq}
         return ov || this.segmentVideoPrompt(doc, shot, g, i);
       }).join('\n');
       const beatTotal = segs.reduce((a, g) => a + Core.beatsOf(g).length, 0);
-      contentSection = `【分镜序列】本镜头是一段连续生成的视频（一镜到底内的多段调度），共 ${segs.length} 段分镜编排${beatTotal ? `、${beatTotal} 个 1–2 秒画面节拍` : ''}，按以下时间轴连续推进；段内按 1–2 秒逐拍执行画面描述、景别与机位/运镜，拍间与段间用镜头内运镜/人物调度/焦点转移自然衔接，除非必要不硬切、不重置机位与灯位：\n${segLines}\n${castReq}情绪写成可见动作（眼神落点/呼吸起伏/停顿/姿态变化/物件交互），不用抽象心理描写。`;
+      /* 有分镜编排时，整镜角色名单只作身份约束，实际谁入画以逐段标注为准 */
+      const segCastHint = n > 1 ? '各段只出现【分镜序列】里该段标注的出镜角色，未在该段标注的角色不要入画；' : '';
+      contentSection = `【分镜序列】本镜头是一段连续生成的视频（一镜到底内的多段调度），共 ${segs.length} 段分镜编排${beatTotal ? `、${beatTotal} 个 1–2 秒画面节拍` : ''}，按以下时间轴连续推进；段内按 1–2 秒逐拍执行画面描述、景别与机位/运镜，拍间与段间用镜头内运镜/人物调度/焦点转移自然衔接，除非必要不硬切、不重置机位与灯位：\n${segLines}\n${castReq}${segCastHint}情绪写成可见动作（眼神落点/呼吸起伏/停顿/姿态变化/物件交互），不用抽象心理描写。`;
       dirSection = '【镜头设计】术语用中文名称（英文）+具体执行；逐拍写明景别、机位与运镜起幅、运动路径与速度、落幅，固定镜头写明主体与观察目的；1–2 秒节拍之间动作连续、不复位起手。整段保持人物/产品/空间/光线连续一致，动作有起点、方向、过程与结束状态。';
       transLine = '结尾画面保持稳定构图，为下一镜头预留衔接状态。';
     } else {
@@ -1291,12 +1313,13 @@ ${compactReq}
     const soundLine = voice
       ? '【声音设计】' + voice
       : '【声音设计】本镜无口播：' + SFX_BASE + '；' + Core.shotMusicPrompt(doc, shot) + '；环境音（' + Core.ambientFor(shot) + '）真实持续、清晰可辨；音量层次：配乐＞动作音效＞环境音，无人声。';
+    const bindLine = Core.voiceBindingLine(doc, shot);
     return `${prefix}${Core.stylePrompt(doc.basics.style)}风格${process ? '过程展示带货' : knowledge ? '科普流量' : '带货'}短视频镜头，时长 ${shot.duration} 秒，画幅 ${doc.basics.ratio}。
 ${contentSection}${paceLine}
 ${process ? '【产品与过程一致性】' : knowledge ? '【人物与科普画面一致性】' : '【人物与产品一致性】'}${consLine}
 ${dirSection}
 【起始与结束】${prevLine}${process ? '起始画面主体位置与状态明确' : '起始画面人物位置与姿势明确'}；${transLine}
-${soundLine}
+${soundLine}${bindLine ? '\n' + bindLine : ''}
 【画面质感】光源位置/方向/色温随空间固定，切换机位不重置灯位与影子，低照度写明真实光源与可见范围、不凭空补光；材质细节真实，景深自然，底部留出字幕安全区，画面无文字水印。
 ${neg}`;
   },
@@ -1330,7 +1353,7 @@ ${CINE_RULES}
 要求：画面具体（${actionDesc}/运镜景别机位/光影色彩材质景深/结束画面）；一个镜头只表达一个核心动作，复杂动作建议拆分；不用抽象情绪代替具体动作；${contReq}
 ${lockLine}
 ${keepReq}
-保留【声音设计】段原文（音色/情绪/环境音/动作音效/配乐/音量层次/负面词），不要改写或删除其中的配音、音效与配乐提示词。
+保留【声音设计】段原文（音色/情绪/环境音/动作音效/配乐/音量层次/负面词），不要改写或删除其中的配音、音效与配乐提示词；保留【声线绑定】行与【分镜序列】各段的「本段仅出镜：…」标注原文，不得删改、合并或新增出镜角色与说话人。
 ${negReq}
 中文输出，直接给提示词正文不要解释。
 
@@ -1358,7 +1381,7 @@ ${base}`;
 1. 严格保留开头"第${Number(idx || 0) + 1}段（${g.start}–${g.end}秒"的段号与时间轴标记，以及每条「· x–y秒：」的拍点时间轴，不要改动时间数字。
 2. ${lockLine}
 3. ${beatLineReq}${dlgLock}画面具体：主体、动作起点方向过程与结束状态、景别、机位/运镜（起幅/路径/落幅）、光影、材质；情绪写成可见动作，不用抽象心理描写。
-4. 拍间与段间用镜头内运镜/人物调度/焦点转移自然衔接，不硬切、不重置机位灯位；结尾为下一段预留衔接状态；段内已有的情绪、环境音与配乐标注保留不改写。
+4. 拍间与段间用镜头内运镜/人物调度/焦点转移自然衔接，不硬切、不重置机位灯位；结尾为下一段预留衔接状态；段内已有的情绪、环境音与配乐标注保留不改写；「段台词：」行里的「本段仅出镜：…」标注必须原样保留，不得删改、合并或新增出镜角色。
 5. ${process ? '本镜无人出镜允许手部操作特写，禁止人脸特写与产品外观/配色/Logo漂移。' : knowledge ? '不加入商品推销与品牌植入，科普演示画面与讲解一致。' : '保持人物五官/发型/服装一致，产品外观与参考图一致。'}
 6. 中文输出，直接给这一段提示词正文，不要解释、不要额外标题；保留原有逐拍「· x–y秒：」行。
 
