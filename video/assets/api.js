@@ -41,7 +41,7 @@ function spokenDensityReq(t, noun) {
 /* 把 OpenAI 兼容 SSE 流聚合为单个 chat.completion 结构，供 aiChat 复用原有解析逻辑。
  * 流式让上游边生成边回字节，Worker 透传后 Cloudflare 边缘早收到响应，避免长生成触发 524 源站超时。 */
 function sseToCompletion(txt) {
-  let content = '', finish = null, usage = null, model = null, id = null;
+  let content = '', reasoning = '', finish = null, usage = null, model = null, id = null;
   String(txt).split(/\r?\n/).forEach(line => {
     const t = line.trim();
     if (!t.startsWith('data:')) return;
@@ -56,9 +56,10 @@ function sseToCompletion(txt) {
     const d = ch.delta || ch.message || {};
     if (typeof d.content === 'string') content += d.content;
     else if (Array.isArray(d.content)) content += d.content.map(x => typeof x === 'string' ? x : (x && x.text) || '').join('');
+    if (typeof d.reasoning_content === 'string') reasoning += d.reasoning_content;
     if (ch.finish_reason) finish = ch.finish_reason;
   });
-  return { id, model, object: 'chat.completion', choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: finish }], usage };
+  return { id, model, object: 'chat.completion', choices: [{ index: 0, message: { role: 'assistant', content, reasoning_content: reasoning }, finish_reason: finish }], usage };
 }
 
 const API = {
@@ -440,15 +441,19 @@ const API = {
     if (/\/responses$/.test(url)) throw new Error('请求地址是 Responses API 端点（/v1/responses），本工具使用 OpenAI 兼容 chat/completions 格式，请到设置页把请求地址改为 …/v1/chat/completions');
     const headers = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + profile.apiKey };
     if (profile.accessToken) headers['X-Access-Token'] = profile.accessToken;
-    const payload = { model: profile.model, messages, stream: true }; // 流式：上游边生成边回字节，规避 Cloudflare 524 源站超时
+    /* 流式：上游边生成边回字节，规避 Cloudflare 524 源站超时 */
+    const isReasoning = /opus-5|o[134][-_]|deepseek-r1|qwq/i.test(profile.model || '');
+    const payload = { model: profile.model, messages, stream: true };
     if (opts && opts.maxTokens) payload.max_tokens = Math.round(opts.maxTokens); // 显式申请输出预算，避免上游默认上限截断
+    if (isReasoning) payload.reasoning_effort = 'low'; // 推理模型压低思考强度，防止 reasoning 吃光正文额度
     /* 走自己的 Worker/本地代理中转时，附带 upstream 指定上游（Worker 转发前会剥离）；直连公网 API 绝不发送该字段 */
     if (/\/api\/ai\/chat$/.test(url) && profile.upstream && profile.upstream.trim()) payload.upstream = profile.upstream.trim();
-    const body = JSON.stringify(payload);
-    let b, ch, c;
-    /* 自动重试一次：① 网关级 502/503/504/524（中转站瞬时故障/超时，2 秒后重试）；
-     * ② 空内容（中转接 Claude 系模型偶发只回结束符 completion_tokens=1，重试常可恢复） */
-    for (let attempt = 1; attempt <= 2; attempt++) {
+    let b, ch, c, reason = '';
+    /* 自动重试：① 网关级 502/503/504/524 瞬时故障 2 秒后重试；
+     * ② 上游不认 reasoning_effort 报 400 时去掉该字段重试；
+     * ③ 空正文：若 reasoning/completion token 很大说明思考耗尽预算，自动提高 max_tokens 再试，不盲目原样重试 */
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const body = JSON.stringify(payload);
       try {
         b = await this.http(url, { method: 'POST', headers, body });
       } catch (e) {
@@ -457,19 +462,41 @@ const API = {
           await new Promise(r => setTimeout(r, 2000));
           continue;
         }
+        if (attempt === 1 && e.httpStatus === 400 && payload.reasoning_effort) {
+          delete payload.reasoning_effort;
+          Core.logError('AI对话', '上游不支持 reasoning_effort，已去掉该参数重试（model=' + profile.model + '）', e.message);
+          continue;
+        }
         throw e;
       }
       ch = b.choices && b.choices[0];
       c = ch && ch.message && ch.message.content;
       /* 兼容部分中转直接透传 Claude 原生块数组 content: [{type:'text',text:'…'}] */
       if (Array.isArray(c)) c = c.map(x => typeof x === 'string' ? x : (x && x.text) || '').join('');
+      reason = (ch && ch.message && ch.message.reasoning_content) || '';
       if (c && String(c).trim()) break;
-      if (attempt === 1) Core.logError('AI对话', 'AI 返回空内容，自动重试一次（model=' + profile.model + '）', JSON.stringify(b).slice(0, 800));
+      const used = b && b.usage && b.usage.completion_tokens;
+      const rtok = b && b.usage && b.usage.completion_tokens_details && b.usage.completion_tokens_details.reasoning_tokens;
+      const reasoningOut = rtok != null ? rtok > 500 : (used > 500 || String(reason).length > 300);
+      if (attempt < 3) {
+        if (reasoningOut) {
+          payload.max_tokens = Math.min(16384, Math.max(8192, (Number(payload.max_tokens) || 4096) * 2));
+          if (attempt === 2) delete payload.reasoning_effort;
+          Core.logError('AI对话', '推理思考耗尽输出（' + (rtok != null ? 'reasoning ' + rtok + ' token' : '输出 ' + used + ' token') + '），正文为空；已提高 max_tokens 至 ' + payload.max_tokens + ' 重试（model=' + profile.model + '）', String(reason).slice(-200));
+        } else {
+          Core.logError('AI对话', 'AI 返回空内容，自动重试一次（model=' + profile.model + '）', JSON.stringify(b).slice(0, 800));
+        }
+        continue;
+      }
     }
     if (!c || !String(c).trim()) {
       const used = b && b.usage && b.usage.completion_tokens;
-      Core.logError('AI对话', 'AI 未返回内容（已自动重试）', JSON.stringify(b).slice(0, 800));
-      throw new Error('AI 未返回内容（模型 ' + profile.model + (used != null ? '，仅输出 ' + used + ' token' : '') + '，已自动重试）：多为上游模型/通道异常，请重试或在「配置管理」更换模型');
+      const rtok = b && b.usage && b.usage.completion_tokens_details && b.usage.completion_tokens_details.reasoning_tokens;
+      const why = rtok != null && rtok > 500
+        ? '推理思考占满输出额度导致正文为空，请减少本次输出（镜头数 / 每镜分镜段数）或在「配置管理」切换非推理模型'
+        : '多为上游模型/通道异常，请重试或在「配置管理」更换模型';
+      Core.logError('AI对话', 'AI 未返回正文（已自动重试' + (rtok != null ? '，reasoning ' + rtok + ' token' : '') + '）', JSON.stringify(b).slice(0, 700));
+      throw new Error('AI 未返回内容（模型 ' + profile.model + (used != null ? '，输出 ' + used + ' token' : '') + (rtok != null ? '，其中推理 ' + rtok + ' token' : '') + '，已自动重试）：' + why);
     }
     this.lastFinishReason = ch.finish_reason || '';
     if (ch.finish_reason === 'length') Core.logError('AI对话', '输出达到 token 上限被截断（finish_reason=length），本次 max_tokens=' + (payload.max_tokens || '上游默认'), 'model=' + profile.model);
@@ -799,7 +826,7 @@ ${factsReq}
   },
   /* 模块四：电影级导演分镜生成（导演 / 摄影指导 / 分镜师 skill）
    * 景别 / 机位运镜 / 光影 / 转场存入镜头导演字段，向第六步提示词与导出清单传递 */
-  splitPrompt(doc) {
+  splitPrompt(doc, opts) {
     const process = Core.isProcess(doc);
     const knowledge = Core.isKnowledge(doc);
     const chars = (doc.characters || []).filter(c => c.name);
@@ -813,7 +840,13 @@ ${factsReq}
     const r = Core.shotCountRange();
     const n = Core.clamp(Math.round(Number(doc.basics.shotCount) || r.def), r.min, r.max);
     const segMax = Core.segMax(doc);
-    const countReq = `目标镜头数：${n} 个（用户设定，必须严格输出 ${n} 个镜头，不多不少）。这里「镜头」=最终单独调用一次视频模型生成的连续视频片段。每个镜头时长在 ${Core.SHOT_DUR_MIN}-${Core.SHOT_DUR_MAX} 秒内由你按文案叙事需要分配，各镜头 duration 之和应接近 ${t} 秒；镜头数少时单镜可以很长（如 30 秒、60 秒），靠镜内多分几段分镜编排把内容讲完整，严禁为缩短单镜而压缩总时长或删减剧情。每个镜头内部再按文案拆成若干「分镜编排」分段（segments）：**每个镜头最多 ${segMax} 段、最少 ${Core.SEG_MIN} 段，具体几段由你按该镜内容节拍自己定**，内容简单可 1 段，长镜头按节拍分到上限 ${segMax} 段为止、绝不超过 ${segMax} 段；各段带相对本镜头的时间轴 start/end（秒），从 0 起连续覆盖到镜头时长、不留缝不重叠；分段是同一连续视频内的调度节拍，用镜头内运镜/人物调度/焦点转移衔接，除非场景转换必要不硬切。段内 1–2 秒逐拍画面节拍由后续单独步骤细化，本步不要输出 beats 字段。`;
+    /* 分批生成：一次只让 AI 输出若干镜头（按全片顺序对应 S01/S02…），
+     * 避免「镜头数 × 每镜段数」大时单次 JSON 超上游 max_tokens 截断 */
+    const batch = opts && Array.isArray(opts.batch) && opts.batch.length ? opts.batch : null;
+    const batchHead = batch
+      ? `全片共 ${n} 个镜头、总时长约 ${t} 秒；本批只输出 ${batch.length} 个镜头，依次为全片第 ${batch.map(b => b.no).join('、')} 号（S${String(batch[0].no).padStart(2, '0')} 起按顺序对应），其余镜头由后续批次生成，绝不要输出本批以外的镜头。本批建议时长：${batch.map(b => 'S' + String(b.no).padStart(2, '0') + ' 约 ' + b.dur + ' 秒').join('；')}，可按该镜叙事需要在 ${Core.SHOT_DUR_MIN}-${Core.SHOT_DUR_MAX} 秒内微调；镜头数少时单镜可以很长（如 30 秒、60 秒），靠镜内多分几段分镜编排把内容讲完整，严禁为缩短单镜而压缩总时长或删减剧情。`
+      : `目标镜头数：${n} 个（用户设定，必须严格输出 ${n} 个镜头，不多不少）。每个镜头时长在 ${Core.SHOT_DUR_MIN}-${Core.SHOT_DUR_MAX} 秒内由你按文案叙事需要分配，各镜头 duration 之和应接近 ${t} 秒；镜头数少时单镜可以很长（如 30 秒、60 秒），靠镜内多分几段分镜编排把内容讲完整，严禁为缩短单镜而压缩总时长或删减剧情。`;
+    const countReq = `${batchHead}这里「镜头」=最终单独调用一次视频模型生成的连续视频片段。每个镜头内部再按文案拆成若干「分镜编排」分段（segments）：**每个镜头最多 ${segMax} 段、最少 ${Core.SEG_MIN} 段，具体几段由你按该镜内容节拍自己定**，内容简单可 1 段，长镜头按节拍分到上限 ${segMax} 段为止、绝不超过 ${segMax} 段；各段带相对本镜头的时间轴 start/end（秒），从 0 起连续覆盖到镜头时长、不留缝不重叠；分段是同一连续视频内的调度节拍，用镜头内运镜/人物调度/焦点转移衔接，除非场景转换必要不硬切。段内 1–2 秒逐拍画面节拍由后续单独步骤细化，本步不要输出 beats 字段。`;
     const compactReq = `【输出精简红线（防止超 token 截断）】只输出镜头与段级信息，不要输出 beats 字段、不要输出解释文字。每段字段严格控字：scene ≤ 48 字（写该段最关键的动作与画面，后续会再细拆 1–2 秒逐拍）、camera ≤ 40 字、lighting ≤ 22 字、transition ≤ 22 字、ambient ≤ 18 字、shotSize 用「中文全名（缩写）」固定写法；dialogue 照抄剧本原文不增删。`;
     const actionReq = '复杂动作用同一镜头内连续动作序列表达（起点→过程→结束），分镜编排按叙事节拍切分时间轴而非为拆而拆';
     const contReq = process ? '注意工艺动作的连续性、手部与工具/道具的空间关系' : '注意人物视线方向与轴线关系、走位和动作连续性';
@@ -832,7 +865,7 @@ ${factsReq}
     const appendixReq = briefParts.length
       ? '\n【剧本设定附录（导演参考）】' + briefParts.join('\n') + '\n附录使用规则：场景设定落实到各分镜的场景/光影/道具；关键动作融入对应分镜的 scene 画面描述；音效氛围参考写入 ambient 并辅助 emotion 与情绪转折卡点（配乐仍由系统统一注入，不要单独写音乐字段）；结尾设计落实到最后一个镜头的落幅画面。台词、剧情因果与结果一律以口播正文为准，严禁因附录新增台词、剧情或改变事实。'
       : '';
-    return `你现在是一名专业影视导演、摄影指导和分镜师。请把以下${knowledge ? '科普' : '带货'}短视频剧本转换成两层导演分镜脚本：先按用户设定的镜头数把剧本分成若干「镜头」（每个镜头=一次视频生成产出的连续片段，时长由你按文案分配），再在每个镜头内按文案节拍拆成若干「分镜编排」分段（数量由你按内容定），用摄影机语言讲述故事，而不是简单把文字切成镜头。
+    return `你现在是一名专业影视导演、摄影指导和分镜师。请把以下${knowledge ? '科普' : '带货'}短视频剧本转换成两层导演分镜脚本：${batch ? `按全片分镜顺序，只输出本批对应的 ${batch.length} 个镜头（每个镜头=一次视频生成产出的连续片段）` : '先按用户设定的镜头数把剧本分成若干「镜头」（每个镜头=一次视频生成产出的连续片段，时长由你按文案分配）'}，再在每个镜头内按文案节拍拆成若干「分镜编排」分段（数量由你按内容定），用摄影机语言讲述故事，而不是简单把文字切成镜头。
 总时长约 ${t} 秒，画幅 ${doc.basics.ratio}，视觉风格 ${Core.stylePrompt(doc.basics.style)}。${countReq}
 ${CINE_TERMS}
 【分镜设计要求】每段分镜编排必须有叙事目的，先定观众此刻要看懂什么（哪项动作/证据/关系变化）再选景别机位，不按说话人逐句正反打；景别要有变化，重要情绪给特写，重要动作保证空间关系清晰；固定与运动并重：固定镜头须写明观察对象与观看目的，运动镜头写明起幅→运动→落幅，不要把所有运动缩水成一个慢推，不为凑技法加无意义晃动环绕；${actionReq}；${contReq}。

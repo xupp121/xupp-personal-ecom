@@ -349,17 +349,30 @@ document.getElementById('btn-split').onclick = async (ev) => {
   }
   try {
     UI.busy(btn, true, 'AI 分镜设计中…');
-    /* 两阶段拆分：① 先出镜头+分镜编排段（输出小，显式申请 max_tokens，避免上游默认上限截断）；
+    /* 两阶段拆分：① 分批出镜头+分镜编排段（每批 ≤2 镜且常规 ≤10 段，显式申请 max_tokens，彻底避开上游输出上限截断）；
      * ② 再逐镜生成段内 1–2 秒逐拍画面节拍，每镜一次小请求，保证逐拍具体描述不丢。 */
     const n = Core.clamp(Math.round(Number(doc.basics.shotCount) || Core.shotCountRange().def), Core.shotCountRange().min, Core.shotCountRange().max);
-    const stage1Tokens = Math.min(8192, 1200 + n * Core.segMax(doc) * 220);
-    const text = await API.aiChat([{ role: 'user', content: API.splitPrompt(doc) }], { maxTokens: stage1Tokens });
-    const arr = API.extractJSON(text);
-    if (!Array.isArray(arr) || !arr.length) throw new Error('AI 未返回有效分镜数组');
+    const segMax = Core.segMax(doc);
+    const perBatch = Math.max(1, Math.min(2, Math.floor(10 / segMax))); // 常规每批 2 镜；段上限调高时每批 1 镜
+    const durEach = Math.max(Core.SHOT_DUR_MIN, Math.round((Number(doc.basics.durationTarget) || 30) / n));
+    const batches = [];
+    for (let i = 0; i < n; i += perBatch) {
+      batches.push(Array.from({ length: Math.min(perBatch, n - i) }, (_, k) => ({ no: i + k + 1, dur: durEach })));
+    }
+    const arr = [];
+    for (let bi = 0; bi < batches.length; bi++) {
+      const b = batches[bi];
+      const stage1Tokens = Math.min(8192, 400 + b.length * segMax * 290);
+      btn.innerHTML = '<i data-lucide="loader-2" class="h-4 w-4 animate-spin"></i>AI 分镜设计中… 第 ' + (bi + 1) + '/' + batches.length + ' 批';
+      const text = await API.aiChat([{ role: 'user', content: API.splitPrompt(doc, { batch: b }) }], { maxTokens: stage1Tokens });
+      const part = API.extractJSON(text);
+      if (!Array.isArray(part) || !part.length) throw new Error('第 ' + (bi + 1) + ' 批未返回有效分镜数组');
+      arr.push(...part);
+    }
+    if (!arr.length) throw new Error('AI 未返回有效分镜数组');
     const nameToId = {}; (doc.characters || []).forEach(c => { if (c.name) nameToId[c.name] = c.id; });
     const allIds = (doc.characters || []).map(c => c.id);
     const process = Core.isProcess(doc);
-    const segMax = Core.segMax(doc);
     let overSeg = 0; // AI 返回的超额段数（超过项目配置的每镜上限被截断）
     let aiHadBeats = false; // 第一阶段是否已直接输出 beats（兼容不遵守精简要求的模型）
     const shots = arr.slice(0, 20).map((x, i) => {
@@ -400,7 +413,8 @@ document.getElementById('btn-split').onclick = async (ev) => {
       // 按钮已由 UI.busy 禁用（dataset.old 保存原始内容）：这里只更新文案，避免重复 busy 覆盖原始 HTML
       btn.innerHTML = '<i data-lucide="loader-2" class="h-4 w-4 animate-spin"></i>AI 逐拍细化中… ' + sh.id + '（' + (si + 1) + '/' + shots.length + '）';
       try {
-        const raw = await API.aiChat([{ role: 'user', content: API.beatsPrompt(doc, sh) }], { maxTokens: Math.min(4096, 600 + sh.segments.length * 450) });
+        const beatCnt = sh.segments.reduce((a, g) => a + Core.splitBeats(g.start, g.end, g).length, 0);
+        const raw = await API.aiChat([{ role: 'user', content: API.beatsPrompt(doc, sh) }], { maxTokens: Math.min(4096, 500 + beatCnt * 110) });
         const bArr = API.extractJSON(raw);
         if (!Array.isArray(bArr) || !bArr.length) throw new Error('AI 未返回节拍数组');
         const bySeg = {};
