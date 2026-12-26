@@ -1,15 +1,18 @@
 """
-本地调试代理 — 模拟 Worker 的 /api/ai/chat 转发
-用法：python local-proxy.py
-然后设置页 Worker 地址填 http://localhost:8787
+本地调试代理 — 模拟 Worker 的 /api/ai/chat 转发（口径与 worker.js / local-proxy.js 一致）
+用法：AI_UPSTREAM=https://<供应商>/v1/chat/completions python local-proxy.py
+     或启动时不设 AI_UPSTREAM，改在 AI 配置里填「中转上游地址」（请求体 upstream 字段，优先级更高）
+然后设置页「中转上游地址」/ Worker 地址按本机调试需要填写。
+无内置默认上游：两级都为空时明确报错，不会把请求偷偷发到任何第三方域名。
 """
 import http.server
 import json
 import urllib.request
+import urllib.error
 import os
 
 PORT = 8787
-UPSTREAM = 'https://api.790053500.com/v1/chat/completions'
+UPSTREAM = os.environ.get('AI_UPSTREAM', '').strip()
 ACCESS_TOKEN = os.environ.get('ACCESS_TOKEN', 'local-dev')
 
 CORS_HEADERS = {
@@ -48,12 +51,30 @@ class ProxyHandler(http.server.BaseHTTPRequestHandler):
         length = int(self.headers.get('Content-Length', 0))
         body = self.rfile.read(length)
 
+        # 上游两级可配（与 Worker 一致）：请求体 upstream 字段 > AI_UPSTREAM 环境变量；均空则报错，不设内置默认上游
+        upstream = UPSTREAM
+        try:
+            j = json.loads(body)
+            u = str(j.get('upstream') or '').strip()
+            if u:
+                if not u.startswith('https://'):
+                    self._json_response(400, {'error': '中转上游地址必须是 https 完整 URL（如 https://api.xxx.com/v1/chat/completions）'})
+                    return
+                upstream = u
+                j.pop('upstream', None)
+                body = json.dumps(j).encode()
+        except (ValueError, AttributeError):
+            pass  # 非 JSON body 原样转发，上游只能来自 AI_UPSTREAM
+        if not upstream:
+            self._json_response(400, {'error': '未配置上游地址：请在 AI 配置中填写「中转上游地址」，或启动本地代理前设置环境变量 AI_UPSTREAM'})
+            return
+
         # 调试日志
         print(f'\n  [REQ] Authorization: {self.headers.get("Authorization", "")[:20]}...')
         print(f'  [REQ] Body: {body.decode()[:200]}')
 
         req = urllib.request.Request(
-            UPSTREAM,
+            upstream,
             data=body,
             method='POST',
             headers={
@@ -108,7 +129,7 @@ if __name__ == '__main__':
     print(f'\n  [OK] local proxy started: http://localhost:{PORT}')
     print(f'  [SET] Worker address: http://localhost:{PORT}')
     print(f'  [KEY] X-Access-Token: {ACCESS_TOKEN}')
-    print(f'  [TARGET] {UPSTREAM}')
+    print(f'  [TARGET] {UPSTREAM or "（未配置——请在 AI 配置填「中转上游地址」，或设置环境变量 AI_UPSTREAM）"}')
     print(f'  [STOP] Press Ctrl+C to stop\n')
     try:
         server.serve_forever()

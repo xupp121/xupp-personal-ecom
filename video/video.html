@@ -331,10 +331,10 @@ document.getElementById('btn-batch').onclick = async () => {
   if (!UI.needVideoProfile()) return;
   const queue = doc.shots.filter(s => s.video.status !== 'success');
   if (!queue.length) { UI.toast('全部镜头已生成', 'success'); return; }
-  /* 缺图按「已生成段图数 / 应生成段数」判定：s.storyboard.url 只是第一段图（旧数据兼容字段），
-   * 4 段只出了第 1 张时该字段非空，会漏掉提醒，而实际下发只带 1 张。 */
-  const segCount = s => Array.isArray(s.segments) && s.segments.length ? s.segments.length : 1;
-  const shortSb = queue.map(s => ({ id: s.id, need: segCount(s), has: Core.storyboardUrls(s).length })).filter(x => x.has < x.need);
+  /* 缺图按「已生成段图数 / 应生成段数」逐镜判定，统一走 Core.storyboardProgress（与步骤条完成判定同源）：
+   * s.storyboard.url 只是第一段图（旧数据兼容字段），4 段只出了第 1 张时该字段非空，会漏掉提醒。 */
+  const queued = new Set(queue.map(s => s.id));
+  const shortSb = Core.storyboardProgress(doc).shorts.filter(x => queued.has(x.id));
   if (shortSb.length) {
     const lack = shortSb.reduce((a, x) => a + x.need - x.has, 0);
     const eg = shortSb[0];

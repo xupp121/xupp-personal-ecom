@@ -59,7 +59,8 @@ const UI = {
       knowledge || !!(doc.product && doc.product.assets && doc.product.assets.length), // 4 产品资产
       !!(doc.shots && doc.shots.length),                                 // 5 分镜编排
       !!(doc.shots && doc.shots.some(s => s.prompt && s.prompt.text)),   // 6 提示词
-      !!(doc.shots && doc.shots.some(s => s.storyboard && s.storyboard.url)), // 7 分镜图
+      /* 7 分镜图：按第 5 步段数出齐全部段图才算完成（storyboard.url 只是首张段图，不能代表整步） */
+      Core.storyboardProgress(doc).done,
       !!(doc.shots && doc.shots.some(s => s.video && s.video.url)),      // 8 视频生成
       !!(doc.export && doc.export.lastExportAt)                          // 9 评审导出
     ];
@@ -262,22 +263,36 @@ const UI = {
  * 捕获阶段拦截 <button> 点击，同一按钮 GAP 毫秒内只响应一次，挡住连点/双击导致的重复生成、重复提交、重复写入。
  * 用事件委托而非逐个改按钮：动态生成的按钮也自动覆盖；且不修改 disabled / innerHTML，
  * 完全兼容 UI.busy 的异步禁用与恢复，也不影响跳页链接与确认弹窗按钮。
- * 个别需要连点的按钮可加 data-noguard 属性豁免。 */
+ * 双保险：WeakMap 按 DOM 元素记录 + 按按钮指纹（data-* / id / 文案）记录。
+ * 页面普遍用 innerHTML 重渲染卡片，重建后的按钮是新 DOM 元素，只靠 WeakMap 会漏掉「点一次→重渲染→立刻再点」；
+ * 指纹跨重建稳定，覆盖这种连点。个别需要连点的按钮可加 data-noguard 属性豁免。 */
 (function () {
   const GAP = 600;
   const last = new WeakMap();
+  let lastFp = '', lastAt = 0;
+  const fp = btn => {
+    const attrs = Array.from(btn.attributes || [])
+      .filter(a => /^data-/.test(a.name) && a.name !== 'data-busy' && a.name !== 'data-noguard')
+      .map(a => a.name + '=' + a.value).sort().join('|');
+    const key = attrs + (btn.id ? '|#' + btn.id : '');
+    /* 无稳定标识时不启用指纹兜底，退化为只按 DOM 元素节流，避免把一堆无属性按钮互相误锁 */
+    if (!key) return '';
+    return key + '|' + String(btn.textContent || '').trim().slice(0, 24);
+  };
   document.addEventListener('click', function (e) {
     const t = e.target;
     const btn = t && t.closest ? t.closest('button') : null;
     if (!btn || btn.disabled || (btn.hasAttribute && btn.hasAttribute('data-noguard'))) return;
     const now = Date.now();
     const prev = last.get(btn) || 0;
-    if (now - prev < GAP) {
+    const key = fp(btn);
+    if (now - prev < GAP || (key && key === lastFp && now - lastAt < GAP)) {
       e.preventDefault();
       e.stopPropagation();
       return;
     }
     last.set(btn, now);
+    lastFp = key; lastAt = now;
   }, true);
 })();
 

@@ -5,6 +5,7 @@ schema.sql
 .assetsignore
 .git
 .gitignore
+.workbuddy
 .wrangler
 node_modules
 xupp

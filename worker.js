@@ -346,6 +346,9 @@ async function handleMediaOrphans(request, env) {
   await ensureSchema(env);
   // 1) D1 全部工坊记录 → 被引用 key 集合（全文扫描，任何字段引用都算）
   const res = await env.DB.prepare("SELECT value FROM kv WHERE key LIKE 'alien:%' LIMIT 5000").all();
+  /* 引用集合必须完整：单次 SQL 上限 5000 条，一旦触顶说明可能还有未扫描的记录引用了桶内文件，
+   * 此时无论预览还是执行都直接拒绝（宁可漏删不可误删），避免把在用的分镜图/视频当成孤儿删掉。 */
+  if ((res.results || []).length >= 5000) return mediaJson({ error: '云端记录已达单次扫描上限（5000 条），无法确认引用完整性，已拒绝清理以免误删在用文件' }, 409);
   const esc = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const urlRe = new RegExp(esc + '/(media/[A-Za-z0-9_-]+/[A-Za-z0-9._-]+)', 'g');
   const referenced = new Set();

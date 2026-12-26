@@ -1,7 +1,10 @@
 # 静态资源安全响应头（Workers Assets 原生支持 _headers；/api/* 的响应头在 worker.js 中设置）
 # noindex 防止搜索引擎收录经营数据页；DENY 防点击劫持；nosniff 防 MIME 嗅探
+# Cache-Control: no-cache = 每次向源站校验 ETag（未变回 304 不传正文），不是"不缓存"。
+# 之前无此头时 Workers Assets 默认缓存 HTML/JS，推代码后线上仍显示旧版，必须 Ctrl+F5 才更新。
 /*
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
   X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-cache, must-revalidate

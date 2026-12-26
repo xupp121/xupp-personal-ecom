@@ -1665,6 +1665,21 @@ const Core = {
     if (!urls.length && shot && shot.storyboard && /^https?:\/\//.test(shot.storyboard.url || '')) return [shot.storyboard.url];
     return urls;
   },
+  /* 第 7 步出图进度（唯一口径）：按第 5 步分镜编排段数逐镜统计，杜绝「首张段图代表全部」。
+   * s.storyboard.url 只是聚合视图的首张有图段图，不能用来判断整步是否完成。
+   * 供 UI.stepper 步骤完成判定与第 8 步批量生成缺图提醒共用，避免两处口径漂移。 */
+  storyboardProgress(doc) {
+    const shots = (doc && Array.isArray(doc.shots)) ? doc.shots : [];
+    let need = 0, has = 0;
+    const shorts = [];
+    shots.forEach(s => {
+      const n = (Array.isArray(s.segments) && s.segments.length) ? s.segments.length : 1;
+      const h = Math.min(n, this.storyboardUrls(s).length);
+      need += n; has += h;
+      if (h < n) shorts.push({ id: s.id, need: n, has: h });
+    });
+    return { need, has, done: need > 0 && has === need, shorts };
+  },
   /* ---------- 按段提示词（第六步，与第七步分镜图一一对应） ---------- */
   newPromptItem(segId, fields) {
     return Object.assign({ segId, text: '', status: 'draft', snapshots: [] }, fields || {});
