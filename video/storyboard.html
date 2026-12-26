@@ -49,7 +49,7 @@
 <script src="assets/ui.js"></script>
 <script data-name="page-logic">
 let doc = UI.doc();
-let stopFlag = false, running = false;
+let stopFlag = false, running = false, activeKey = '';
 /* 参考图下发唯一口径 Core.shotRefPlan（不含分镜图自身）：角色定妆图 + 过程阶段参考图 + 产品主参考。
  * 分镜图逐段生成：只有该段画面需要产品出镜时才带产品参考图，纯人物/场景段不带，避免每段都被塞进产品。 */
 function refsFor(s, seg) {
@@ -109,7 +109,17 @@ function render() {
   document.getElementById('sb-empty').classList.toggle('hidden', total > 0);
   grid.innerHTML = doc.shots.map(s => shotSegs(s).map((seg, i) => cardHtml(s, seg, i)).join('')).join('');
   grid.querySelectorAll('[data-img]').forEach(el => el.onerror = () => UI.imgFail(el));
-  grid.querySelectorAll('[data-gen]').forEach(b => b.onclick = () => genOne(b.dataset.gen, b.dataset.seg, b));
+  grid.querySelectorAll('[data-gen]').forEach(b => {
+    const k = cardKey(b.dataset.gen, b.dataset.seg);
+    if (running) {
+      /* 批量顺序生成期间：所有卡片按钮禁用防并发；当前正在生成的按钮显示「生成中…」 */
+      b.onclick = null;
+      b.disabled = true;
+      if (k === activeKey && !b.dataset.busy) { b.dataset.busy = '1'; UI.busy(b, true, '生成中…'); }
+    } else {
+      b.onclick = () => genOne(b.dataset.gen, b.dataset.seg, b);
+    }
+  });
   grid.querySelectorAll('[data-confirm]').forEach(b => b.onclick = () => {
     try { doc = Core.confirmSegStoryboard(doc, b.dataset.confirm, b.dataset.seg); render(); UI.stepper(doc, 7); UI.toast(b.dataset.confirm + ' ' + b.dataset.seg + ' 分镜已确认', 'success'); } catch (e) { UI.toast(e.message, 'error'); }
   });
@@ -154,20 +164,27 @@ async function genOne(sid, segId, btn) {
 document.getElementById('btn-gen-all').onclick = async () => {
   if (running) return;
   if (!UI.needFdaiKey()) return;
+  const btn = document.getElementById('btn-gen-all');
   const queue = [];
   doc.shots.forEach(s => shotSegs(s).forEach(g => {
     const b = sbItem(s, g.id);
     if (!b.confirmed && String(g.scene || g.dialogue || s.scene || s.dialogue || '').trim()) queue.push({ sid: s.id, segId: g.id });
   }));
   if (!queue.length) { UI.toast('没有待生成的分镜段（画面/台词为空会跳过）', 'error'); return; }
-  running = true; stopFlag = false;
+  running = true; stopFlag = false; activeKey = '';
+  UI.busy(btn, true, '生成中…');
   document.getElementById('btn-stop').classList.remove('hidden');
   UI.toast('开始顺序生成 ' + queue.length + ' 张分镜图', 'success');
   for (const it of queue) {
     if (stopFlag) break;
+    activeKey = cardKey(it.sid, it.segId);
+    render();
     await genOne(it.sid, it.segId, null);
+    activeKey = '';
+    render();
   }
-  running = false;
+  running = false; activeKey = '';
+  UI.busy(btn, false);
   document.getElementById('btn-stop').classList.add('hidden');
   render();
   UI.toast(stopFlag ? '已停止' : '本轮生成结束，请逐张确认', 'success');
