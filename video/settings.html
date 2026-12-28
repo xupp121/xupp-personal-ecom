@@ -600,28 +600,37 @@ function renderModels() {
     const nameHit = kw && p.name.toLowerCase().replace(/\s+/g, '').includes(kw);
     const shown = kw && !nameHit ? mine.filter(hit) : mine;
     if (kw && !nameHit && !shown.length) return; // 搜索时隐藏无命中分组
+    /* 收起状态：搜索时全部展开；正在编辑的模型所在分组强制展开，避免表单被藏进收起区 */
+    const collapsed = !kw && collapsedVendors.has(p.id) && !(formOpen && modelEditId && mine.some(m => m.id === modelEditId));
     html += '<div class="rounded-xl border border-slate-200 bg-white" data-name="vendor-group">' +
       '<div class="flex flex-wrap items-center gap-2 border-b border-slate-100 px-3 py-2">' +
       '<span class="text-[13px] font-bold text-slate-800">' + Core.esc(p.name) + '</span>' +
       '<span class="rounded-full border border-indigo-100 bg-indigo-50 px-2 py-0.5 text-[10px] text-indigo-600">' + Core.esc(VID_PROTOCOL_LABEL[p.protocol || 'mixed-array'] || p.protocol) + '</span>' +
       statusBadge(p.id) +
+      '<span class="text-[11px] text-slate-400">' + mine.length + ' 个模型</span>' +
       '<span class="min-w-0 flex-1 truncate text-[11px] text-slate-400" title="' + Core.esc(p.baseUrl) + '">' + Core.esc(p.baseUrl) + '</span>' +
       '<div class="flex shrink-0 gap-1">' +
+      btn('data-vtoggle', p.id, collapsed ? '▸ 展开' : '▾ 收起', 'border-slate-200 text-slate-500 hover:border-indigo-300') +
       btn('data-vadd', p.id, '添加模型', 'border-indigo-200 text-indigo-600 hover:bg-indigo-50') +
       btn('data-vtest', p.id, '测试', 'border-emerald-200 text-emerald-600 hover:bg-emerald-50') +
       btn('data-vedit', p.id, '编辑', 'border-slate-200 text-slate-500 hover:border-indigo-300') +
       btn('data-vdel', p.id, '删除', 'border-rose-200 text-rose-500 hover:bg-rose-50') +
       '</div></div>' +
-      '<div class="grid gap-1.5 p-2">' +
+      '<div class="grid gap-1.5 p-2' + (collapsed ? ' hidden' : '') + '">' +
       (shown.length ? shown.map(rowHtml).join('') : '<p class="px-1 py-1 text-[11px] text-slate-400">该厂商下暂无模型，点右上「添加模型」新建。</p>') +
       '</div></div>';
   });
   const orphans = all.filter(m => !m.profileId || !profs.some(p => p.id === m.profileId));
   const shownOrph = kw ? orphans.filter(hit) : orphans;
   if (shownOrph.length) {
+    const oCollapsed = !kw && collapsedVendors.has('__orphan__') && !(formOpen && modelEditId && orphans.some(m => m.id === modelEditId));
     html += '<div class="rounded-xl border border-amber-200 bg-amber-50" data-name="vendor-group-orphan">' +
-      '<div class="border-b border-amber-100 px-3 py-2 text-[12px] font-bold text-amber-700">未绑定厂商（' + shownOrph.length + ' 个模型，逐个编辑选择厂商后才能生成）</div>' +
-      '<div class="grid gap-1.5 p-2">' + shownOrph.map(rowHtml).join('') + '</div></div>';
+      '<div class="flex flex-wrap items-center gap-2 border-b border-amber-100 px-3 py-2">' +
+      '<span class="text-[12px] font-bold text-amber-700">未绑定厂商（' + shownOrph.length + ' 个模型，逐个编辑选择厂商后才能生成）</span>' +
+      '<span class="min-w-0 flex-1"></span>' +
+      btn('data-vtoggle', '__orphan__', oCollapsed ? '▸ 展开' : '▾ 收起', 'border-amber-200 text-amber-700 hover:bg-amber-100') +
+      '</div>' +
+      '<div class="grid gap-1.5 p-2' + (oCollapsed ? ' hidden' : '') + '">' + shownOrph.map(rowHtml).join('') + '</div></div>';
   }
   if (!profs.length && !all.length) html = '<p class="text-xs text-slate-400 py-2">暂无厂商：先点下方「添加厂商」，再在厂商下添加模型。</p>';
   else if (kw && !html) html = '<p class="text-xs text-slate-400 py-2">没有匹配「' + Core.esc(modelSearchKw.trim()) + '」的厂商或模型，换个关键词试试。</p>';
@@ -638,7 +647,12 @@ function renderModels() {
     if (!ok) return;
     Core.deleteVideoModel(b.dataset.mdel); fill(); UI.toast('模型已删除', 'success');
   });
-  el.querySelectorAll('[data-vadd]').forEach(b => b.onclick = () => openModelForm(null, b.dataset.vadd));
+  el.querySelectorAll('[data-vtoggle]').forEach(b => b.onclick = () => {
+    const id = b.dataset.vtoggle;
+    if (collapsedVendors.has(id)) collapsedVendors.delete(id); else collapsedVendors.add(id);
+    renderModels();
+  });
+  el.querySelectorAll('[data-vadd]').forEach(b => b.onclick = () => { collapsedVendors.delete(b.dataset.vadd); openModelForm(null, b.dataset.vadd); });
   el.querySelectorAll('[data-vedit]').forEach(b => b.onclick = () => openVideoForm(b.dataset.vedit));
   el.querySelectorAll('[data-vtest]').forEach(b => b.onclick = async () => {
     const p = profs.find(x => x.id === b.dataset.vtest);
@@ -659,6 +673,7 @@ function renderModels() {
 }
 let modelEditId = null;
 let modelSearchKw = '';
+let collapsedVendors = new Set(); // 厂商分组展开/收起状态（会话级；搜索与编辑中强制展开）
 function openModelForm(id, presetProfileId) {
   modelEditId = id || null;
   const form = document.getElementById('model-form');
