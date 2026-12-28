@@ -10,6 +10,7 @@ const UI = {
      * 只 return null 时各页会继续 render() 访问 doc.shots，在跳走前的 900ms 内抛一串 TypeError、页面空白闪烁。 */
     if (!d) { this.toast('项目不存在，已返回列表', 'error'); setTimeout(() => location.href = 'list.html', 900); throw new Error('项目不存在，正在返回列表'); }
     Core.markSeen(d); // 登记本页加载版本：其他页面更新后本页再保存会被拦截提示刷新，而不是整份覆盖
+    this.setArchived(!!d.archived); // 归档只读：锁定本页全部生成类按钮（见文件底部统一机制）
     // 按分镜编排段对齐分镜图与提示词数组（旧数据自动迁移到按段结构；仅内存对齐，落库由页面操作触发）
     (d.shots || []).forEach(s => { Core.alignStoryboards(s); Core.alignPrompts(s); });
     return d;
@@ -327,6 +328,42 @@ const UI = {
     }
     last.set(btn, now);
     lastFp = key; lastAt = now;
+  }, true);
+})();
+
+/* 归档只读：生成类按钮统一禁用（项目页共用 ui.js，一处生效）。
+ * UI.doc() 载入文档时按 doc.archived 自动登记（setup 页新建项目另行登记）：
+ *  - 静态按钮立即置 disabled；动态重渲染的生成按钮（提示词优化 / 分镜图 / 视频卡片）由 MutationObserver 补禁用，
+ *    observer 仅归档期间挂载，非归档项目零开销；
+ *  - 捕获阶段点击拦截兜底：observer 回调生效前的瞬时点击也触发不了生成，统一提示先取消归档。
+ * 只锁「会消耗 AI / 生成额度」的按钮；其余写入操作仍由 Core.save 的归档校验兜底。 */
+(function () {
+  const SEL = '#btn-points-ai,#btn-ideas,#btn-ai,#btn-replicate,#btn-director,'
+    + '#btn-recommend,#btn-reco-regen,#btn-gen-sheet,#btn-gen-single,#btn-gen-product,'
+    + '#btn-split,[data-seg-ai],#btn-gen-all,[data-gen],#btn-batch,[data-resume],[data-regen],'
+    + '#btn-operation,#btn-audit';
+  const TIP = '项目已归档（只读）：如需生成请先在列表取消归档';
+  let archived = false, mo = null;
+  const lock = (root) => {
+    if (!archived || !root || root.nodeType !== 1) return;
+    const list = root.matches(SEL) ? [root] : [];
+    list.push(...root.querySelectorAll(SEL));
+    list.forEach(b => { b.disabled = true; b.classList.add('opacity-40', 'cursor-not-allowed'); b.title = TIP; });
+  };
+  UI.setArchived = (flag) => {
+    archived = !!flag;
+    if (mo) { mo.disconnect(); mo = null; }
+    if (!archived) return;
+    lock(document.body);
+    mo = new MutationObserver(muts => { for (const m of muts) for (const n of m.addedNodes) lock(n); });
+    mo.observe(document.body, { childList: true, subtree: true });
+  };
+  document.addEventListener('click', (e) => {
+    if (!archived) return;
+    const btn = e.target && e.target.closest ? e.target.closest(SEL) : null;
+    if (!btn) return;
+    e.preventDefault(); e.stopPropagation();
+    UI.toast(TIP, 'error');
   }, true);
 })();
 

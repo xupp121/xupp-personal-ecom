@@ -609,8 +609,8 @@ function renderModels() {
     const nameHit = kw && p.name.toLowerCase().replace(/\s+/g, '').includes(kw);
     const shown = kw && !nameHit ? mine.filter(hit) : mine;
     if (kw && !nameHit && !shown.length) return; // 搜索时隐藏无命中分组
-    /* 收起状态：搜索时全部展开；正在编辑的模型所在分组强制展开，避免表单被藏进收起区 */
-    const collapsed = !kw && collapsedVendors.has(p.id) && !(formOpen && modelEditId && mine.some(m => m.id === modelEditId));
+    /* 收起状态：默认收起；搜索时全部展开；正在编辑的模型所在分组强制展开，避免表单被藏进收起区 */
+    const collapsed = !kw && !expandedVendors.has(p.id) && !(formOpen && modelEditId && mine.some(m => m.id === modelEditId));
     const vEditing = vformOpen && vidEditId === p.id;
     html += '<div class="rounded-xl border ' + (vEditing ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 bg-white') + '" data-name="vendor-group" data-vgroup="' + Core.esc(p.id) + '">' +
       '<div class="flex flex-wrap items-center gap-2 border-b border-slate-100 px-3 py-2">' +
@@ -633,7 +633,7 @@ function renderModels() {
   const orphans = all.filter(m => !m.profileId || !profs.some(p => p.id === m.profileId));
   const shownOrph = kw ? orphans.filter(hit) : orphans;
   if (shownOrph.length) {
-    const oCollapsed = !kw && collapsedVendors.has('__orphan__') && !(formOpen && modelEditId && orphans.some(m => m.id === modelEditId));
+    const oCollapsed = !kw && !expandedVendors.has('__orphan__') && !(formOpen && modelEditId && orphans.some(m => m.id === modelEditId));
     html += '<div class="rounded-xl border border-amber-200 bg-amber-50" data-name="vendor-group-orphan">' +
       '<div class="flex flex-wrap items-center gap-2 border-b border-amber-100 px-3 py-2">' +
       '<span class="text-[12px] font-bold text-amber-700">未绑定厂商（' + shownOrph.length + ' 个模型，逐个编辑选择厂商后才能生成）</span>' +
@@ -663,10 +663,10 @@ function renderModels() {
   });
   el.querySelectorAll('[data-vtoggle]').forEach(b => b.onclick = () => {
     const id = b.dataset.vtoggle;
-    if (collapsedVendors.has(id)) collapsedVendors.delete(id); else collapsedVendors.add(id);
+    if (expandedVendors.has(id)) expandedVendors.delete(id); else expandedVendors.add(id);
     renderModels();
   });
-  el.querySelectorAll('[data-vadd]').forEach(b => b.onclick = () => { collapsedVendors.delete(b.dataset.vadd); openModelForm(null, b.dataset.vadd); });
+  el.querySelectorAll('[data-vadd]').forEach(b => b.onclick = () => { expandedVendors.add(b.dataset.vadd); openModelForm(null, b.dataset.vadd); });
   el.querySelectorAll('[data-vedit]').forEach(b => b.onclick = () => openVideoForm(b.dataset.vedit));
   el.querySelectorAll('[data-vtest]').forEach(b => b.onclick = async () => {
     const p = profs.find(x => x.id === b.dataset.vtest);
@@ -687,7 +687,7 @@ function renderModels() {
 }
 let modelEditId = null;
 let modelSearchKw = '';
-let collapsedVendors = new Set(); // 厂商分组展开/收起状态（会话级；搜索与编辑中强制展开）
+let expandedVendors = new Set(); // 厂商分组展开状态（会话级，默认全部收起；搜索与编辑中强制展开）
 /* 最短=最长 → 固定时长模型提示（表单打开与时长输入时刷新） */
 function updateDurHint() {
   const a = Math.round(Number(document.getElementById('mf-minDur').value) || 0);

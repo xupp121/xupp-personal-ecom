@@ -25,6 +25,7 @@
   <section class="mb-4 flex flex-wrap items-center gap-4 rounded-2xl border border-sky-100 bg-white px-5 py-3 shadow-sm" data-name="control-bar">
     <span id="stats" class="text-xs text-slate-600" data-name="stats"></span>
     <label class="flex min-w-0 max-w-full items-center gap-1.5 text-xs text-slate-600" data-name="model-label">默认模型
+      <select id="f-video-vendor" class="min-w-0 max-w-[150px] rounded-lg border border-slate-200 px-2 py-1.5 text-xs" data-name="vendor-select"></select>
       <select id="f-video-model" class="min-w-0 flex-1 max-w-[300px] rounded-lg border border-slate-200 px-2 py-1.5 text-xs" data-name="model-select">
         <option value="">未指定（生成前必选）</option>
       </select>
@@ -111,10 +112,40 @@ function curMeta() { return Core.videoModelMeta(doc.generation.videoModel); }
 /* 镜头级模型覆盖：镜头单独选择 > 项目默认模型 > 设置配置模型 */
 function shotModel(s) { return (s.video && s.video.model) || doc.generation.videoModel || ''; }
 function shotMeta(s) { return Core.videoModelMeta(shotModel(s)); }
-/* 模型下拉标签：绑定了所属厂商的模型附厂商名，多厂商候选一眼可辨 */
+/* 厂商→模型两级联动：厂商选择是页面级 UI 状态（不落库），模型值仍存 doc.generation.videoModel / s.video.model；
+ * 刷新后按当前生效模型反推所属厂商。未绑定 / 绑定已删除的模型归入「未绑定厂商」组（与设置页口径一致）。 */
+let defaultVendorPick = '';
+const shotVendorPick = {};
+function vendorGroups() {
+  const profs = Core.videoProfiles();
+  const models = Core.videoModels();
+  const gs = profs.map(p => ({ id: p.id, name: p.name, count: models.filter(m => m.profileId === p.id).length }));
+  const orph = models.filter(m => !m.profileId || !profs.some(p => p.id === m.profileId)).length;
+  if (orph) gs.push({ id: '__orphan__', name: '未绑定厂商', count: orph });
+  return gs;
+}
+function vendorOfModel(id) {
+  if (!id) return '';
+  const m = Core.videoModelMeta(id);
+  return m && m.profileId && Core.videoProfiles().some(p => p.id === m.profileId) ? m.profileId : '__orphan__';
+}
+function modelsOfVendor(v) {
+  const profs = Core.videoProfiles();
+  return Core.videoModels().filter(m => v === '__orphan__' ? (!m.profileId || !profs.some(p => p.id === m.profileId)) : m.profileId === v);
+}
+function vendorOptions(sel, groups) {
+  return groups.map(g => '<option value="' + Core.esc(g.id) + '"' + (g.id === sel ? ' selected' : '') + '>' + Core.esc(g.name) + '（' + g.count + '）</option>').join('');
+}
+/* 厂商回显：显式选择优先（须仍存在）→ 当前生效模型所属厂商 → 首个厂商 */
+function resolveVendor(pick, modelId, groups) {
+  if (pick && groups.some(g => g.id === pick)) return pick;
+  const mv = vendorOfModel(modelId);
+  if (mv && groups.some(g => g.id === mv)) return mv;
+  return groups.length ? groups[0].id : '';
+}
+/* 模型下拉标签：厂商已由上级「厂商」下拉选定，标签只留模型自身信息 */
 function modelLabel(m) {
-  const vendor = m.profileId ? Core.videoProfileName(m.profileId) : '';
-  return m.id + (vendor ? '（' + vendor + '）' : '') + ' · ' + (m.minDuration === m.maxDuration ? '固定 ' + m.maxDuration + 's' : m.minDuration + '-' + m.maxDuration + 's') + ' · ¥' + m.price + '/' + (m.billing === 'second' ? '秒' : '次');
+  return m.id + ' · ' + (m.minDuration === m.maxDuration ? '固定 ' + m.maxDuration + 's' : m.minDuration + '-' + m.maxDuration + 's') + ' · ¥' + m.price + '/' + (m.billing === 'second' ? '秒' : '次');
 }
 /* 目录模型约束校验（按本镜生效模型）：未选模型 / 厂商配置 / 区间模型时长上下限（固定时长不校验） / 画面比例 / 参考素材数量 / 仅图生视频；返回空串表示通过 */
 function modelIssue(s) {
@@ -163,10 +194,13 @@ function cardHtml(s) {
     : v.status === 'generating'
       ? '<div class="flex h-full w-full flex-col items-center justify-center gap-2 text-xs text-amber-600" data-name="vg-loading-' + s.id + '"><i data-lucide="loader-2" class="h-6 w-6 animate-spin" data-name="vg-loading-icon-' + s.id + '"></i><span id="vg-prog-' + s.id + '" data-name="vg-prog-' + s.id + '">任务排队 / 生成中…</span></div>'
       : '<div class="flex h-full w-full items-center justify-center text-xs text-slate-400" data-name="vg-ph-' + s.id + '">' + (v.status === 'failed' ? '生成失败，可重试' : '未生成') + '</div>';
-  /* 镜头级模型选择：默认跟随项目默认模型，可单独覆盖；附本镜费用预估与约束提示 */
+  /* 镜头级模型选择：先选厂商再选该厂商下的模型；默认跟随项目默认模型，可单独覆盖；附本镜费用预估与约束提示 */
   const sm = shotMeta(s);
   const followLabel = '跟随默认' + (doc.generation.videoModel ? '（' + doc.generation.videoModel + '）' : '（未指定，需选择）');
-  const modelOpts = '<option value="">' + Core.esc(followLabel) + '</option>' + Core.videoModels().map(m =>
+  const groups = vendorGroups();
+  const sv = resolveVendor(shotVendorPick[s.id], shotModel(s), groups);
+  const vOpts = groups.length ? vendorOptions(sv, groups) : '<option value="">暂无厂商</option>';
+  const modelOpts = '<option value="">' + Core.esc(followLabel) + '</option>' + modelsOfVendor(sv).map(m =>
     '<option value="' + Core.esc(m.id) + '"' + ((v.model || '') === m.id ? ' selected' : '') + '>' + Core.esc(modelLabel(m)) + '</option>').join('');
   const shotCost = sm && v.status !== 'success' ? (sm.billing === 'second' ? '预估 ¥' + (sm.price * Number(s.duration || 0)).toFixed(2) : '预估 ¥' + sm.price.toFixed(2) + '/次') : '';
   const issue = modelIssue(s);
@@ -200,6 +234,7 @@ function cardHtml(s) {
     <p class="mx-4 mt-0.5 min-h-[1rem] text-[10px] text-slate-400" id="vg-msg-${s.id}" data-name="vg-msg-${s.id}">${v.taskId && v.status === 'generating' ? '任务 ' + Core.esc(v.taskId) : ''}</p>
     <div class="flex flex-wrap items-center gap-1.5 px-4 pt-1" data-name="vg-model-row-${s.id}">
       <span class="shrink-0 text-[10px] text-slate-400">模型</span>
+      <select data-vshot="${s.id}" class="min-w-0 max-w-[110px] rounded-lg border border-slate-200 px-1.5 py-1 text-[11px]" data-name="vg-vendor-${s.id}">${vOpts}</select>
       <select data-mshot="${s.id}" class="min-w-0 flex-1 rounded-lg border border-slate-200 px-1.5 py-1 text-[11px]" data-name="vg-model-${s.id}">${modelOpts}</select>
       <span class="shrink-0 text-[10px] text-slate-400" data-name="vg-cost-${s.id}">${shotCost}</span>
     </div>
@@ -220,13 +255,17 @@ function render() {
     ? (doc.generation.videoModel || '未选默认模型')
     : '未添加视频厂商';
   const sel = document.getElementById('f-video-model');
+  const vsel = document.getElementById('f-video-vendor');
   /* 选项来自设置页「模型管理」；项目默认或镜头单独选的模型被删除时归一为跟随上级 */
   const models = Core.videoModels();
   let dirty = false;
   if (doc.generation.videoModel && !models.some(m => m.id === doc.generation.videoModel)) { doc.generation.videoModel = ''; dirty = true; }
   doc.shots.forEach(s => { if (s.video.model && !models.some(m => m.id === s.video.model)) { s.video.model = ''; dirty = true; } });
   if (dirty && !doc.archived) Core.save(doc); /* 归档只读：模型被删时仅在内存归一用于显示，不落库 */
-  sel.innerHTML = '<option value="">未指定（生成前必选）</option>' + models.map(m =>
+  const groups = vendorGroups();
+  const dv = resolveVendor(defaultVendorPick, doc.generation.videoModel, groups);
+  vsel.innerHTML = groups.length ? vendorOptions(dv, groups) : '<option value="">暂无厂商</option>';
+  sel.innerHTML = '<option value="">未指定（生成前必选）</option>' + modelsOfVendor(dv).map(m =>
     '<option value="' + Core.esc(m.id) + '">' + Core.esc(modelLabel(m)) + '</option>').join('');
   sel.value = doc.generation.videoModel || '';
   const meta = curMeta();
@@ -263,7 +302,7 @@ function render() {
   document.getElementById('stats').textContent = '共 ' + st.total + ' 镜 · 成功 ' + st.ok + ' · 生成中 ' + st.gen + ' · 失败 ' + st.fail + ' · 待生成 ' + st.pending;
   document.getElementById('f-conc').value = String(doc.generation.concurrency || 2);
   const batchBtn = document.getElementById('btn-batch');
-  batchBtn.disabled = running || !doc.shots.length;
+  batchBtn.disabled = running || !doc.shots.length || doc.archived; /* 归档只读：render 重算禁用态时不得把归档锁重新放开 */
   batchBtn.classList.toggle('opacity-40', batchBtn.disabled);
   batchBtn.classList.toggle('cursor-not-allowed', batchBtn.disabled);
   document.getElementById('vg-empty').classList.toggle('hidden', doc.shots.length > 0);
@@ -271,6 +310,15 @@ function render() {
   grid.innerHTML = doc.shots.map(cardHtml).join('');
   grid.querySelectorAll('[data-gen]').forEach(b => b.onclick = () => manualRun(b.dataset.gen));
   grid.querySelectorAll('[data-resume]').forEach(b => b.onclick = () => manualRun(b.dataset.resume));
+  grid.querySelectorAll('[data-vshot]').forEach(vs => vs.onchange = () => {
+    const s = Core.shotById(doc, vs.dataset.vshot);
+    if (!s) return;
+    shotVendorPick[s.id] = vs.value;
+    const cleared = !!(s.video.model && vendorOfModel(s.video.model) !== vs.value);
+    if (cleared) { s.video.model = ''; Core.save(doc); }
+    render();
+    UI.toast(s.id + (cleared ? ' 已切换厂商：原模型不属于该厂商，已恢复跟随默认，请重新选择模型' : ' 已切换厂商'), 'success');
+  });
   grid.querySelectorAll('[data-mshot]').forEach(ms => ms.onchange = () => {
     const s = Core.shotById(doc, ms.dataset.mshot);
     if (!s) return;
@@ -361,6 +409,13 @@ async function runWithRetry(s) {
   }
 }
 document.getElementById('f-conc').onchange = (ev) => { doc.generation.concurrency = Core.clamp(Number(ev.target.value) || 2, 1, 3); Core.save(doc); };
+document.getElementById('f-video-vendor').onchange = (ev) => {
+  defaultVendorPick = ev.target.value;
+  const cleared = !!(doc.generation.videoModel && vendorOfModel(doc.generation.videoModel) !== ev.target.value);
+  if (cleared) { doc.generation.videoModel = ''; Core.save(doc); }
+  render();
+  UI.toast(cleared ? '已切换厂商：原默认模型不属于该厂商，已清除，请重新选择模型' : '已切换厂商', 'success');
+};
 document.getElementById('f-video-model').onchange = (ev) => {
   doc.generation.videoModel = ev.target.value; Core.save(doc); render();
   const meta = curMeta();

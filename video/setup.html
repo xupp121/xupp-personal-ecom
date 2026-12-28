@@ -109,6 +109,7 @@
 <script data-name="page-logic">
 const editId = new URLSearchParams(location.search).get('id');
 let doc = editId ? Core.load(editId) : null;
+UI.setArchived(!!(doc && doc.archived)); /* 归档只读：锁定 AI 生成卖点 / 爆款选题等生成按钮（setup 不走 UI.doc，需单独登记） */
 if (doc) Core.markSeen(doc); // 登记本页加载版本，配合 Core.save 的陈旧写回守卫
 let ideas = [];
 let editingIdea = -1;

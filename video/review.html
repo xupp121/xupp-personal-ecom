@@ -236,6 +236,7 @@ document.getElementById('btn-archive').onclick = async () => {
   const ok = await UI.confirm({ title: '归档项目？', body: '归档后项目移入「已归档」分组，可随时取消归档。', ok: '归档' });
   if (!ok) return;
   Core.setArchived(doc.id, true);
+  UI.setArchived(true); /* 立即锁定本页生成按钮（跳回列表前的 700ms 窗口内也点不了） */
   UI.toast('已归档', 'success');
   setTimeout(() => location.href = 'list.html', 700);
 };
