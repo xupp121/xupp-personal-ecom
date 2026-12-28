@@ -2971,7 +2971,37 @@ const Core = {
     return this.save(doc);
   },
   markExported(doc, subsetIds) { doc.export.lastExportAt = Date.now(); doc.export.subsetShotIds = subsetIds || []; doc.status = 'reviewed'; return this.save(doc); },
-  videoStats(doc) { const t = doc.shots.length; const ok = doc.shots.filter(s => s.video.status === 'success').length; const fail = doc.shots.filter(s => s.video.status === 'failed').length; const gen = doc.shots.filter(s => s.video.status === 'generating').length; return { total: t, ok, fail, gen, pending: t - ok - fail - gen }; }
+  videoStats(doc) { const t = doc.shots.length; const ok = doc.shots.filter(s => s.video.status === 'success').length; const fail = doc.shots.filter(s => s.video.status === 'failed').length; const gen = doc.shots.filter(s => s.video.status === 'generating').length; return { total: t, ok, fail, gen, pending: t - ok - fail - gen }; },
+  /* 预估消耗（按项目内已有生成记录 × 当前配置单价估算，非账单）：
+   * - 分镜图：各段 attempts 合计（成功生成次数）× 图片配置单价；
+   * - 定妆图 / 产品图：按现存公网图片张数估（含手动上传，可能略高）× 图片配置单价；
+   * - 视频：各镜头 attempts（含失败重试）× 该镜提交时模型的单价；按秒计费再乘镜头时长；
+   * - 单价缺失的部分不计入金额，unknown 计数提示「估算不完整」（卡片显示 ¥xx+）。 */
+  estimateCost(doc) {
+    const ip = this.activeImgProfile();
+    const imgPrice = ip && ip.price !== '' && ip.price != null && isFinite(Number(ip.price)) ? Number(ip.price) : null;
+    let imgCalls = 0;
+    (doc.shots || []).forEach(s => {
+      const list = (Array.isArray(s.storyboards) && s.storyboards.length) ? s.storyboards : [s.storyboard];
+      list.forEach(sb => { imgCalls += Number(sb && sb.attempts) || 0; });
+    });
+    const charImgs = (doc.characters || []).reduce((a, c) => a + ((c.refImages || []).filter(i => i && /^https?:\/\//.test(i.url || '')).length), 0);
+    const prodImgs = (((doc.product && doc.product.assets) || []).filter(a => a && /^https?:\/\//.test(a.url || '')).length);
+    imgCalls += charImgs + prodImgs;
+    let video = 0, videoCalls = 0, videoSeconds = 0, videoUnknown = 0;
+    (doc.shots || []).forEach(s => {
+      const v = s.video || {}; const n = Number(v.attempts) || 0; if (!n) return;
+      videoCalls += n;
+      const mid = v.taskModel || v.model || (doc.generation && doc.generation.videoModel) || '';
+      const m = this.videoModelMeta(mid);
+      if (!m || !isFinite(Number(m.price))) { videoUnknown += n; return; }
+      if (m.billing === 'second') { const dur = Number(s.duration) || 0; videoSeconds += dur * n; video += Number(m.price) * dur * n; }
+      else video += Number(m.price) * n;
+    });
+    const img = imgPrice != null ? imgCalls * imgPrice : 0;
+    const unknown = videoUnknown + (imgPrice == null ? imgCalls : 0);
+    return { total: img + video, img, video, imgCalls, charImgs, prodImgs, imgPrice, videoCalls, videoSeconds, unknown, hasAny: imgCalls + videoCalls > 0 };
+  }
 };
 
 /* 启动引导：先于一切页面逻辑执行（core.js 是首个加载的脚本）。

@@ -72,6 +72,14 @@ function card(d) {
   const doc = Core.load(d.id);
   const shots = doc.shots.length ? `${doc.shots.length} 镜头 · ${doc.shots.reduce((a, s) => a + Number(s.duration || 0), 0)}s` : '未拆分镜';
   const arch = d.archived;
+  const cost = Core.estimateCost(doc);
+  const costTip = cost.hasAny ? [
+    '图片 ' + cost.imgCalls + ' 张' + (cost.imgPrice != null ? ' × ¥' + cost.imgPrice + '/次 = ¥' + cost.img.toFixed(2) : '（图片配置未填单价，未计入）'),
+    '（分镜图按生成次数；定妆 ' + cost.charImgs + ' / 产品 ' + cost.prodImgs + ' 按现存张数估，含上传）',
+    '视频 ' + cost.videoCalls + ' 次' + (cost.videoSeconds ? '（按秒计费合计 ' + cost.videoSeconds + ' 秒）' : '') + ' = ¥' + cost.video.toFixed(2) + '（含失败重试）',
+    cost.unknown ? '另有 ' + cost.unknown + ' 次生成因模型未配单价未计入' : ''
+  ].filter(Boolean).join('\n') : '';
+  const costChip = cost.hasAny ? `<span class="rounded-full bg-amber-50 px-2.5 py-0.5 font-medium text-amber-700" data-name="meta-cost" title="${Core.esc(costTip)}">预估 ¥${cost.total.toFixed(2)}${cost.unknown ? '+' : ''}</span>` : '';
   return `<section class="rounded-2xl border ${arch ? 'border-slate-200 bg-slate-50/60' : 'border-sky-100 bg-white'} p-5 shadow-sm" data-name="project-card-${Core.esc(d.id)}">
     <div class="mb-3 flex flex-wrap items-center gap-2" data-name="card-head">
       <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-50 text-sky-600" data-name="card-iconbox"><i data-lucide="clapperboard" class="h-5 w-5" data-name="card-icon"></i></span>
@@ -84,6 +92,7 @@ function card(d) {
       <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-slate-500" data-name="meta-style">${Core.esc(doc.basics.style)}</span>
       <span class="rounded-full px-2.5 py-0.5 ${Core.isProcess(doc) ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}" data-name="meta-mode">${Core.modeLabel(doc)}</span>
       <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-slate-500" data-name="meta-shots">${shots}</span>
+      ${costChip}
       <span class="ml-auto text-slate-400" data-name="meta-updated">更新于 ${Core.fmt(d.updatedAt)}</span>
     </div>
     <div class="mb-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-100" data-name="progress-track"><div class="h-full rounded-full ${arch ? 'bg-slate-300' : 'bg-sky-500'}" style="width:${d.progress}%" data-name="progress-bar"></div></div>
