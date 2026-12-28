@@ -215,8 +215,14 @@ async function handleMediaTransfer(request, env) {
     src = body.url;
     if (src.startsWith(base + '/')) return mediaJson({ ok: true, url: src, key: src.slice(base.length + 1), already: true, base }); // 已是 R2 地址，无需重复转存
     if (/\.m3u8(\?|$)/i.test(src)) return mediaJson({ error: 'HLS 流（m3u8）不支持转存，请使用 mp4 直链' }, 400);
+    /* 鉴权源（可选）：部分厂商成片下载端点需 Bearer Key；仅接受 authorization 一个头，防任意头透传 */
+    const fetchInit = { redirect: 'follow', signal: AbortSignal.timeout(120000) };
+    const fh = body && body.fetchHeaders;
+    if (fh && typeof fh === 'object' && typeof fh.authorization === 'string' && fh.authorization.trim()) {
+      fetchInit.headers = { Authorization: fh.authorization.trim().slice(0, 500) };
+    }
     let upstream;
-    try { upstream = await fetch(src, { redirect: 'follow', signal: AbortSignal.timeout(120000) }); }
+    try { upstream = await fetch(src, fetchInit); }
     catch (e) { return mediaJson({ error: '源文件拉取失败（链接可能已过期）：' + (e && e.message ? e.message : e) }, 502); }
     if (!upstream.ok) return mediaJson({ error: '源文件拉取失败 HTTP ' + upstream.status + '（链接可能已过期或需要鉴权）' }, 502);
     contentType = String(upstream.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();

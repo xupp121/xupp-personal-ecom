@@ -282,10 +282,11 @@ const UI = {
     return true;
   },
   needImgProfile() { return this.needFdaiKey(); },
-  needVideoProfile() {
-    const p = Core.activeVideoProfile();
-    if (!p) { this.toast('请先在「设置」页添加并启用视频配置', 'error'); return false; }
-    if (!String(p.baseUrl || '').trim()) { this.toast('视频配置缺少「请求地址」，请在「设置」页补全', 'error'); return false; }
+  needVideoProfile(modelId) {
+    /* 按模型解析所属厂商（模型绑定 > 当前生效配置）：多厂商并存时未设生效配置也能生成已绑定厂商的模型 */
+    const p = Core.videoProfileForModel(modelId || '');
+    if (!p) { this.toast('无可用视频厂商配置：请在「设置」页添加视频配置，或在模型管理为该模型指定所属厂商', 'error'); return false; }
+    if (!String(p.baseUrl || '').trim()) { this.toast('视频配置「' + (p.name || '') + '」缺少「请求地址」，请在「设置」页补全', 'error'); return false; }
     return true;
   },
   imgFail(el) { el.onerror = null; el.src = 'https://placehold.co/400x300/fef2f2/b91c1c?text=Link+Expired'; },

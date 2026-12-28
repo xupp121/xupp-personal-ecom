@@ -902,12 +902,18 @@ const Core = {
   activateVideoProfile(id) { const p = this.prefs(); p.activeVideoProfile = id; this.savePrefs(p); },
 
   /* ---------- 视频模型管理（设置页可管理） ---------- */
-  /* 旧数据缺 maxAudios 时补 0（不支持音频），不改写已存值；
+  /* 旧数据缺 maxAudios 时补 0（不支持音频）、缺 profileId/resolution 时补空串（跟随当前生效视频配置 / 不下发分辨率），不改写已存值；
    * 返回按模型 ID 字母序（忽略大小写、数字自然序），目录列表与生成页下拉共用此顺序；存储顺序不变 */
   videoModels() {
     const l = this.prefs().videoModels;
-    return (Array.isArray(l) ? l : []).map(m => (m && m.maxAudios === undefined) ? Object.assign({}, m, { maxAudios: 0 }) : m)
-      .sort((a, b) => String((a && a.id) || '').localeCompare(String((b && b.id) || ''), 'en', { numeric: true, sensitivity: 'base' }));
+    return (Array.isArray(l) ? l : []).map(m => {
+      if (!m) return m;
+      const patch = {};
+      if (m.maxAudios === undefined) patch.maxAudios = 0;
+      if (m.profileId === undefined) patch.profileId = '';
+      if (m.resolution === undefined) patch.resolution = '';
+      return Object.keys(patch).length ? Object.assign({}, m, patch) : m;
+    }).sort((a, b) => String((a && a.id) || '').localeCompare(String((b && b.id) || ''), 'en', { numeric: true, sensitivity: 'base' }));
   },
   saveVideoModel(m) {
     const p = this.prefs();
@@ -930,6 +936,20 @@ const Core = {
     return p.videoModels;
   },
   videoModelMeta(id) { return this.videoModels().find(m => m.id === id) || null; },
+  /* 多厂商路由：模型绑定了所属厂商（profileId）就走该视频配置；未绑定 / 绑定配置已删除时回退当前生效视频配置。
+   * 提交、轮询、鉴权转存共用此口径，换厂商只需在模型管理改绑，无需改代码 */
+  videoProfileForModel(id) {
+    const m = id ? this.videoModelMeta(id) : null;
+    if (m && m.profileId) {
+      const bound = (this.prefs().videoProfiles || []).find(x => x.id === m.profileId);
+      if (bound) return bound;
+    }
+    return this.activeVideoProfile();
+  },
+  videoProfileName(profileId) {
+    const p = (this.prefs().videoProfiles || []).find(x => x.id === profileId);
+    return p ? p.name : '';
+  },
   /* 项目当前生效视频模型的单镜时长上限：仅用于模型能力展示与生成前校验，不参与镜头规划时长钳制 */
   videoMaxDur(doc) {
     const id = (doc && doc.generation && doc.generation.videoModel) || '';
@@ -1341,6 +1361,16 @@ const Core = {
       const payload = isData ? { dataUrl: u } : { url: u };
       payload.projectId = mt.projectId || '';
       payload.kind = mt.kind || 'image';
+      /* 鉴权源地址：部分厂商成片下载端点（如 …/v1/videos/{id}/content）需带 Bearer Key 才能拉取。
+       * URL 落在某视频配置的提交地址之下时自动附带该厂商 Key（meta.authKey 优先，覆盖模型级独立 Key）；
+       * 「一键补转存」无 meta 时按 URL 前缀回退配置 Key，无需在项目里存任何密钥 */
+      if (!isData) {
+        const vp = (this.prefs().videoProfiles || []).find(p => p && p.baseUrl && u.startsWith(String(p.baseUrl).replace(/\/+$/, '') + '/'));
+        if (vp) {
+          const key = String(mt.authKey || vp.apiKey || '').trim();
+          if (key) payload.fetchHeaders = { authorization: 'Bearer ' + key };
+        }
+      }
       const r = await Cloud.req('POST', '/api/media/transfer', payload);
       if (!r || !r.ok || !r.url) throw new Error('转存接口返回异常');
       if (r.base) { const c = cloudCfg(); c.mediaBase = String(r.base); saveCloudCfg(c); }

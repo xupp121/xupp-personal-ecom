@@ -66,14 +66,20 @@ function sseToCompletion(txt) {
 
 const API = {
   imgHeaders() { const p = Core.activeImgProfile(); return { 'Authorization': 'Bearer ' + (p ? p.apiKey : ''), 'Content-Type': 'application/json' }; },
-  /* 模型级独立 API Key（可选）：配置了走该 Key（同厂商不同分组计价场景），留空回退「视频生成」启用配置的 Key；
-   * 解析收口在 API.videoHeaders(modelId)，提交与轮询共用 */
+  /* 模型级独立 API Key（可选）：配置了走该 Key（同厂商不同分组计价场景），留空回退该模型所属厂商配置的 Key；
+   * 厂商路由收口在 Core.videoProfileForModel（模型绑定所属厂商 > 当前生效视频配置），提交与轮询共用 */
   videoHeaders(modelId) {
-    const p = Core.activeVideoProfile();
-    const m = modelId ? Core.videoModelMeta(modelId) : null;
-    const key = (m && String(m.apiKey || '').trim()) || (p ? p.apiKey : '');
-    return { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' };
+    return { 'Authorization': 'Bearer ' + this.videoAuthKey(modelId), 'Content-Type': 'application/json' };
   },
+  videoAuthKey(modelId) {
+    const p = Core.videoProfileForModel(modelId);
+    const m = modelId ? Core.videoModelMeta(modelId) : null;
+    return (m && String(m.apiKey || '').trim()) || (p ? p.apiKey : '');
+  },
+  /* 接口协议按报文格式命名，不绑定平台：图片 json-url / openai，视频 mixed-array / ref-arrays；
+   * 旧值 xw / xw-v2 与缺省一律归一为默认协议，历史配置无需迁移。接新厂商报文格式相同选同协议即可 */
+  imgProtocol(p) { return (p && p.protocol) === 'openai' ? 'openai' : 'json-url'; },
+  videoProtocol(p) { return (p && p.protocol) === 'ref-arrays' ? 'ref-arrays' : 'mixed-array'; },
   headers() { return this.imgHeaders(); },
   /* 统一 HTTP 封装：所有生成 / 轮询 / AI 请求共用。
    * 超时兜底（默认 120 秒，可用 opts.timeout 覆盖）：上游挂起时 fetch 与流式 body 读取都会一直等待，
@@ -128,10 +134,13 @@ const API = {
   },
   httpUrls(arr) { return (arr || []).filter(u => typeof u === 'string' && /^https?:\/\//.test(u)); },
 
-  /* ---------- 图片生成（同步） ---------- */
+  /* ---------- 图片生成（同步；按配置协议双适配） ----------
+   * json-url（默认）：POST JSON {prompt, model, size:画幅比例, image:[外链]}；
+   * openai（OpenAI 兼容）：无参考图走 generations JSON；带参考图自动改走 edits multipart 文件上传 */
   async genImage(prompt, refs, size) {
     const p = Core.activeImgProfile();
     if (!p) throw new Error('请先在设置页添加并启用一个图片配置');
+    if (this.imgProtocol(p) === 'openai') return this.genImageOpenAI(p, prompt, refs, size);
     const b = await this.http(p.baseUrl, {
       method: 'POST', headers: this.imgHeaders(),
       body: JSON.stringify({ prompt, model: p.model, size: size || '9:16', image: this.httpUrls(refs) })
@@ -140,6 +149,61 @@ const API = {
     const url = d.url || (/^https?:\/\//.test(d.b64_json || '') ? d.b64_json : '');
     if (!url) throw new Error('图片接口未返回 URL');
     return url;
+  },
+  /* OpenAI 兼容画幅映射：调用方传比例（9:16 等），网关要像素档位；已是 宽x高 原样透传 */
+  openaiImageSize(size) {
+    const s = String(size || '');
+    if (/^\d+x\d+$/.test(s)) return s;
+    return ({ '1:1': '1024x1024', '16:9': '1536x1024', '9:16': '1024x1536', '4:3': '1536x1024', '3:4': '1024x1536', '21:9': '1536x1024' })[s] || '1024x1024';
+  },
+  async genImageOpenAI(p, prompt, refs, size) {
+    const urls = this.httpUrls(refs);
+    const px = this.openaiImageSize(size);
+    const auth = { 'Authorization': 'Bearer ' + (p.apiKey || '') };
+    let b;
+    if (!urls.length) {
+      b = await this.http(p.baseUrl, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, auth), body: JSON.stringify({ model: p.model, prompt, size: px, n: 1 }), timeout: 300000 });
+    } else {
+      /* 编辑接口只收 multipart 文件，不收图片外链：请求地址按 generations → edits 推导；
+       * 参考图先经同源 Worker 代理取回 blob（规避 R2/图床跨域），失败再尝试浏览器直连 */
+      const editUrl = String(p.baseUrl || '').replace(/\/generations\/?$/, '/edits');
+      if (editUrl === String(p.baseUrl || '')) throw new Error('OpenAI 兼容协议带参考图时，请求地址须以 …/v1/images/generations 结尾（自动改走 …/v1/images/edits 上传参考图）');
+      const fd = new FormData();
+      fd.append('model', p.model); fd.append('prompt', prompt); fd.append('size', px); fd.append('n', '1');
+      for (let i = 0; i < urls.length; i++) {
+        let blob = await Core.downloadMediaBlob(urls[i], true);
+        if (!blob) { try { const r = await fetch(urls[i]); if (r.ok) blob = await r.blob(); } catch (e) { /* 直连被跨域拦截 */ } }
+        if (!blob) throw new Error('参考图 ' + (i + 1) + ' 读取失败（链接过期或被跨域拦截），无法上传到该厂商的图片编辑接口');
+        const ext = ({ 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' })[blob.type] || 'png';
+        fd.append('image', blob, 'ref-' + (i + 1) + '.' + ext);
+      }
+      b = await this.http(editUrl, { method: 'POST', headers: auth, body: fd, timeout: 300000 });
+    }
+    /* 异步兜底：部分网关图片编辑返回任务号而非图片，按任务号轮询取图（5 分钟预算） */
+    if (!this.openaiImageData(b) && b && (b.task_id || b.id)) {
+      const tid = b.task_id || b.id;
+      const pollUrl = b.poll_url || b.query_url || (String(p.baseUrl).replace(/\/$/, '') + '/' + encodeURIComponent(tid));
+      const t0 = Date.now();
+      while (Date.now() - t0 < 300000) {
+        await new Promise(r => setTimeout(r, 5000));
+        const q = await this.http(pollUrl, { method: 'GET', headers: auth });
+        const st = String((q && q.status) || '').toLowerCase();
+        if (['failed', 'failure', 'error'].includes(st)) throw new Error('图片任务失败：' + JSON.stringify(q).slice(0, 160));
+        if (this.openaiImageData(q)) { b = q; break; }
+      }
+    }
+    return this.extractOpenAIImage(b);
+  },
+  openaiImageData(b) { const d = b && b.data && b.data[0]; return (d && (d.url || d.b64_json)) ? d : null; },
+  async extractOpenAIImage(b) {
+    const d = this.openaiImageData(b);
+    if (!d) throw new Error('图片接口未返回图片（data[0].url / b64_json 均缺失）：' + JSON.stringify(b).slice(0, 160));
+    if (d.url) return d.url;
+    if (/^https?:\/\//.test(d.b64_json || '')) return d.b64_json;
+    /* base64 图数据：本系统只存 URL，转存 R2 换永久链接 */
+    const m = await Core.transferMedia('data:image/png;base64,' + d.b64_json, { kind: 'image' });
+    if (!m.ok) throw new Error('该厂商返回 base64 图片，转存 R2 失败（' + (m.skipped ? '请先启用云端存储' : m.error) + '），无法得到可用图片 URL');
+    return m.url;
   },
 
   /* ---------- 视频提交（异步） ---------- */
@@ -391,28 +455,48 @@ const API = {
     return { raw, text, limit: max, over: raw.length > max, actions: g.actions || [], totalBeats: g.totalBeats || 0, keptBeats: g.keptBeats || 0, lostBeats: g.lostBeats || 0 };
   },
   async submitVideo({ prompt, refs, audios, duration, ratio, model }) {
-    const p = Core.activeVideoProfile();
-    if (!p) throw new Error('请先在设置页添加并启用一个视频配置');
     const mid = model || '';
     if (!mid) throw new Error('未选择生成模型：请在视频生成页选择默认模型，或在镜头卡片单独选择');
+    const p = Core.videoProfileForModel(mid);
+    if (!p) throw new Error('无可用视频厂商配置：请在设置页添加并启用视频配置，或在模型管理为该模型指定所属厂商');
     const meta = Core.videoModelMeta(mid);
     prompt = this.guardPromptLength(prompt, meta && meta.maxPromptChars);
     const urls = this.httpUrls(refs);
+    const auds = this.httpUrls(audios);
     // 时长按镜头规划原样下发，不按模型上限钳制：由用户自选支持该时长的模型（生成前页面已按所选模型校验提示）
-    // images 数组混装图片/音频/视频 URL（上游按扩展名区分类型），音频追加在图片之后；
-    // prompt 中 @图片N / @音频N 各按类型独立编号，与实际下发顺序严格一致（是否下发由页面按模型 maxAudios 决定）
-    const body = { model: mid, prompt, images: urls.concat(this.httpUrls(audios)), duration: Math.max(1, Math.round(duration || 5)), aspect_ratio: ratio || '16:9' };
+    const dur = Math.max(1, Math.round(duration || 5));
+    let body;
+    if (this.videoProtocol(p) === 'ref-arrays') {
+      /* 分类参考数组协议（ref-arrays）：图/音频分数组下发（reference_images / reference_audios），不混装；
+       * 分辨率档位由模型目录声明（留空不下发，走上游默认）；提示词 @图片N/@音频N 编号与数组顺序一致 */
+      body = { model: mid, prompt, duration: dur, aspect_ratio: ratio || '16:9' };
+      if (urls.length) body.reference_images = urls;
+      if (auds.length) body.reference_audios = auds;
+      if (meta && meta.resolution) body.resolution = meta.resolution;
+    } else {
+      /* 混装数组协议（mixed-array，默认）：images 数组混装图片/音频/视频 URL（上游按扩展名区分类型），音频追加在图片之后；
+       * prompt 中 @图片N / @音频N 各按类型独立编号，与实际下发顺序严格一致（是否下发由页面按模型 maxAudios 决定） */
+      body = { model: mid, prompt, images: urls.concat(auds), duration: dur, aspect_ratio: ratio || '16:9' };
+    }
     const b = await this.http(p.baseUrl, { method: 'POST', headers: this.videoHeaders(mid), body: JSON.stringify(body) });
-    if (!b.task_id) throw new Error('视频接口未返回 task_id');
-    return b.task_id;
+    const tid = b && (b.task_id || b.id);
+    if (!tid) throw new Error('视频接口未返回任务 ID');
+    return tid;
   },
 
   /* ---------- 任务查询 / 轮询 ---------- */
   async queryTask(taskId, model) {
-    const p = Core.activeVideoProfile();
-    if (!p) throw new Error('无激活的视频配置');
-    const b = await this.http(p.baseUrl.replace(/\/$/, '') + '/' + encodeURIComponent(taskId), { method: 'GET', headers: this.videoHeaders(model) });
-    return this.normalizeTask(b);
+    const p = Core.videoProfileForModel(model);
+    if (!p) throw new Error('无可用视频厂商配置');
+    const base = String(p.baseUrl || '').replace(/\/$/, '');
+    const b = await this.http(base + '/' + encodeURIComponent(taskId), { method: 'GET', headers: this.videoHeaders(model) });
+    const t = this.normalizeTask(b);
+    /* ref-arrays 协议：成功但响应无成片直链时，走带鉴权的 /content 下载端点（转存 R2 时自动附带厂商 Key） */
+    if (t.status === 'success' && !t.url && this.videoProtocol(p) === 'ref-arrays') {
+      t.url = base + '/' + encodeURIComponent(taskId) + '/content';
+      t.authRequired = true;
+    }
+    return t;
   },
   normalizeTask(b) {
     const s = String((b && b.status) || '').toLowerCase();
@@ -492,8 +576,9 @@ const API = {
   async testVideoProfile(p) {
     const url = (p.baseUrl || '').trim();
     if (!url) throw new Error('未填写请求地址');
-    // 连通性测试借用目录首个模型（new-api 类网关按 model 选通道，空模型会误报「无可用通道」）；与生成时选哪个模型无关
-    const m = Core.videoModels()[0];
+    // 连通性测试优先借用绑定到该厂商的模型（new-api 类网关按 model 选通道，拿别家模型 ID 探测会误报「无可用通道」）；与生成时选哪个模型无关
+    const models = Core.videoModels();
+    const m = models.find(x => x.profileId === p.id) || models.find(x => !x.profileId) || models[0];
     return this.probe(url.replace(/\/$/, ''), p.apiKey, m ? m.id : '');
   },
 
