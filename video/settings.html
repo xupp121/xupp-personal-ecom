@@ -547,10 +547,11 @@ function openVideoForm(id) {
   document.getElementById('video-profile-form').classList.remove('hidden');
   if (id) { const p = Core.videoProfiles().find(x => x.id === id); if (p) { document.getElementById('vidf-name').value = p.name; document.getElementById('vidf-baseUrl').value = p.baseUrl; document.getElementById('vidf-apiKey').value = p.apiKey; document.getElementById('vidf-protocol').value = p.protocol === 'ref-arrays' ? 'ref-arrays' : 'mixed-array'; } }
   else { ['vidf-name','vidf-baseUrl','vidf-apiKey'].forEach(i => document.getElementById(i).value = ''); document.getElementById('vidf-protocol').value = 'mixed-array'; }
+  renderModels(); // 表单原位插到被编辑厂商卡片下方（新建放按钮行下方）
   document.getElementById('video-profile-form').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 document.getElementById('btn-add-video').onclick = () => openVideoForm(null);
-document.getElementById('vidf-cancel').onclick = () => { document.getElementById('video-profile-form').classList.add('hidden'); vidEditId = null; };
+document.getElementById('vidf-cancel').onclick = () => { document.getElementById('video-profile-form').classList.add('hidden'); vidEditId = null; renderModels(); };
 document.getElementById('vidf-save').onclick = () => {
   const name = document.getElementById('vidf-name').value.trim(), baseUrl = document.getElementById('vidf-baseUrl').value.trim(), apiKey = document.getElementById('vidf-apiKey').value.trim();
   if (!name || !baseUrl || !apiKey) { UI.toast('厂商名称、URL、Key 必填', 'error'); return; }
@@ -570,7 +571,10 @@ function renderModels() {
   const el = document.getElementById('model-list');
   const form = document.getElementById('model-form');
   const formOpen = !form.classList.contains('hidden');
+  const vform = document.getElementById('video-profile-form');
+  const vformOpen = !vform.classList.contains('hidden');
   if (el.contains(form)) form.remove(); // 行内编辑表单先摘出，避免被 innerHTML 重建销毁
+  if (el.contains(vform)) vform.remove();
   const rowHtml = m => {
     const facts = [
       m.billing === 'second' ? '¥' + m.price + '/秒' : '¥' + m.price + '/次',
@@ -602,7 +606,8 @@ function renderModels() {
     if (kw && !nameHit && !shown.length) return; // 搜索时隐藏无命中分组
     /* 收起状态：搜索时全部展开；正在编辑的模型所在分组强制展开，避免表单被藏进收起区 */
     const collapsed = !kw && collapsedVendors.has(p.id) && !(formOpen && modelEditId && mine.some(m => m.id === modelEditId));
-    html += '<div class="rounded-xl border border-slate-200 bg-white" data-name="vendor-group">' +
+    const vEditing = vformOpen && vidEditId === p.id;
+    html += '<div class="rounded-xl border ' + (vEditing ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 bg-white') + '" data-name="vendor-group" data-vgroup="' + Core.esc(p.id) + '">' +
       '<div class="flex flex-wrap items-center gap-2 border-b border-slate-100 px-3 py-2">' +
       '<span class="text-[13px] font-bold text-slate-800">' + Core.esc(p.name) + '</span>' +
       '<span class="rounded-full border border-indigo-100 bg-indigo-50 px-2 py-0.5 text-[10px] text-indigo-600">' + Core.esc(VID_PROTOCOL_LABEL[p.protocol || 'mixed-array'] || p.protocol) + '</span>' +
@@ -641,6 +646,10 @@ function renderModels() {
   if (row) row.after(form);
   else if (formOpen) el.appendChild(form);
   else document.querySelector('[data-name="model-btn-row"]').after(form);
+  // 厂商表单同款原位跟随：编辑中插到被编辑厂商卡片正下方；新建 / 关闭收回按钮行下方
+  const vgroup = vformOpen && vidEditId ? Array.from(el.querySelectorAll('[data-vgroup]')).find(g => g.dataset.vgroup === vidEditId) : null;
+  if (vgroup) vgroup.after(vform);
+  else document.querySelector('[data-name="model-btn-row"]').after(vform);
   el.querySelectorAll('[data-medit]').forEach(b => b.onclick = () => openModelForm(b.dataset.medit));
   el.querySelectorAll('[data-mdel]').forEach(b => b.onclick = async () => {
     const ok = await UI.confirm({ title: '删除模型「' + b.dataset.mdel + '」？', body: '已选该模型的项目将恢复「未指定」，生成前需重新选择模型；已生成的视频不受影响。', ok: '删除', danger: true });
