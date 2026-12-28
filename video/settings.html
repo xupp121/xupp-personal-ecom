@@ -101,13 +101,16 @@
         <div class="grid gap-3 sm:grid-cols-2" data-name="model-form-fields">
           <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">模型 ID *（与 API 模型名完全一致）</span><input id="mf-id" type="text" placeholder="如：grok_video_1.5-720p-fast-15s" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-id-input"></label>
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">所属厂商（视频配置）*</span><select id="mf-profile" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-profile-select"><option value="">请选择厂商</option></select><span class="mt-1 block text-[11px] leading-4 text-slate-400">必选：该模型的提交 / 查询 / Key 都走此厂商</span></label>
-          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">分辨率档位（可选）</span><input id="mf-resolution" type="text" placeholder="如：720p / 1080p；留空不下发" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-resolution-input"><span class="mt-1 block text-[11px] leading-4 text-slate-400">仅分类参考数组协议下发（resolution）；须为该模型支持的档位</span></label>
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">分辨率档位（可选）</span><select id="mf-resolution" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-resolution-select"><option value="">不传（走上游默认）</option><option value="480p">480p</option><option value="720p">720p</option><option value="1080p">1080p</option><option value="2k">2k</option><option value="4k">4k</option></select><span class="mt-1 block text-[11px] leading-4 text-slate-400">仅分类参考数组协议下发（resolution）；不选则不上送该参数</span></label>
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">计费方式</span><select id="mf-billing" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-billing-select"><option value="call">按次计费（元/次）</option><option value="second">按秒计费（元/秒）</option></select></label>
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">单价（元）*</span><input id="mf-price" type="number" min="0" step="0.0001" placeholder="如：0.9" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-price-input"></label>
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">单镜最短时长（秒）</span><input id="mf-minDur" type="number" min="1" step="1" value="4" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-mindur-input"></label>
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">单镜最长时长（秒）*</span><input id="mf-maxDur" type="number" min="1" step="1" value="15" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-maxdur-input"></label>
+          <span id="mf-dur-hint" class="hidden text-[11px] leading-4 text-amber-600 sm:col-span-2" data-name="mf-dur-hint">最短 = 最长：固定时长模型（生成前不校验时长）</span>
+          <div class="block sm:col-span-2" data-name="mf-ratios-group"><span class="mb-1 block text-xs font-medium text-slate-600">支持画面比例（可选，多选；不选 = 不限制）</span><div class="flex flex-wrap gap-x-4 gap-y-1" data-name="mf-ratios-box"><label class="flex items-center gap-1.5 text-xs text-slate-600"><input type="checkbox" class="mf-ratio h-4 w-4 rounded border-slate-300" value="16:9">16:9</label><label class="flex items-center gap-1.5 text-xs text-slate-600"><input type="checkbox" class="mf-ratio h-4 w-4 rounded border-slate-300" value="9:16">9:16</label><label class="flex items-center gap-1.5 text-xs text-slate-600"><input type="checkbox" class="mf-ratio h-4 w-4 rounded border-slate-300" value="1:1">1:1</label><label class="flex items-center gap-1.5 text-xs text-slate-600"><input type="checkbox" class="mf-ratio h-4 w-4 rounded border-slate-300" value="4:3">4:3</label><label class="flex items-center gap-1.5 text-xs text-slate-600"><input type="checkbox" class="mf-ratio h-4 w-4 rounded border-slate-300" value="3:4">3:4</label><label class="flex items-center gap-1.5 text-xs text-slate-600"><input type="checkbox" class="mf-ratio h-4 w-4 rounded border-slate-300" value="21:9">21:9</label></div></div>
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">参考图数量上限（0 = 未注明不限制）</span><input id="mf-maxImages" type="number" min="0" step="1" value="0" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-maximages-input"></label>
         <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">音频数量上限（0 = 不支持；&gt;0 时生成随提示词下发说话人音色样本作 @音频N 参考）</span><input id="mf-maxAudios" type="number" min="0" step="1" value="0" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-maxaudios-input"></label>
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">视频数量上限（0 = 不支持；能力声明，暂不参与生成）</span><input id="mf-maxVideos" type="number" min="0" step="1" value="0" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-maxvideos-input"></label>
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">提示词字符上限（0 = 用默认 9500；按该模型真实上限填）</span><input id="mf-maxPromptChars" type="number" min="0" step="100" value="0" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-maxpromptchars-input"></label>
           <label class="flex items-center gap-2 pt-5 text-xs text-slate-600" data-name="mf-reqimg-label"><input id="mf-reqImg" type="checkbox" class="h-4 w-4 rounded border-slate-300" data-name="mf-reqimg-checkbox">仅支持图生视频（必须带参考图）</label>
           <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">API Key（可选；留空 = 使用所属厂商配置的 Key）</span><input id="mf-apiKey" type="password" placeholder="sk-...（该模型走独立分组 Key 时填写，提交与查询都用这把 Key）" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-apikey-input"></label>
@@ -578,9 +581,11 @@ function renderModels() {
   const rowHtml = m => {
     const facts = [
       m.billing === 'second' ? '¥' + m.price + '/秒' : '¥' + m.price + '/次',
-      m.minDuration + '-' + m.maxDuration + 's',
+      m.minDuration === m.maxDuration ? '固定 ' + m.maxDuration + 's' : m.minDuration + '-' + m.maxDuration + 's',
+      (Array.isArray(m.ratios) && m.ratios.length) ? '比例 ' + m.ratios.join('/') : '',
       m.maxImages ? '参考图 ≤' + m.maxImages + ' 张' : '图数未注明',
       m.maxAudios ? '音频 ≤' + m.maxAudios + ' 个' : '不支持音频',
+      m.maxVideos ? '视频 ≤' + m.maxVideos + ' 个' : '',
       m.requiresImage ? '仅图生视频' : '文/图生视频',
       m.resolution || '',
       m.maxPromptChars ? '提示词 ≤' + m.maxPromptChars + ' 字' : ''
@@ -683,6 +688,12 @@ function renderModels() {
 let modelEditId = null;
 let modelSearchKw = '';
 let collapsedVendors = new Set(); // 厂商分组展开/收起状态（会话级；搜索与编辑中强制展开）
+/* 最短=最长 → 固定时长模型提示（表单打开与时长输入时刷新） */
+function updateDurHint() {
+  const a = Math.round(Number(document.getElementById('mf-minDur').value) || 0);
+  const b = Math.round(Number(document.getElementById('mf-maxDur').value) || 0);
+  document.getElementById('mf-dur-hint').classList.toggle('hidden', !(a >= 1 && a === b));
+}
 function openModelForm(id, presetProfileId) {
   modelEditId = id || null;
   const form = document.getElementById('model-form');
@@ -694,13 +705,18 @@ function openModelForm(id, presetProfileId) {
   const profs = Core.videoProfiles();
   profSel.innerHTML = '<option value="">' + (profs.length ? '请选择厂商' : '请先添加厂商') + '</option>' + profs.map(p => '<option value="' + Core.esc(p.id) + '">' + Core.esc(p.name) + '</option>').join('');
   profSel.value = (m && m.profileId && profs.some(p => p.id === m.profileId)) ? m.profileId : ((presetProfileId && profs.some(p => p.id === presetProfileId)) ? presetProfileId : '');
-  document.getElementById('mf-resolution').value = m ? (m.resolution || '') : '';
+  const resVal = m ? String(m.resolution || '').toLowerCase() : '';
+  document.getElementById('mf-resolution').value = ['480p', '720p', '1080p', '2k', '4k'].includes(resVal) ? resVal : '';
   document.getElementById('mf-billing').value = m ? (m.billing || 'call') : 'call';
   document.getElementById('mf-price').value = m ? String(m.price) : '';
   document.getElementById('mf-minDur').value = m ? String(m.minDuration) : '4';
   document.getElementById('mf-maxDur').value = m ? String(m.maxDuration) : '15';
+  const mRatios = m && Array.isArray(m.ratios) ? m.ratios : [];
+  document.querySelectorAll('#model-form .mf-ratio').forEach(cb => { cb.checked = mRatios.includes(cb.value); });
+  updateDurHint();
   document.getElementById('mf-maxImages').value = m ? String(m.maxImages || 0) : '0';
   document.getElementById('mf-maxAudios').value = m ? String(m.maxAudios || 0) : '0';
+  document.getElementById('mf-maxVideos').value = m ? String(m.maxVideos || 0) : '0';
   document.getElementById('mf-maxPromptChars').value = m ? String(m.maxPromptChars || 0) : '0';
   document.getElementById('mf-reqImg').checked = !!(m && m.requiresImage);
   document.getElementById('mf-apiKey').value = m ? (m.apiKey || '') : '';
@@ -710,6 +726,8 @@ function openModelForm(id, presetProfileId) {
   form.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 document.getElementById('btn-add-model').onclick = () => openModelForm(null);
+document.getElementById('mf-minDur').addEventListener('input', updateDurHint);
+document.getElementById('mf-maxDur').addEventListener('input', updateDurHint);
 document.getElementById('mf-cancel').onclick = () => { document.getElementById('model-form').classList.add('hidden'); modelEditId = null; renderModels(); };
 document.getElementById('mf-save').onclick = () => {
   const id = document.getElementById('mf-id').value.trim();
@@ -719,8 +737,10 @@ document.getElementById('mf-save').onclick = () => {
   const maxDur = Math.round(Number(document.getElementById('mf-maxDur').value) || 0);
   const maxImages = Math.round(Number(document.getElementById('mf-maxImages').value) || 0);
   const maxAudios = Math.round(Number(document.getElementById('mf-maxAudios').value) || 0);
+  const maxVideos = Math.round(Number(document.getElementById('mf-maxVideos').value) || 0);
   const maxPromptChars = Math.round(Number(document.getElementById('mf-maxPromptChars').value) || 0);
   const note = document.getElementById('mf-note').value.trim();
+  const ratios = Array.from(document.querySelectorAll('#model-form .mf-ratio:checked')).map(cb => cb.value);
   if (!id) { UI.toast('模型 ID 必填，且需与 API 模型名完全一致', 'error'); return; }
   const profileId = document.getElementById('mf-profile').value;
   if (!profileId) { UI.toast('请选择所属厂商：该模型的提交 / 查询 / Key 都走此厂商', 'error'); return; }
@@ -729,10 +749,11 @@ document.getElementById('mf-save').onclick = () => {
   if (maxDur < minDur) { UI.toast('最长时长需 ≥ 最短时长', 'error'); return; }
   if (maxImages < 0) { UI.toast('参考图上限需为 ≥ 0 的整数（0 = 未注明）', 'error'); return; }
   if (maxAudios < 0) { UI.toast('音频上限需为 ≥ 0 的整数（0 = 不支持）', 'error'); return; }
+  if (maxVideos < 0) { UI.toast('视频上限需为 ≥ 0 的整数（0 = 不支持）', 'error'); return; }
   if (maxPromptChars < 0 || (maxPromptChars > 0 && maxPromptChars < 500)) { UI.toast('提示词上限需为 0（用默认 9500）或 ≥ 500 的整数', 'error'); return; }
   if (Core.videoModels().some(m => m.id === id && id !== modelEditId)) { UI.toast('模型「' + id + '」已存在，请直接编辑', 'error'); return; }
   if (modelEditId && modelEditId !== id) Core.deleteVideoModel(modelEditId); // 改名 = 删旧存新
-  Core.saveVideoModel({ id, price, billing, minDuration: minDur, maxDuration: maxDur, maxImages, maxAudios, maxPromptChars, requiresImage: document.getElementById('mf-reqImg').checked, apiKey: document.getElementById('mf-apiKey').value.trim(), profileId, resolution: document.getElementById('mf-resolution').value.trim(), note });
+  Core.saveVideoModel({ id, price, billing, minDuration: minDur, maxDuration: maxDur, maxImages, maxAudios, maxVideos, maxPromptChars, requiresImage: document.getElementById('mf-reqImg').checked, apiKey: document.getElementById('mf-apiKey').value.trim(), profileId, resolution: document.getElementById('mf-resolution').value, ratios, note });
   document.getElementById('model-form').classList.add('hidden'); modelEditId = null; fill(); UI.toast('模型已保存', 'success');
 };
 

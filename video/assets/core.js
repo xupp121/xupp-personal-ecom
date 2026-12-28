@@ -894,7 +894,7 @@ const Core = {
   },
 
   /* ---------- 视频模型管理（设置页可管理） ---------- */
-  /* 旧数据缺 maxAudios 时补 0（不支持音频）、缺 profileId/resolution 时补空串（未绑定厂商 / 不下发分辨率），不改写已存值；
+  /* 旧数据缺 maxAudios/maxVideos 时补 0（不支持）、缺 profileId/resolution 时补空串（未绑定厂商 / 不下发分辨率）、缺 ratios 时补 []（不限制比例），不改写已存值；
    * 返回按模型 ID 字母序（忽略大小写、数字自然序），目录列表与生成页下拉共用此顺序；存储顺序不变 */
   videoModels() {
     const l = this.prefs().videoModels;
@@ -902,8 +902,10 @@ const Core = {
       if (!m) return m;
       const patch = {};
       if (m.maxAudios === undefined) patch.maxAudios = 0;
+      if (m.maxVideos === undefined) patch.maxVideos = 0;
       if (m.profileId === undefined) patch.profileId = '';
       if (m.resolution === undefined) patch.resolution = '';
+      if (!Array.isArray(m.ratios)) patch.ratios = [];
       return Object.keys(patch).length ? Object.assign({}, m, patch) : m;
     }).sort((a, b) => String((a && a.id) || '').localeCompare(String((b && b.id) || ''), 'en', { numeric: true, sensitivity: 'base' }));
   },

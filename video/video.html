@@ -114,17 +114,23 @@ function shotMeta(s) { return Core.videoModelMeta(shotModel(s)); }
 /* 模型下拉标签：绑定了所属厂商的模型附厂商名，多厂商候选一眼可辨 */
 function modelLabel(m) {
   const vendor = m.profileId ? Core.videoProfileName(m.profileId) : '';
-  return m.id + (vendor ? '（' + vendor + '）' : '') + ' · ' + m.minDuration + '-' + m.maxDuration + 's · ¥' + m.price + '/' + (m.billing === 'second' ? '秒' : '次');
+  return m.id + (vendor ? '（' + vendor + '）' : '') + ' · ' + (m.minDuration === m.maxDuration ? '固定 ' + m.maxDuration + 's' : m.minDuration + '-' + m.maxDuration + 's') + ' · ¥' + m.price + '/' + (m.billing === 'second' ? '秒' : '次');
 }
-/* 目录模型约束校验（按本镜生效模型）：未选模型 / 厂商配置 / 时长上下限 / 参考素材数量 / 仅图生视频；返回空串表示通过 */
+/* 目录模型约束校验（按本镜生效模型）：未选模型 / 厂商配置 / 区间模型时长上下限（固定时长不校验） / 画面比例 / 参考素材数量 / 仅图生视频；返回空串表示通过 */
 function modelIssue(s) {
   if (!shotModel(s)) return s.id + ' 未选择生成模型：请在上方选择默认模型，或在镜头卡片单独选择';
   const meta = shotMeta(s);
   if (!meta) return '';
   const prof = Core.videoProfileForModel(shotModel(s));
   if (!prof) return s.id + '（' + meta.id + '）未绑定所属厂商或绑定的厂商配置已删除：请在设置→模型管理为该模型选择所属厂商';
-  if (s.duration > meta.maxDuration) return s.id + '（' + meta.id + '）时长 ' + s.duration + 's 超出该模型上限 ' + meta.maxDuration + 's';
-  if (meta.minDuration && s.duration < meta.minDuration) return s.id + '（' + meta.id + '）时长 ' + s.duration + 's 低于该模型下限 ' + meta.minDuration + 's（固定时长模型请把镜头设为该时长）';
+  /* 时长仅对区间模型校验上下限；固定时长模型（最短=最长）不校验，由用户自行把握 */
+  if (meta.minDuration !== meta.maxDuration) {
+    if (s.duration > meta.maxDuration) return s.id + '（' + meta.id + '）时长 ' + s.duration + 's 超出该模型上限 ' + meta.maxDuration + 's';
+    if (meta.minDuration && s.duration < meta.minDuration) return s.id + '（' + meta.id + '）时长 ' + s.duration + 's 低于该模型下限 ' + meta.minDuration + 's';
+  }
+  /* 模型声明了支持比例时，校验项目所选画面比例（aspect_ratio 始终取项目比例下发） */
+  const pr = doc.basics && doc.basics.ratio;
+  if (Array.isArray(meta.ratios) && meta.ratios.length && pr && !meta.ratios.includes(pr)) return s.id + '（' + meta.id + '）不支持项目画面比例 ' + pr + '（该模型支持：' + meta.ratios.join(' / ') + '），请调整项目比例或更换模型';
   const refs = refsFor(s);
   const auds = audiosFor(s);
   /* 素材数量按协议校验：混装数组上游按总条数收（图+音频一起比 maxImages）；
