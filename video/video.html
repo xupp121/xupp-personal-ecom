@@ -36,7 +36,11 @@
     <label class="flex items-center gap-1.5 text-xs text-slate-600" data-name="conc-label">并发数
       <select id="f-conc" class="rounded-lg border border-slate-200 px-2 py-1.5 text-xs" data-name="conc-select"><option value="1" data-name="conc-1">1</option><option value="2" data-name="conc-2">2</option><option value="3" data-name="conc-3">3</option></select>
     </label>
-    <span class="text-xs text-slate-400" data-name="retry-hint">失败自动重试 ≤2 次 · 超时或刷新后「恢复查询」续等原任务，不重复扣费</span>
+    <label class="flex min-w-0 items-start gap-1.5 text-xs text-slate-600" data-name="refv-label">参考视频
+      <textarea id="f-ref-videos" rows="1" placeholder="每行一个公网视频 URL" class="h-8 w-56 resize-y rounded-lg border border-slate-200 px-2 py-1.5 text-xs leading-4" data-name="refv-input"></textarea>
+      <span class="max-w-[190px] text-[11px] leading-4 text-slate-400" data-name="refv-hint">仅「分类参考数组」协议且所选模型「视频数量上限」&gt;0 时作为 reference_videos 下发</span>
+    </label>
+    <span class="text-xs text-slate-400" data-name="retry-hint">失败自动重试 ≤2 次 · 额度不足 / 已提交未取号不重试 · 超时或刷新后「恢复查询」续等原任务，不重复扣费</span>
     <button id="btn-batch" type="button" class="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-4 py-2 text-xs font-medium text-white hover:bg-sky-700" data-name="batch-btn"><i data-lucide="play" class="h-4 w-4" data-name="batch-icon"></i>开始批量生成</button>
     <button id="btn-stop" type="button" class="hidden inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs text-rose-600 hover:bg-rose-50" data-name="stop-btn"><i data-lucide="square" class="h-4 w-4" data-name="stop-icon"></i>停止派发</button>
   </section>
@@ -80,6 +84,14 @@ function audiosFor(s) {
   if (!meta || !(meta.maxAudios > 0)) return [];
   return Core.videoAudioPlan(doc, s).slice(0, meta.maxAudios);
 }
+/* 参考视频下发口径：仅「分类参考数组」协议 + 本镜生效模型支持视频参考（maxVideos>0）时，
+ * 按模型上限截断手动填写的项目级公网 URL 清单；混装数组协议与旧厂商行为完全不变。 */
+function videosFor(s) {
+  const meta = shotMeta(s);
+  const prof = Core.videoProfileForModel(shotModel(s));
+  if (!meta || !(meta.maxVideos > 0) || !prof || prof.protocol !== 'ref-arrays') return [];
+  return Core.videoVideoPlan(doc).slice(0, meta.maxVideos);
+}
 function promptFor(s) {
   // 第六步按段编辑的提示词：优先按段序聚合成完整镜头提示词（1 镜头仍生成 1 条视频）
   const segs = Array.isArray(s.prompt.segs) ? s.prompt.segs : [];
@@ -102,10 +114,15 @@ function promptFor(s) {
     const cs = Core.segCastSummary(doc, s);
     if (cs) text += '\n' + cs;
   }
+  /* 旧 v2 厂商靠提示词里的 @图片N / @音频N 标记绑定混装数组顺序；分类参考数组协议
+   * 用 reference_images / reference_videos / reference_audios 表达素材，不认 @标记，
+   * 注入只会污染画面描述文本，故该协议下只剥离历史标记、不再注入。 */
+  const refProf = Core.videoProfileForModel(shotModel(s));
+  const injectRefMarks = !(refProf && refProf.protocol === 'ref-arrays');
   const auds = audiosFor(s);
-  if (auds.length) text = auds.map((it, i) => '@音频' + (i + 1) + ' 是' + it.label).join('，') + '。\n' + text;
+  if (injectRefMarks && auds.length) text = auds.map((it, i) => '@音频' + (i + 1) + ' 是' + it.label).join('，') + '。\n' + text;
   const refs = Core.videoRefPlan(doc, s);
-  if (refs.length) text = refs.map((it, i) => '@图片' + (i + 1) + ' 是' + it.label).join('，') + '。\n' + text;
+  if (injectRefMarks && refs.length) text = refs.map((it, i) => '@图片' + (i + 1) + ' 是' + it.label).join('，') + '。\n' + text;
   return text;
 }
 function curMeta() { return Core.videoModelMeta(doc.generation.videoModel); }
@@ -217,7 +234,7 @@ function cardHtml(s) {
     ? '（注意：' + shared.map(it => Core.esc(it.sharedWith.join('、')) + ' 共用音色「' + Core.esc(it.type) + '」').join('；') + '，无法区分声线，建议在第 3 步给其中一位换用不同音色）' : '';
   const warn = capWarn + shareWarn;
   const audioHint = auds.length
-    ? '<p class="mx-4 pt-0.5 text-[10px] ' + (shareWarn ? 'text-amber-600' : 'text-emerald-600') + '" data-name="vg-audio-' + s.id + '">♪ 音色参考随提示词下发：' + auds.map((it, i) => '@音频' + (i + 1) + '（' + (it.who ? Core.esc(it.who) + '·' : '') + Core.esc(it.type) + '）').join('、') + warn + '</p>'
+    ? '<p class="mx-4 pt-0.5 text-[10px] ' + (shareWarn ? 'text-amber-600' : 'text-emerald-600') + '" data-name="vg-audio-' + s.id + '">♪ 音色参考随素材下发：' + auds.map((it, i) => '@音频' + (i + 1) + '（' + (it.who ? Core.esc(it.who) + '·' : '') + Core.esc(it.type) + '）').join('、') + warn + '</p>'
     : (sm && sm.maxAudios > 0 && String(s.dialogue || '').trim()
       ? '<p class="mx-4 pt-0.5 text-[10px] text-slate-400" data-name="vg-audio-' + s.id + '">该模型支持音频参考，本次未下发样本（未识别到说话人 / 音色未设置带音频扩展名的公网试音直链），仅用文字音色描述' + warn + '</p>'
       : '');
@@ -301,6 +318,11 @@ function render() {
   const st = Core.videoStats(doc);
   document.getElementById('stats').textContent = '共 ' + st.total + ' 镜 · 成功 ' + st.ok + ' · 生成中 ' + st.gen + ' · 失败 ' + st.fail + ' · 待生成 ' + st.pending;
   document.getElementById('f-conc').value = String(doc.generation.concurrency || 2);
+  /* 参考视频输入框只在未聚焦时回填：生成进度 render 不打断正在编辑的内容；归档项目禁用输入 */
+  const rvEl = document.getElementById('f-ref-videos');
+  const rvList = Array.isArray(doc.generation.refVideos) ? doc.generation.refVideos : [];
+  if (document.activeElement !== rvEl) rvEl.value = rvList.join('\n');
+  rvEl.disabled = !!doc.archived;
   const batchBtn = document.getElementById('btn-batch');
   batchBtn.disabled = running || !doc.shots.length || doc.archived; /* 归档只读：render 重算禁用态时不得把归档锁重新放开 */
   batchBtn.classList.toggle('opacity-40', batchBtn.disabled);
@@ -352,7 +374,7 @@ async function runShot(s) {
       const pr = promptFor(s);
       const fit0 = API.promptFitInfo(pr, (shotMeta(s) && shotMeta(s).maxPromptChars) || undefined);
       if (fit0.lostBeats) UI.toast(sid + ' 提示词超限，已均匀保留 ' + fit0.keptBeats + '/' + fit0.totalBeats + ' 个节拍，建议缩短该镜时长或拆分为多个镜头', 'error');
-      const taskId = await API.submitVideo({ prompt: pr, refs: refsFor(s), audios: audiosFor(s).map(it => it.url), duration: s.duration, ratio: doc.basics.ratio, model: shotModel(s) });
+      const taskId = await API.submitVideo({ prompt: pr, refs: refsFor(s), audios: audiosFor(s).map(it => it.url), videos: videosFor(s), duration: s.duration, ratio: doc.basics.ratio, model: shotModel(s) });
       doc = Core.setVideoTask(doc, sid, taskId, shotModel(s));
       render();
     }
@@ -384,6 +406,13 @@ async function runShot(s) {
     setMsg(sid, '失败：' + String((t.raw && (t.raw.error || t.raw.message)) || t.status).slice(0, 80));
     return false;
   } catch (e) {
+    if (e && e.noRetry) {
+      /* 额度不足（402）/ 提交请求已发出但结果未知 / 已提交却没拿到任务号：
+       * 不判失败、不自动重提交（避免二次扣费），只在卡片给出核实提示 */
+      setMsg(sid, (e.submitted ? '提交结果未知：' : '已停止：') + e.message.slice(0, 80));
+      UI.toast(sid + '：' + e.message + (e.submitted ? '；请到厂商控制台核对任务，不要重复提交' : ''), 'error');
+      return 'halt';
+    }
     if (s.video.status === 'generating') { doc = Core.setVideoFailed(doc, sid); render(); }
     setMsg(sid, '失败：' + e.message.slice(0, 80));
     UI.toast(sid + '：' + e.message, 'error');
@@ -404,11 +433,20 @@ async function runWithRetry(s) {
   for (let i = 0; i <= max; i++) {
     if (stopFlag) return;
     const res = await runShot(s);
-    if (res === true || res === 'timeout' || res === 'busy' || stopFlag) return; // 超时不自动重提交：保留原任务待「恢复查询」；busy 是同镜已有流程在跑，不重试不扣费
+    if (res === true || res === 'timeout' || res === 'busy' || res === 'halt' || stopFlag) return; // halt = 402 / 提交结果未知，不判失败不重提交；超时保留原任务待「恢复查询」；busy 是同镜已有流程在跑
     if (i < max) { setMsg(s.id, '自动重试 ' + (i + 1) + '/' + max + '（3 秒后）…'); await new Promise(r => setTimeout(r, 3000)); }
   }
 }
 document.getElementById('f-conc').onchange = (ev) => { doc.generation.concurrency = Core.clamp(Number(ev.target.value) || 2, 1, 3); Core.save(doc); };
+/* 参考视频：项目级手动填写的公网 URL 清单，每行 / 逗号 / 空格分隔均可；只存 URL，不存密钥 */
+document.getElementById('f-ref-videos').onchange = (ev) => {
+  if (doc.archived) return;
+  const list = String(ev.target.value || '').split(/[\s,，;；]+/).map(x => x.trim()).filter(x => /^https?:\/\//i.test(x));
+  doc.generation.refVideos = Array.from(new Set(list));
+  doc = Core.save(doc);
+  ev.target.value = doc.generation.refVideos.join('\n');
+  UI.toast(doc.generation.refVideos.length ? '已保存 ' + doc.generation.refVideos.length + ' 段参考视频 URL' : '已清空参考视频', 'success');
+};
 document.getElementById('f-video-vendor').onchange = (ev) => {
   defaultVendorPick = ev.target.value;
   const cleared = !!(doc.generation.videoModel && vendorOfModel(doc.generation.videoModel) !== ev.target.value);

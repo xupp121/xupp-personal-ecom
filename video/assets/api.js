@@ -1,6 +1,6 @@
 /* api.js — 图片 / 视频生成客户端 + AI 脚本客户端（多配置直连）
  * 图片：同步 POST（地址填什么请求什么），返回 data[0].url
- * 视频：v2 接口（@图片N/@音频N 引用）；提交后 GET {同一地址}/{task_id} 轮询
+ * 视频：按厂商协议提交（mixed-array 混装数组 + @引用 / ref-arrays 分类参考数组）；提交后 GET {同一地址}/{task_id} 轮询
  * AI 脚本：OpenAI 兼容 chat/completions
  */
 'use strict';
@@ -114,8 +114,12 @@ const API = {
     if (/text\/event-stream/i.test(ct) || /^\s*data:/.test(txt)) body = sseToCompletion(txt); // 流式响应聚合为 completion
     else { try { body = JSON.parse(txt); } catch (e) { body = txt; } }
     if (!r.ok) {
-      let msg = (body && body.error && (body.error.message || body.error.code)) || (typeof body === 'string' ? body.slice(0, 160) : 'HTTP ' + r.status);
+      /* 两套错误信封：提交类常见 {error:{message,code}}，查询类可能是 {error:"文案"}（字符串），统一取文案 */
+      const errObj = body && body.error;
+      const errText = errObj && typeof errObj === 'object' ? (errObj.message || errObj.code) : (errObj != null ? String(errObj) : '');
+      let msg = errText || (typeof body === 'string' ? body.slice(0, 160) : 'HTTP ' + r.status);
       if (r.status === 401) msg = 'API Key 无效或已过期（401）：' + msg;
+      if (r.status === 402) msg = '账户额度不足（402），请到厂商控制台充值后再试；本次未扣费、不会自动重试：' + msg;
       if (r.status === 429) msg = '请求过于频繁（429），请稍后重试';
       /* 网关级 5xx 且响应非 JSON（如 Cloudflare 纯文本 error code: 502）：多为中转站/上游网关瞬时故障，翻译为可读提示 */
       if ([502, 503, 504].includes(r.status) && typeof body === 'string') msg = '上游网关异常（HTTP ' + r.status + '）：中转站/上游服务暂时不可用，多为对方瞬时故障，请稍后重试或更换 AI 配置';
@@ -123,12 +127,16 @@ const API = {
       Core.logError('API请求', 'HTTP ' + r.status + '：' + msg, url);
       const err = new Error(msg);
       err.httpStatus = r.status;
+      if (r.status === 402 || (errObj && typeof errObj === 'object' && Number(errObj.code) === 402)) err.noRetry = true;
       throw err;
     }
-    if (body && body.error && (body.error.code || body.error.message)) {
-      const msg = (body.error.code ? body.error.code + '：' : '') + (body.error.message || '上游返回错误');
+    if (body && body.error && (typeof body.error === 'string' || body.error.code || body.error.message)) {
+      const eo = body.error;
+      const msg = typeof eo === 'string' ? eo : ((eo.code ? eo.code + '：' : '') + (eo.message || '上游返回错误'));
       Core.logError('API请求', msg, url);
-      throw new Error(msg);
+      const err = new Error(msg);
+      if (typeof eo === 'object' && Number(eo.code) === 402) err.noRetry = true;
+      throw err;
     }
     return body;
   },
@@ -454,7 +462,7 @@ const API = {
     const g = this._lastGuard || {};
     return { raw, text, limit: max, over: raw.length > max, actions: g.actions || [], totalBeats: g.totalBeats || 0, keptBeats: g.keptBeats || 0, lostBeats: g.lostBeats || 0 };
   },
-  async submitVideo({ prompt, refs, audios, duration, ratio, model }) {
+  async submitVideo({ prompt, refs, audios, videos, duration, ratio, model }) {
     const mid = model || '';
     if (!mid) throw new Error('未选择生成模型：请在视频生成页选择默认模型，或在镜头卡片单独选择');
     const p = Core.videoProfileForModel(mid);
@@ -463,14 +471,19 @@ const API = {
     prompt = this.guardPromptLength(prompt, meta && meta.maxPromptChars);
     const urls = this.httpUrls(refs);
     const auds = this.httpUrls(audios);
+    /* 参考视频只属分类参考数组协议（reference_videos），且必须模型声明支持（maxVideos>0）并按上限截断；
+     * 素材来源为视频生成页手动填写的项目级公网 URL 清单，混装数组协议完全不使用 */
+    const maxVid = (meta && Number(meta.maxVideos) > 0) ? Math.round(Number(meta.maxVideos)) : 0;
+    const vids = maxVid ? this.httpUrls(videos).slice(0, maxVid) : [];
     // 时长按镜头规划原样下发，不按模型上限钳制：由用户自选支持该时长的模型（生成前页面已按所选模型校验提示）
     const dur = Math.max(1, Math.round(duration || 5));
     let body;
     if (this.videoProtocol(p) === 'ref-arrays') {
-      /* 分类参考数组协议（ref-arrays）：图/音频分数组下发（reference_images / reference_audios），不混装；
-       * 分辨率档位由模型目录声明（留空不下发，走上游默认）；提示词 @图片N/@音频N 编号与数组顺序一致 */
+      /* 分类参考数组协议（ref-arrays）：图/视频/音频分数组下发，不混装；
+       * 分辨率档位由模型目录声明（留空不下发，走上游默认）；该协议不认提示词里的 @图片N/@音频N 标记 */
       body = { model: mid, prompt, duration: dur, aspect_ratio: ratio || '16:9' };
       if (urls.length) body.reference_images = urls;
+      if (vids.length) body.reference_videos = vids;
       if (auds.length) body.reference_audios = auds;
       if (meta && meta.resolution) body.resolution = meta.resolution;
     } else {
@@ -478,9 +491,25 @@ const API = {
        * prompt 中 @图片N / @音频N 各按类型独立编号，与实际下发顺序严格一致（是否下发由页面按模型 maxAudios 决定） */
       body = { model: mid, prompt, images: urls.concat(auds), duration: dur, aspect_ratio: ratio || '16:9' };
     }
-    const b = await this.http(p.baseUrl, { method: 'POST', headers: this.videoHeaders(mid), body: JSON.stringify(body) });
+    let b;
+    try {
+      b = await this.http(p.baseUrl, { method: 'POST', headers: this.videoHeaders(mid), body: JSON.stringify(body) });
+    } catch (e) {
+      /* 提交请求已发出但结果未知：超时 / 5xx / 网络层失败都可能是「已建单、已扣费」，
+       * 打 noRetry 让页面停止自动重提交（避免二次扣费）；400/401/404/429 属明确未提交，仍按原策略可重试 */
+      const st = e && e.httpStatus;
+      if (e && e.noRetry) throw e; // 402 额度不足：明确未扣费、未建单，只停重试，不提示核对任务
+      if (st === 0 || st === undefined || (typeof st === 'number' && st >= 500)) {
+        if (e) { e.noRetry = true; e.submitted = true; }
+      }
+      throw e;
+    }
     const tid = b && (b.task_id || b.id);
-    if (!tid) throw new Error('视频接口未返回任务 ID');
+    if (!tid) {
+      const err = new Error('任务已提交成功，但厂商接口未返回任务 ID（task_id / id）：请勿重复提交（会二次扣费），可到厂商控制台确认该任务');
+      err.noRetry = true; err.submitted = true;
+      throw err;
+    }
     return tid;
   },
 
@@ -516,7 +545,7 @@ const API = {
       for (const [k, v] of Object.entries(o)) {
         if (typeof v === 'string') {
           if (/^https?:\/\/\S+\.(mp4|mov|webm|m3u8)(\?\S*)?$/i.test(v)) { found = v; return; }
-          if (/^(video_url|videourl|download_url|url|result|output)$/i.test(k) && /^https?:\/\//.test(v) && !/\.(png|jpe?g|gif|webp|svg)(\?|$)/i.test(v)) { found = v; return; }
+          if (/^(video_url|videourl|video_remote_url|remote_url|download_url|url|result|output)$/i.test(k) && /^https?:\/\//.test(v) && !/\.(png|jpe?g|gif|webp|svg)(\?|$)/i.test(v)) { found = v; return; }
         } else if (typeof v === 'object') { walk(v); if (found) return; }
       }
     };

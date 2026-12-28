@@ -2188,6 +2188,20 @@ const Core = {
     const refs = this.storyboardRefs(s);
     return refs.map(r => ({ url: r.url, label: this.storyboardLabel(doc, s, r, refs.length === 1) }));
   },
+  /* 视频生成参考视频口径（第八步，分类参考数组协议专用）：
+   * 来源为视频生成页手动填写的项目级公网 URL 清单 doc.generation.refVideos（每行 / 逗号 / 空格分隔均可），
+   * 只收 http(s) 直链并按 URL 去重；实际下发条数由 video.html videosFor 按生效模型 maxVideos 截断，
+   * 不支持参考视频的模型 / 混装数组协议一律不下发。 */
+  videoVideoPlan(doc) {
+    const l = (doc && doc.generation && Array.isArray(doc.generation.refVideos)) ? doc.generation.refVideos : [];
+    const out = [], seen = new Set();
+    l.forEach(u => {
+      const s = String(u || '').trim();
+      if (!/^https?:\/\//i.test(s) || seen.has(s)) return;
+      seen.add(s); out.push(s);
+    });
+    return out;
+  },
   /* 视频生成音频参考口径（第八步）：
    * · 多人轮流对白（台词用「角色名：」标注 ≥2 位说话人）：按说话人顺序各取 1 条音色样本，明确绑定角色，
    *   实际下发条数受生效模型 maxAudios 截断（video.html），超出部分回退文字声线描述；
