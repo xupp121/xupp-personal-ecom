@@ -61,10 +61,12 @@
         <div class="grid gap-3 sm:grid-cols-2">
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">厂商名称 *</span><input id="imgf-name" type="text" placeholder="如：某某厂商" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none"></label>
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">图片模型 *</span><input id="imgf-model" type="text" placeholder="nano_banana_pro" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none"></label>
-          <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">接口协议 *</span><select id="imgf-protocol" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-sky-400 focus:outline-none"><option value="json-url">JSON 直传（提示词 + 图片外链数组）</option><option value="openai">OpenAI 兼容（generations 文生图 / edits 带图上传）</option></select><span class="mt-1 block text-[11px] leading-4 text-slate-400">JSON 直传：按 {prompt, model, size:画幅比例, image:[外链]} 提交。OpenAI 兼容：无参考图走 generations；带参考图自动改走 …/images/edits multipart 上传（请求地址须填 …/v1/images/generations）；返回 base64 时自动转存 R2。新厂商报文格式相同选同协议即可</span></label>
+          <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">接口协议 *</span><select id="imgf-protocol" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-sky-400 focus:outline-none"><option value="json-url">JSON 直传（提示词 + 图片外链数组）</option><option value="openai">OpenAI 兼容（generations 文生图 / edits 带图上传）</option></select><span class="mt-1 block text-[11px] leading-4 text-slate-400">JSON 直传：按 {prompt, model, size:画幅比例, image:[外链]} 提交。OpenAI 兼容：无参考图走 generations；带参考图自动改走 …/images/edits multipart 上传（请求地址须填 …/v1/images/generations）；返回 base64 时自动转存 R2；下方「输出尺寸 / 清晰度」与「画质档位 quality」按文档 size / quality 字段下发。新厂商报文格式相同选同协议即可</span></label>
           <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">请求地址 *</span><input id="imgf-baseUrl" type="text" placeholder="https://api.xxx.com/v1/images/generations" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none"></label>
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">API Key *</span><input id="imgf-apiKey" type="password" autocomplete="new-password" placeholder="sk-..." class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none"></label>
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">单价（¥/次，可选）</span><input id="imgf-price" type="number" min="0" step="0.001" placeholder="如 0.15，留空不计价" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none"><span class="mt-1 block text-[11px] leading-4 text-slate-400" data-name="imgf-price-hint">每次调用（生成一张图）的价格，仅作记录与展示，不影响请求；留空表示未知</span></label>
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">输出尺寸 / 清晰度（可选）</span><input id="imgf-size" type="text" placeholder="留空 = 按项目画幅比例自动映射" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="imgf-size-input"><span class="mt-1 block text-[11px] leading-4 text-slate-400" data-name="imgf-size-hint">对应文档 size 字段：1024x1024 / 1536x1024（横版）/ 1024x1536（竖版）/ auto，部分模型另支持 1K / 2K / 4K。留空则按项目画幅比例自动映射；仅 OpenAI 兼容协议生效</span></label>
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">画质档位 quality（可选）</span><select id="imgf-quality" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="imgf-quality-select"><option value="">不传（走上游默认）</option><option value="auto">auto</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option></select><span class="mt-1 block text-[11px] leading-4 text-slate-400" data-name="imgf-quality-hint">对应文档 quality 字段，文生图 generations 与参考图编辑 edits 都会下发；仅 OpenAI 兼容协议生效，留空不影响其它厂商</span></label>
         </div>
         <div class="mt-3 flex gap-2">
           <button id="imgf-save" type="button" class="rounded-lg bg-sky-600 px-4 py-2 text-xs font-medium text-white hover:bg-sky-700">保存</button>
@@ -513,7 +515,7 @@ const IMG_PROTOCOL_LABEL = { 'json-url': 'JSON 直传', xw: 'JSON 直传', opena
 const VID_PROTOCOL_LABEL = { 'mixed-array': '混装数组', 'xw-v2': '混装数组', 'ref-arrays': '分类参考数组' };
 function renderImgProfiles() {
   renderList('img-profile-list', Core.imgProfiles(), Core.prefs().activeImgProfile, {
-    subFn: p => p.baseUrl + ' · ' + p.model + ' · ' + (IMG_PROTOCOL_LABEL[p.protocol || 'json-url'] || p.protocol) + (p.price != null && p.price !== '' ? ' · ¥' + p.price + '/次' : ''),
+    subFn: p => p.baseUrl + ' · ' + p.model + ' · ' + (IMG_PROTOCOL_LABEL[p.protocol || 'json-url'] || p.protocol) + (String(p.size || '').trim() ? ' · 尺寸 ' + String(p.size).trim() : '') + (API.imgQuality(p) ? ' · 画质 ' + API.imgQuality(p) : '') + (p.price != null && p.price !== '' ? ' · ¥' + p.price + '/次' : ''),
     activeClass: 'border-sky-300 bg-sky-50', badgeClass: 'bg-sky-600', activateClass: 'border-sky-200 text-sky-600 hover:bg-sky-100',
     activateFn: id => Core.activateImgProfile(id), deleteFn: id => Core.deleteImgProfile(id),
     editFn: id => openImgForm(id),
@@ -524,8 +526,8 @@ let imgEditId = null;
 function openImgForm(id) {
   imgEditId = id || null;
   document.getElementById('img-profile-form').classList.remove('hidden');
-  if (id) { const p = Core.imgProfiles().find(x => x.id === id); if (p) { document.getElementById('imgf-name').value = p.name; document.getElementById('imgf-baseUrl').value = p.baseUrl; document.getElementById('imgf-apiKey').value = p.apiKey; document.getElementById('imgf-model').value = p.model; document.getElementById('imgf-price').value = p.price != null ? p.price : ''; document.getElementById('imgf-protocol').value = p.protocol === 'openai' ? 'openai' : 'json-url'; } }
-  else { ['imgf-name','imgf-baseUrl','imgf-apiKey','imgf-model','imgf-price'].forEach(i => document.getElementById(i).value = ''); document.getElementById('imgf-protocol').value = 'json-url'; }
+  if (id) { const p = Core.imgProfiles().find(x => x.id === id); if (p) { document.getElementById('imgf-name').value = p.name; document.getElementById('imgf-baseUrl').value = p.baseUrl; document.getElementById('imgf-apiKey').value = p.apiKey; document.getElementById('imgf-model').value = p.model; document.getElementById('imgf-price').value = p.price != null ? p.price : ''; document.getElementById('imgf-size').value = p.size || ''; document.getElementById('imgf-quality').value = API.imgQuality(p); document.getElementById('imgf-protocol').value = p.protocol === 'openai' ? 'openai' : 'json-url'; } }
+  else { ['imgf-name','imgf-baseUrl','imgf-apiKey','imgf-model','imgf-price','imgf-size'].forEach(i => document.getElementById(i).value = ''); document.getElementById('imgf-quality').value = ''; document.getElementById('imgf-protocol').value = 'json-url'; }
 }
 document.getElementById('btn-add-img').onclick = () => openImgForm(null);
 document.getElementById('imgf-cancel').onclick = () => { document.getElementById('img-profile-form').classList.add('hidden'); imgEditId = null; };
@@ -536,9 +538,12 @@ document.getElementById('imgf-save').onclick = () => {
   const price = priceRaw === '' ? '' : Number(priceRaw);
   if (price !== '' && (!isFinite(price) || price < 0)) { UI.toast('单价须为不小于 0 的数字（¥/次），或留空', 'error'); return; }
   const protocol = document.getElementById('imgf-protocol').value === 'openai' ? 'openai' : 'json-url';
+  const size = document.getElementById('imgf-size').value.trim();
+  const quality = API.imgQuality({ quality: document.getElementById('imgf-quality').value });
+  if (size.length > 40) { UI.toast('输出尺寸请填单个档位值（如 1024x1536 / auto / 2K）', 'error'); return; }
   if (protocol === 'openai' && !/\/images\/generations\/?$/.test(baseUrl)) { UI.toast('OpenAI 兼容协议请求地址须填 …/v1/images/generations（带参考图时自动改走 …/images/edits）', 'error'); return; }
   if (imgEditId) clearTestStatus(imgEditId); // 配置已修改，旧测试结果作废
-  Core.saveImgProfile({ id: imgEditId || Core.uid('img'), name, baseUrl, apiKey, model, price, protocol });
+  Core.saveImgProfile({ id: imgEditId || Core.uid('img'), name, baseUrl, apiKey, model, price, protocol, size, quality });
   document.getElementById('img-profile-form').classList.add('hidden'); imgEditId = null; fill(); UI.toast('图片配置已保存', 'success');
 };
 

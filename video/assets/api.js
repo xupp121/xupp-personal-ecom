@@ -1,5 +1,5 @@
 /* api.js — 图片 / 视频生成客户端 + AI 脚本客户端（多配置直连）
- * 图片：同步 POST（地址填什么请求什么），返回 data[0].url
+ * 图片：同步 POST（地址填什么请求什么），返回 data[0].url；OpenAI 兼容协议可按配置下发 size / quality 尺寸画质档位
  * 视频：按厂商协议提交（mixed-array 混装数组 + @引用 / ref-arrays 分类参考数组）；提交后 GET {同一地址}/{task_id} 轮询
  * AI 脚本：OpenAI 兼容 chat/completions
  */
@@ -144,7 +144,19 @@ const API = {
 
   /* ---------- 图片生成（同步；按配置协议双适配） ----------
    * json-url（默认）：POST JSON {prompt, model, size:画幅比例, image:[外链]}；
-   * openai（OpenAI 兼容）：无参考图走 generations JSON；带参考图自动改走 edits multipart 文件上传 */
+   * openai（OpenAI 兼容）：无参考图走 generations JSON；带参考图自动改走 edits multipart 文件上传；
+   * 两条请求体都按图片配置下发文档 size / quality 字段（尺寸留空时按项目画幅比例映射，画质留空不下发） */
+  /* 画质档位：只认文档枚举 auto / low / medium / high，脏值一律视为不传，避免给上游送非法参数 */
+  imgQuality(p) {
+    const q = String((p && p.quality) || '').trim().toLowerCase();
+    return ['auto', 'low', 'medium', 'high'].includes(q) ? q : '';
+  },
+  /* 输出尺寸：配置手动填了就用它（1024x1024 / 1536x1024 / 1024x1536 / auto / 1K / 2K / 4K 等以模型实际支持为准），
+   * 留空才回退按项目画幅比例映射；仅 OpenAI 兼容协议调用，json-url 仍传比例字符串 */
+  imgSize(p, size) {
+    const s = String((p && p.size) || '').trim();
+    return s || this.openaiImageSize(size);
+  },
   async genImage(prompt, refs, size) {
     const p = Core.activeImgProfile();
     if (!p) throw new Error('请先在设置页添加并启用一个图片配置');
@@ -166,11 +178,13 @@ const API = {
   },
   async genImageOpenAI(p, prompt, refs, size) {
     const urls = this.httpUrls(refs);
-    const px = this.openaiImageSize(size);
+    const px = this.imgSize(p, size);
+    const quality = this.imgQuality(p);
     const auth = { 'Authorization': 'Bearer ' + (p.apiKey || '') };
     let b;
     if (!urls.length) {
-      b = await this.http(p.baseUrl, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, auth), body: JSON.stringify({ model: p.model, prompt, size: px, n: 1 }), timeout: 300000 });
+      const payload = Object.assign({ model: p.model, prompt, size: px, n: 1 }, quality ? { quality } : {});
+      b = await this.http(p.baseUrl, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, auth), body: JSON.stringify(payload), timeout: 300000 });
     } else {
       /* 编辑接口只收 multipart 文件，不收图片外链：请求地址按 generations → edits 推导；
        * 参考图先经同源 Worker 代理取回 blob（规避 R2/图床跨域），失败再尝试浏览器直连 */
@@ -178,6 +192,7 @@ const API = {
       if (editUrl === String(p.baseUrl || '')) throw new Error('OpenAI 兼容协议带参考图时，请求地址须以 …/v1/images/generations 结尾（自动改走 …/v1/images/edits 上传参考图）');
       const fd = new FormData();
       fd.append('model', p.model); fd.append('prompt', prompt); fd.append('size', px); fd.append('n', '1');
+      if (quality) fd.append('quality', quality);
       for (let i = 0; i < urls.length; i++) {
         let blob = await Core.downloadMediaBlob(urls[i], true);
         if (!blob) { try { const r = await fetch(urls[i]); if (r.ok) blob = await r.blob(); } catch (e) { /* 直连被跨域拦截 */ } }
