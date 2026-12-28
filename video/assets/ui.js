@@ -283,9 +283,9 @@ const UI = {
   },
   needImgProfile() { return this.needFdaiKey(); },
   needVideoProfile(modelId) {
-    /* 按模型解析所属厂商（模型绑定 > 当前生效配置）：多厂商并存时未设生效配置也能生成已绑定厂商的模型 */
+    /* 按模型解析所属厂商（必选绑定）：未绑定 / 绑定配置已删除都明确报错，引导去模型管理绑定 */
     const p = Core.videoProfileForModel(modelId || '');
-    if (!p) { this.toast('无可用视频厂商配置：请在「设置」页添加视频配置，或在模型管理为该模型指定所属厂商', 'error'); return false; }
+    if (!p) { this.toast('该模型未绑定可用厂商：请在「设置→模型管理」为其选择所属厂商', 'error'); return false; }
     if (!String(p.baseUrl || '').trim()) { this.toast('视频配置「' + (p.name || '') + '」缺少「请求地址」，请在「设置」页补全', 'error'); return false; }
     return true;
   },

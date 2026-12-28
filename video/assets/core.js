@@ -123,7 +123,7 @@ const HIGH_RISK_WORDS = ['治愈', '根治', '包治', '抗癌', '防癌', '降�
 
 const DEFAULT_PREFS = {
   imgProfiles: [], activeImgProfile: '',
-  videoProfiles: [], activeVideoProfile: '',
+  videoProfiles: [],
   aiProfiles: [], activeAiProfile: '',
   styles: [], videoModels: [], voices: [], characters: []
 };
@@ -734,7 +734,6 @@ const Core = {
         raw.imgProfiles = [{ id: 'img-migrated', name: base ? '旧版图片配置' : '待配置（旧版图片）', baseUrl: base ? base + '/v1/images/generations' : '', apiKey: raw.fdaiKey || '', model: raw.imgModel || 'nano_banana_pro' }];
         raw.activeImgProfile = 'img-migrated';
         raw.videoProfiles = [{ id: 'vid-migrated', name: base ? '旧版视频配置' : '待配置（旧版视频）', baseUrl: base ? base + '/v1/videos' : '', apiKey: raw.fdaiKey || '' }];
-        raw.activeVideoProfile = 'vid-migrated';
         delete raw.fdaiKey; delete raw.fdaiBase; delete raw.imgModel; delete raw.videoMode; delete raw.videoModel; delete raw.v1Model;
         Store.set('alien:prefs', JSON.stringify(raw));
       }
@@ -879,30 +878,23 @@ const Core = {
   },
   activateImgProfile(id) { const p = this.prefs(); p.activeImgProfile = id; this.savePrefs(p); },
 
-  /* ---------- 视频配置管理 ---------- */
+  /* ---------- 视频配置管理（多厂商：全部同时可用，无单生效概念，路由按模型绑定的所属厂商） ---------- */
   videoProfiles() { return this.prefs().videoProfiles || []; },
-  activeVideoProfile() {
-    const p = this.prefs();
-    return (p.videoProfiles || []).find(x => x.id === p.activeVideoProfile) || null;
-  },
   saveVideoProfile(profile) {
     const p = this.prefs();
     if (!p.videoProfiles) p.videoProfiles = [];
     const idx = p.videoProfiles.findIndex(x => x.id === profile.id);
     if (idx >= 0) p.videoProfiles[idx] = profile; else p.videoProfiles.push(profile);
-    if (!p.activeVideoProfile) p.activeVideoProfile = profile.id;
     this.savePrefs(p);
   },
   deleteVideoProfile(id) {
     const p = this.prefs();
     p.videoProfiles = (p.videoProfiles || []).filter(x => x.id !== id);
-    if (p.activeVideoProfile === id) p.activeVideoProfile = p.videoProfiles.length ? p.videoProfiles[0].id : '';
     this.savePrefs(p);
   },
-  activateVideoProfile(id) { const p = this.prefs(); p.activeVideoProfile = id; this.savePrefs(p); },
 
   /* ---------- 视频模型管理（设置页可管理） ---------- */
-  /* 旧数据缺 maxAudios 时补 0（不支持音频）、缺 profileId/resolution 时补空串（跟随当前生效视频配置 / 不下发分辨率），不改写已存值；
+  /* 旧数据缺 maxAudios 时补 0（不支持音频）、缺 profileId/resolution 时补空串（未绑定厂商 / 不下发分辨率），不改写已存值；
    * 返回按模型 ID 字母序（忽略大小写、数字自然序），目录列表与生成页下拉共用此顺序；存储顺序不变 */
   videoModels() {
     const l = this.prefs().videoModels;
@@ -936,15 +928,15 @@ const Core = {
     return p.videoModels;
   },
   videoModelMeta(id) { return this.videoModels().find(m => m.id === id) || null; },
-  /* 多厂商路由：模型绑定了所属厂商（profileId）就走该视频配置；未绑定 / 绑定配置已删除时回退当前生效视频配置。
-   * 提交、轮询、鉴权转存共用此口径，换厂商只需在模型管理改绑，无需改代码 */
+  /* 多厂商路由：模型必须绑定所属厂商（profileId），提交 / 查询 / Key 都走该视频配置；
+   * 未绑定 / 绑定配置已删除时返回 null，由调用方明确报错引导去模型管理绑定，不再回退当前生效配置 */
   videoProfileForModel(id) {
     const m = id ? this.videoModelMeta(id) : null;
     if (m && m.profileId) {
       const bound = (this.prefs().videoProfiles || []).find(x => x.id === m.profileId);
       if (bound) return bound;
     }
-    return this.activeVideoProfile();
+    return null;
   },
   videoProfileName(profileId) {
     const p = (this.prefs().videoProfiles || []).find(x => x.id === profileId);

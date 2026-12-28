@@ -122,7 +122,7 @@ function modelIssue(s) {
   const meta = shotMeta(s);
   if (!meta) return '';
   const prof = Core.videoProfileForModel(shotModel(s));
-  if (!prof) return s.id + '（' + meta.id + '）无可用视频厂商配置：请在设置→配置管理添加视频配置，或在模型管理为该模型指定所属厂商';
+  if (!prof) return s.id + '（' + meta.id + '）未绑定所属厂商或绑定的厂商配置已删除：请在设置→模型管理为该模型选择所属厂商';
   if (s.duration > meta.maxDuration) return s.id + '（' + meta.id + '）时长 ' + s.duration + 's 超出该模型上限 ' + meta.maxDuration + 's';
   if (meta.minDuration && s.duration < meta.minDuration) return s.id + '（' + meta.id + '）时长 ' + s.duration + 's 低于该模型下限 ' + meta.minDuration + 's（固定时长模型请把镜头设为该时长）';
   const refs = refsFor(s);
@@ -208,11 +208,11 @@ function cardHtml(s) {
 }
 function render() {
   document.getElementById('proj-chip').textContent = doc.name + '（' + doc.id + '）';
-  /* 多厂商：无生效配置但存在已绑定厂商的模型时，不算「未启用」 */
-  const vp = Core.activeVideoProfile() || Core.videoProfiles().find(p => Core.videoModels().some(m => m.profileId === p.id));
-  document.getElementById('mode-chip').textContent = vp
+  /* 多厂商：视频配置全部同时可用，存在任一厂商配置即可生成，路由由模型绑定的所属厂商决定 */
+  const hasVp = Core.videoProfiles().length > 0;
+  document.getElementById('mode-chip').textContent = hasVp
     ? (doc.generation.videoModel || '未选默认模型')
-    : '未启用视频配置';
+    : '未添加视频厂商';
   const sel = document.getElementById('f-video-model');
   /* 选项来自设置页「模型管理」；项目默认或镜头单独选的模型被删除时归一为跟随上级 */
   const models = Core.videoModels();
@@ -366,7 +366,7 @@ document.getElementById('btn-batch').onclick = async () => {
   starting = true;
   try {
   /* 多厂商：批量只校验「存在厂商配置」，逐镜厂商解析由 modelIssue 把关（绑定厂商的模型不依赖生效配置） */
-  if (!Core.videoProfiles().length) { UI.toast('请先在「设置」页添加视频厂商配置', 'error'); return; }
+  if (!Core.videoProfiles().length) { UI.toast('请先在「设置→模型管理」添加视频厂商', 'error'); return; }
   const queue = doc.shots.filter(s => s.video.status !== 'success');
   if (!queue.length) { UI.toast('全部镜头已生成', 'success'); return; }
   /* 缺图按「已生成段图数 / 应生成段数」逐镜判定，统一走 Core.storyboardProgress（与步骤条完成判定同源）：

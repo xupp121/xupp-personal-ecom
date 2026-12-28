@@ -67,7 +67,7 @@ function sseToCompletion(txt) {
 const API = {
   imgHeaders() { const p = Core.activeImgProfile(); return { 'Authorization': 'Bearer ' + (p ? p.apiKey : ''), 'Content-Type': 'application/json' }; },
   /* 模型级独立 API Key（可选）：配置了走该 Key（同厂商不同分组计价场景），留空回退该模型所属厂商配置的 Key；
-   * 厂商路由收口在 Core.videoProfileForModel（模型绑定所属厂商 > 当前生效视频配置），提交与轮询共用 */
+   * 厂商路由收口在 Core.videoProfileForModel（模型必须绑定所属厂商），提交与轮询共用 */
   videoHeaders(modelId) {
     return { 'Authorization': 'Bearer ' + this.videoAuthKey(modelId), 'Content-Type': 'application/json' };
   },
@@ -458,7 +458,7 @@ const API = {
     const mid = model || '';
     if (!mid) throw new Error('未选择生成模型：请在视频生成页选择默认模型，或在镜头卡片单独选择');
     const p = Core.videoProfileForModel(mid);
-    if (!p) throw new Error('无可用视频厂商配置：请在设置页添加并启用视频配置，或在模型管理为该模型指定所属厂商');
+    if (!p) throw new Error('该模型未绑定可用厂商：请在设置→模型管理为其选择所属厂商（绑定的厂商配置已删除时需重新选择）');
     const meta = Core.videoModelMeta(mid);
     prompt = this.guardPromptLength(prompt, meta && meta.maxPromptChars);
     const urls = this.httpUrls(refs);
@@ -487,7 +487,7 @@ const API = {
   /* ---------- 任务查询 / 轮询 ---------- */
   async queryTask(taskId, model) {
     const p = Core.videoProfileForModel(model);
-    if (!p) throw new Error('无可用视频厂商配置');
+    if (!p) throw new Error('该模型未绑定可用厂商：请在设置→模型管理重新选择所属厂商');
     const base = String(p.baseUrl || '').replace(/\/$/, '');
     const b = await this.http(base + '/' + encodeURIComponent(taskId), { method: 'GET', headers: this.videoHeaders(model) });
     const t = this.normalizeTask(b);
