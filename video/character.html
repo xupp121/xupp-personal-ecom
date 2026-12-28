@@ -83,7 +83,7 @@
             <label class="block min-w-0 sm:col-span-2" data-name="appearance-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="appearance-text">外形描述（写得越具体，定妆图越稳定）</span><textarea id="f-appearance" rows="3" placeholder="如：黑色短发、圆脸、穿亮黄色卫衣，活泼有亲和力" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="appearance-input"></textarea></label>
           </div>
           <div class="grid gap-3 sm:grid-cols-3" data-name="voice-row">
-            <label class="block min-w-0" data-name="voice-type-label"><span class="mb-1 flex items-center gap-2 text-xs font-medium text-slate-600" data-name="voice-type-text">声音设定（音色）<a href="settings.html#voices" class="text-[11px] font-normal text-sky-600 hover:underline" data-name="voice-lib-link">管理音色库</a></span><select id="f-voice-type" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="voice-type-select"></select></label>
+            <label class="block min-w-0" data-name="voice-type-label"><span class="mb-1 flex items-center gap-2 text-xs font-medium text-slate-600" data-name="voice-type-text">角色音色<button id="btn-voice-play" type="button" title="播放当前选中音色的试音样本，再点一次停止" class="rounded-md border border-emerald-200 px-1.5 py-0.5 text-[11px] font-normal text-emerald-600 hover:bg-emerald-50" data-name="voice-play-btn">试听</button></span><select id="f-voice-type" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="voice-type-select"></select></label>
             <label class="block min-w-0 sm:col-span-2" data-name="voice-desc-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="voice-desc-text">音色明细提示词（自动并入视频提示词与导出配音清单）</span><textarea id="f-voice-desc" rows="2" placeholder="如：青年女声，柔和温润，音色清甜不尖，语速舒缓，轻声叙述，呼吸自然，像耳边低语" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="voice-desc-input"></textarea></label>
           </div>
           <button id="btn-more" type="button" class="inline-flex items-center gap-1 justify-self-start text-xs text-slate-500 hover:text-sky-600" data-name="more-toggle"><i data-lucide="chevron-down" id="more-chevron" class="h-3.5 w-3.5 transition-transform" data-name="more-chevron"></i>更多设定（可选：性格气质 / 造型细节）</button>
@@ -199,6 +199,7 @@ function renderCharList() {
 function fillProfile() {
   const c = currentChar();
   if (!c) return;
+  stopVoicePreview(); /* 切换角色 / AI 覆盖档案时停掉上一个音色的试听 */
   document.getElementById('f-cname').value = c.name;
   document.getElementById('f-appearance').value = c.profile.appearance;
   document.getElementById('f-personality').value = c.profile.personality;
@@ -352,6 +353,7 @@ document.getElementById('f-voice-type').innerHTML = '<option value="">未设置�
   return '<option value="' + Core.esc(v.name) + '" data-name="voice-opt">' + Core.esc(v.name + (tag ? '（' + tag + '）' : '')) + '</option>';
 }).join('');
 document.getElementById('f-voice-type').addEventListener('change', () => {
+  stopVoicePreview(); /* 换音色即停掉旧样本 */
   const type = document.getElementById('f-voice-type').value;
   const desc = Core.voiceDesc(type);
   if (desc) document.getElementById('f-voice-desc').value = desc;
@@ -363,6 +365,28 @@ document.getElementById('f-voice-type').addEventListener('change', () => {
   try { saveProfile(true); } catch (e) { UI.toast(e.message, 'error'); }
 });
 UI.searchableSelect(document.getElementById('f-voice-type')); /* 音色 100+：可搜索下拉（模糊查询），原 select 取值与联动不变 */
+
+/* 试听当前选中音色：播音色库试音样本（sample.url，R2 永久链接），再点一次停止；
+ * 播完 / 换音色 / 切角色自动复位按钮文案 */
+let voicePreviewAudio = null;
+function stopVoicePreview() {
+  if (voicePreviewAudio) { try { voicePreviewAudio.pause(); } catch (e) { } voicePreviewAudio = null; }
+  const b = document.getElementById('btn-voice-play');
+  if (b) b.textContent = '试听';
+}
+document.getElementById('btn-voice-play').onclick = () => {
+  if (voicePreviewAudio) { stopVoicePreview(); return; }
+  const type = document.getElementById('f-voice-type').value;
+  if (!type) { UI.toast('请先选择音色再试听', 'error'); return; }
+  const v = Core.voiceByName(type);
+  if (!v || !v.sample || !v.sample.url) { UI.toast('音色「' + type + '」没有试音样本，请到音色库上传后再试听', 'error'); return; }
+  const a = new Audio(v.sample.url);
+  voicePreviewAudio = a;
+  document.getElementById('btn-voice-play').textContent = '停止';
+  a.onended = () => { if (voicePreviewAudio === a) stopVoicePreview(); };
+  a.onerror = () => { if (voicePreviewAudio === a) { stopVoicePreview(); UI.toast('试听失败：样本链接不可访问或不是音频直链', 'error'); } };
+  a.play().catch(() => { if (voicePreviewAudio === a) { stopVoicePreview(); UI.toast('试听失败：样本链接不可访问或浏览器拦截了播放', 'error'); } });
+};
 
 document.getElementById('btn-more').onclick = () => {
   const hidden = document.getElementById('more-fields').classList.toggle('hidden');

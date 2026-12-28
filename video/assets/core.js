@@ -1242,7 +1242,7 @@ const Core = {
     const edge = '[\\s，。！？、；：,.!?;:\\n]';
     if (names.length) {
       const esc = names.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-      t = t.replace(new RegExp('(?:^|' + edge + ')(' + esc.join('|') + ')\\s*[:：]', 'g'), '');
+      t = t.replace(new RegExp('(?:^|' + edge + ')(' + esc.join('|') + '|' + this.TEMP_SPEAKER_PAT + ')\\s*[:：]', 'g'), '');
     } else {
       t = t.replace(new RegExp('(?:^|' + edge + ')[\\u4e00-\\u9fa5A-Za-z·]{1,8}\\s*[:：]', 'g'), '');
     }
@@ -2132,6 +2132,8 @@ const Core = {
       const sp = all.find(c => c.name === [...who][0]);
       if (sp) return [sp];
     }
+    /* 本段只有临时路人开口且画面未点名任何建档角色：主角不入画，路人按画面描述即兴出镜 */
+    if (lines.length && who.size && [...who].every(w => this.isTempSpeaker(w)) && !named.length) return [];
     return all;
   },
   /* 本镜参考图下发清单（唯一口径）：角色定妆图（按出场顺序）+ 过程阶段参考图 + 产品主参考 + 分镜构图。
@@ -2271,6 +2273,8 @@ const Core = {
   setIdeas(doc, ideas) { doc.ideas = Array.isArray(ideas) ? ideas.slice(0, 20) : []; return this.save(doc); },
   setIdea(doc, idea) { doc.idea = idea || null; return this.save(doc); },
   saveScriptBrief(doc, brief) { doc.script.brief = brief || null; return this.save(doc); },
+  /* 爆款复刻原文：随项目保存供反复复刻 / 换产品复用；只作结构参考，不进剧本正文 */
+  saveScriptHitRef(doc, text) { doc.script.hitReference = String(text || '').trim().slice(0, 5000); return this.save(doc); },
   /* AI 选角推荐结果（第三步角色建档），持久化便于重开页面继续采纳 */
   saveCharRecos(doc, list) { doc.charRecos = Array.isArray(list) ? list.slice(0, 30) : []; return this.save(doc); },
   /* 追加一批推荐：多次生成累积候选池；同名推荐以最新为准（原位更新），上限 30 条保留最新
@@ -2573,25 +2577,57 @@ const Core = {
   castNames(doc, s) {
     return this.shotCast(doc, s).filter(c => (c.refImages || []).some(i => /^https?:\/\//.test(i.url || ''))).map(c => c.name || '角色');
   },
-  /* 统一台词说话人标注识别：「角色名：」及「角色名说/道/问/答…」，返回按位置排序的 [{who, at, end, kind}]。
+  /* ---------- 临时说话人（路人）：不建档、不占角色位、不选音色 ----------
+   * 标识固定「路人」前缀（路人 / 路人甲 / 路人A / 路人1…），同一标识全片视为同一人；
+   * 声线优先用 AI 分镜输出的 tempVoices（按路人人物设定生成），缺失时按上下文关键词兜底推导；
+   * voice.type 恒为空 → 永远不下发音色样本，也绝不复用任何建档角色的音色。 */
+  TEMP_SPEAKER_PAT: '路人[甲乙丙丁戊己庚辛A-Za-z0-9]{0,2}',
+  isTempSpeaker(name) { return new RegExp('^' + this.TEMP_SPEAKER_PAT + '$').test(String(name || '').trim()); },
+  tempSpeaker(doc, shot, who) {
+    return { id: 'temp:' + who, name: who, temp: true, voice: { type: '', desc: this.tempVoiceDesc(doc, shot, who) } };
+  },
+  tempVoiceDesc(doc, shot, who) {
+    const tv = shot && Array.isArray(shot.tempVoices) ? shot.tempVoices.find(x => x && String(x.who || '').trim() === who) : null;
+    const base = tv && String(tv.desc || '').trim() ? String(tv.desc).trim() : this.tempVoiceGuess(doc, shot, who);
+    return base + '；临时路人专属声线，与所有建档角色明显区分，绝不使用任何建档角色的音色';
+  },
+  /* 兜底推导：取台词/画面/剧本里提到该路人（或泛指路人/顾客）的邻近文字，推断性别与年龄段 */
+  tempVoiceGuess(doc, shot, who) {
+    const full = [shot && shot.scene, shot && shot.dialogue,
+      ...((shot && Array.isArray(shot.segments)) ? shot.segments.map(g => [g && g.scene, g && g.dialogue].filter(Boolean).join(' ')) : []),
+      String((doc && doc.script && doc.script.text) || '').slice(0, 1200)].filter(Boolean).join(' ');
+    const esc = String(who).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const wins = full.match(new RegExp('.{0,25}(?:' + esc + '|路人|顾客|客人).{0,25}', 'g')) || [];
+    const ctx = wins.join(' ') || full;
+    const female = /女性|女士|大妈|阿姨|姑娘|奶奶|婆婆|大姐|小姐姐|女顾客|女路人/.test(ctx);
+    const male = /男性|男士|大爷|大叔|小伙|爷爷|大哥|男顾客|男路人/.test(ctx);
+    const gender = female && !male ? '女性' : male && !female ? '男性' : '';
+    const age = /小孩|孩子|儿童|男孩|女孩/.test(ctx) ? '儿童'
+      : /老人|老年|大爷|大妈|奶奶|爷爷|白发|退休/.test(ctx) ? '中老年'
+        : /年轻|小伙|姑娘|青年|学生/.test(ctx) ? '青年' : '中年';
+    return age + gender + '临时路人声线，自然口语化的真实人声，带生活气息，语速适中';
+  },
+  /* 统一台词说话人标注识别：「角色名：」及「角色名说/道/问/答…」，返回按位置排序的 [{who, at, end, kind, temp}]。
    * parseDialogue / shotSpeakers / resolveSpeaker 共用此口径，避免同一段台词在不同环节得出不同说话人。
-   * 冒号标注（kind:'colon'）用于切分台词；动词标注（kind:'verb'）只用于识别说话人，不吞掉正文。 */
+   * 冒号标注（kind:'colon'）用于切分台词；动词标注（kind:'verb'）只用于识别说话人，不吞掉正文。
+   * 临时路人（temp:true）与建档角色同一口径识别，路人的话不再并入上一个角色名下。 */
   dialogueMarks(doc, text) {
     const raw = String(text || '');
     if (!raw) return [];
     const chars = (doc && doc.characters || []).filter(c => c && String(c.name || '').trim())
       .sort((a, b) => String(b.name).length - String(a.name).length);
-    if (!chars.length) return [];
     const names = chars.map(c => String(c.name).trim());
     const esc = names.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    /* 建档角色名在前、路人模式在后：同位置优先认建档角色（真有角色建档叫「路人甲」时不被临时机制劫持） */
+    const alt = esc.concat([this.TEMP_SPEAKER_PAT]).join('|');
     const edge = '[\\n。！？!?；;，,、\\s「」『』（）()]';
     const out = [];
-    const colon = new RegExp('(?:^|' + edge + ')\\s*(' + esc.join('|') + ')\\s*[:：]', 'g');
+    const colon = new RegExp('(?:^|' + edge + ')\\s*(' + alt + ')\\s*[:：]', 'g');
     let m;
-    while ((m = colon.exec(raw))) out.push({ who: m[1], at: m.index, end: colon.lastIndex, kind: 'colon' });
-    const verb = new RegExp('(?:^|' + edge + ')(' + esc.join('|') + ')\\s*(?:说|道|问|答|喊|轻声|低声|笑着|大声)', 'g');
+    while ((m = colon.exec(raw))) out.push({ who: m[1], at: m.index, end: colon.lastIndex, kind: 'colon', temp: !names.includes(m[1]) });
+    const verb = new RegExp('(?:^|' + edge + ')(' + alt + ')\\s*(?:说|道|问|答|喊|轻声|低声|笑着|大声)', 'g');
     while ((m = verb.exec(raw))) {
-      if (!out.some(x => Math.abs(x.at - m.index) < 3)) out.push({ who: m[1], at: m.index, end: verb.lastIndex, kind: 'verb' });
+      if (!out.some(x => Math.abs(x.at - m.index) < 3)) out.push({ who: m[1], at: m.index, end: verb.lastIndex, kind: 'verb', temp: !names.includes(m[1]) });
     }
     return out.sort((a, b) => a.at - b.at);
   },
@@ -2624,7 +2660,11 @@ const Core = {
     const seen = new Set(), out = [];
     const push = nm => {
       const c = chars.find(x => x.name === nm);
-      if (c && !seen.has(c.id)) { seen.add(c.id); out.push(c); }
+      if (c && !seen.has(c.id)) { seen.add(c.id); out.push(c); return; }
+      /* 临时路人：伪角色对象（temp:true，voice.type 恒空），只参与文字声线绑定，不下发音色样本 */
+      if (!c && this.isTempSpeaker(nm) && !seen.has('temp:' + nm)) {
+        seen.add('temp:' + nm); out.push(this.tempSpeaker(doc, shot, nm));
+      }
     };
     const texts = [
       String((shot && shot.dialogue) || ''),
@@ -2645,21 +2685,21 @@ const Core = {
     return this.speakerName(doc, s);
   },
   /* 本镜主说话人判定：台词/段台词中的标注优先（与 shotSpeakers 同一口径），都没标注才用显式 speaker；
-   * 都不命中返回 null，绝不默认取首位出场角色（多角色时极易拿错声线年龄）。 */
+   * 都不命中返回 null，绝不默认取首位出场角色（多角色时极易拿错声线年龄）。临时路人按标注同样可判定。 */
   resolveSpeaker(doc, shot) {
     const chars = doc.characters || [];
-    if (!chars.length) return null;
+    const byName = nm => chars.find(c => c.name === nm) || (this.isTempSpeaker(nm) ? this.tempSpeaker(doc, shot, nm) : null);
     const texts = [
       String((shot && shot.dialogue) || ''),
       ...((shot && Array.isArray(shot.segments)) ? shot.segments.map(g => String((g && g.dialogue) || '')) : [])
     ].filter(Boolean);
     for (const t of texts) {
       const mark = this.dialogueMarks(doc, t).find(x => x.kind === 'colon');
-      if (mark) return chars.find(c => c.name === mark.who) || null;
+      if (mark) return byName(mark.who);
     }
     for (const t of texts) {
       const mark = this.dialogueMarks(doc, t)[0];
-      if (mark) return chars.find(c => c.name === mark.who) || null;
+      if (mark) return byName(mark.who);
     }
     if (shot && shot.speaker) return chars.find(c => c.id === shot.speaker) || null;
     return null;
@@ -2731,7 +2771,7 @@ const Core = {
     const merged = [vEmo, emo].filter(Boolean).join('；');
     if (merged) parts.push('本镜情绪：' + merged);
     if (multi) {
-      parts.push('本镜多人轮流对白：' + spk.map(c => '「' + (c.name || '角色') + '」用' + ((c.voice && c.voice.type) || '符合其年龄性别的自然人声')).join('、')
+      parts.push('本镜多人轮流对白：' + spk.map(c => '「' + (c.name || '角色') + '」用' + (c.temp ? '临时路人专属自然声线（按上方音色明细，不用任何建档角色的音色）' : ((c.voice && c.voice.type) || '符合其年龄性别的自然人声'))).join('、')
         + '；说话人切换时声线同步切换，各角色年龄与音色严格区分，不混用同一声线，非当前说话人只做聆听与反应、不张嘴');
     } else if (a.kind === 'dialogue') {
       /* 单人说话：同场其他角色只做文字声线提示，不下发音频参考（避免串味） */

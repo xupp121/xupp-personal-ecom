@@ -22,7 +22,7 @@
     <span id="proj-chip" class="text-xs text-slate-500" data-name="project-chip"></span>
     <div class="ml-auto flex flex-wrap items-center gap-3" data-name="cfg-wrap">
       <label class="inline-flex items-center gap-1.5 text-xs text-slate-500" data-name="count-label">目标镜头数
-        <input id="f-count" type="number" min="1" max="20" value="2" title="每个镜头 = 一次视频生成产出的连续片段；镜头内分镜编排段数由 AI 按文案定，上限见右侧「每镜最多分镜段数」；镜头越少越省生成费用；与页面 1 的目标镜头数量同步" class="w-16 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-600 focus:border-sky-400 focus:outline-none" data-name="count-input">
+        <input id="f-count" type="number" min="1" max="20" value="1" title="每个镜头 = 一次视频生成产出的连续片段；镜头内分镜编排段数由 AI 按文案定，上限见右侧「每镜最多分镜段数」；镜头越少越省生成费用" class="w-16 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-600 focus:border-sky-400 focus:outline-none" data-name="count-input">
         <span id="count-hint" class="text-[11px] text-slate-400" data-name="count-hint"></span>
       </label>
       <label class="inline-flex items-center gap-1.5 text-xs text-slate-500" data-name="segmax-label">每镜最多分镜段数
@@ -288,12 +288,9 @@ function collectRows(strict) {
 }
 const countInput = document.getElementById('f-count');
 function syncCountHint() {
-  const t = Number(doc.basics.durationTarget) || 30;
   const r = Core.shotCountRange();
   countInput.min = r.min; countInput.max = r.max;
-  const n = Core.clamp(Math.round(Number(countInput.value) || r.def), r.min, r.max);
-  const per = Math.round(t / n);
-  document.getElementById('count-hint').textContent = r.min + '-' + r.max + ' 个 · 每镜 1 次生成 · 单镜约 ' + per + ' 秒';
+  document.getElementById('count-hint').textContent = r.min + '-' + r.max + ' 个';
 }
 countInput.onchange = () => {
   const r = Core.shotCountRange();
@@ -426,7 +423,14 @@ document.getElementById('btn-split').onclick = async (ev) => {
       if (!segs.length) segs = [Core.newSegment(1, { start: 0, end: dur, dialogue: String(x.dialogue || '').trim(), scene: String(x.scene || '').trim() })]; // AI 未给分段时退化为单段
       if (segs.length > segMax) overSeg += segs.length - segMax; // 统计被截断的段数供提示
       segs = Core.clampSegments(segs, doc); // 每镜头最多项目配置的 segMax 段（AI 超额时兜底截断，重排编号）
-      const shot = Core.newShot(i + 1, { duration: dur, characterIds: ids, speaker, stage, segments: segs });
+      /* 临时路人音色明细（AI 按路人人物设定生成）：只收合法路人标识，按标识去重；缺失时生成提示词阶段按上下文兜底推导 */
+      const tvSeen = new Set();
+      const tempVoices = (Array.isArray(x.tempVoices) ? x.tempVoices : []).filter(v => {
+        const who = String((v && v.who) || '').trim();
+        if (!v || !Core.isTempSpeaker(who) || !String(v.desc || '').trim() || tvSeen.has(who)) return false;
+        tvSeen.add(who); return true;
+      }).map(v => ({ who: String(v.who).trim(), desc: String(v.desc).trim().slice(0, 80) }));
+      const shot = Core.newShot(i + 1, { duration: dur, characterIds: ids, speaker, stage, segments: segs, tempVoices });
       Core.normalizeSegmentTimes(shot); // 时间轴归一化到镜头时长（0 起连续覆盖）
       Core.syncShotFromSegments(shot); // 派生镜头层台词/画面供语速检查与摘要
       return shot;

@@ -28,6 +28,7 @@
         <h2 class="flex items-center gap-2 text-sm font-bold text-slate-800" data-name="editor-title"><i data-lucide="file-text" class="h-4 w-4 text-sky-600" data-name="editor-title-icon"></i>口播脚本</h2>
         <span id="script-source" class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-500" data-name="script-source-chip"></span>
         <button id="btn-ai" type="button" class="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-medium text-white hover:bg-violet-700" data-name="ai-btn"><i data-lucide="sparkles" class="h-4 w-4" data-name="ai-btn-icon"></i>AI 专业剧本生成</button>
+        <button id="btn-replicate" type="button" title="粘贴已验证的爆款文案，AI 复刻其钩子/冲突/节奏/反转结构，用本项目产品与卖点全新重写台词" class="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50" data-name="replicate-btn"><i data-lucide="flame" class="h-4 w-4" data-name="replicate-btn-icon"></i>AI 爆款复刻</button>
         <button id="btn-director" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-violet-300 bg-white px-3 py-2 text-xs font-medium text-violet-700 hover:bg-violet-50" data-name="director-btn"><i data-lucide="clapperboard" class="h-4 w-4" data-name="director-btn-icon"></i>AI 导演优化</button>
         <button id="btn-snap" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="snap-btn"><i data-lucide="bookmark-plus" class="h-4 w-4" data-name="snap-btn-icon"></i>存快照</button>
       </div>
@@ -154,7 +155,7 @@ function renderMeta() {
   const lowDensity = !Core.isKnowledge(doc) && chars > 0 && rate < 2.5; // 带货口播低于 2.5 字/秒视为偏留白；科普不提醒
   dh.classList.toggle('hidden', !lowDensity);
   if (lowDensity) dh.textContent = '口播偏少：' + chars + ' 字 ≈ ' + rate.toFixed(2) + ' 字/秒，画面留白较多。带货建议把口播补到 ' + Math.round(t * 3) + '-' + Math.round(t * 4) + ' 字（约3-4字/秒）讲清卖点；若刻意做电影感留白可忽略。';
-  document.getElementById('script-source').textContent = doc.script.source === 'ai' ? 'AI 生成' : '手动撰写';
+  document.getElementById('script-source').textContent = doc.script.source === 'ai' ? 'AI 生成' : doc.script.source === 'replicate' ? '爆款复刻' : '手动撰写';
   document.getElementById('dirty-hint').classList.toggle('hidden', ta.value === doc.script.text);
   document.getElementById('proj-chip').textContent = doc.name + '（' + doc.id + '）';
   document.getElementById('state-chip').innerHTML = UI.badge(doc.status);
@@ -228,11 +229,11 @@ async function openRelease() {
 }
 document.getElementById('btn-save').onclick = () => { try { const c = saveScan(); UI.toast(c.result === 'blocked' ? '已保存，发现高危词' : '已保存，扫描通过', c.result === 'blocked' ? 'error' : 'success'); } catch (e) { UI.toast(e.message, 'error'); } };
 document.getElementById('btn-snap').onclick = () => { try { if (!ta.value.trim()) throw new Error('脚本为空，无需快照'); Core.saveScriptText(doc, ta.value.trim()); doc = Core.snapshotScript(doc); renderSnaps(); UI.toast('快照已保存', 'success'); } catch (e) { UI.toast(e.message, 'error'); } };
-document.getElementById('btn-ai').onclick = async (ev) => {
-  const btn = ev.currentTarget;
+/* AI 剧本生成共用链路：专业剧本 / 爆款复刻同一解析与落库（结构化 JSON → 编辑区 + 附录 + 合规扫描） */
+async function genScript(btn, prompt, busyLabel, okLabel, source) {
   try {
-    UI.busy(btn, true, 'AI 编剧中…');
-    const raw = await API.aiChat([{ role: 'user', content: API.screenplayPrompt(doc) }], { maxTokens: 4000 }); // 剧本+附录 JSON 较长，显式预算防上游默认上限截断
+    UI.busy(btn, true, busyLabel);
+    const raw = await API.aiChat([{ role: 'user', content: prompt }], { maxTokens: 4000 }); // 剧本+附录 JSON 较长，显式预算防上游默认上限截断
     let brief = null, text = raw;
     try {
       const obj = API.extractObject(raw);
@@ -241,11 +242,33 @@ document.getElementById('btn-ai').onclick = async (ev) => {
         brief = { title: String(obj.title || ''), theme: String(obj.theme || ''), logline: String(obj.logline || ''), characters: Array.isArray(obj.characters) ? obj.characters : [], scenes: Array.isArray(obj.scenes) ? obj.scenes : [], actions: Array.isArray(obj.actions) ? obj.actions : [], sound: Array.isArray(obj.sound) ? obj.sound : [], endingHook: String(obj.endingHook || ''), generatedAt: Date.now() };
       }
     } catch (e) { /* AI 未返回结构化 JSON：按纯文本降级填充 */ }
-    ta.value = text; doc.script.source = 'ai';
+    ta.value = text; doc.script.source = source;
     doc = Core.saveScriptBrief(doc, brief);
     saveScan();
-    UI.toast(brief ? 'AI 专业剧本已生成并完成扫描' : 'AI 未返回结构化剧本，已按纯文本填充', brief ? 'success' : 'error');
+    UI.toast(brief ? okLabel : 'AI 未返回结构化剧本，已按纯文本填充', brief ? 'success' : 'error');
   } catch (e) { UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
+}
+document.getElementById('btn-ai').onclick = (ev) => genScript(ev.currentTarget, API.screenplayPrompt(doc), 'AI 编剧中…', 'AI 专业剧本已生成并完成扫描', 'ai');
+/* AI 爆款复刻：弹窗粘贴爆款原文（随项目保存可复用），AI 拆结构换产品重写，不照抄原文 */
+document.getElementById('btn-replicate').onclick = () => {
+  if (doc.archived) { UI.toast('项目已归档（只读）：如需修改请先在列表取消归档', 'error'); return; }
+  UI.modal(`
+    <div class="mb-2 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="hit-modal-title"><i data-lucide="flame" class="h-4 w-4 text-rose-500" data-name="hit-modal-icon"></i>AI 爆款复刻</div>
+    <p class="mb-3 text-xs leading-5 text-slate-500" data-name="hit-modal-hint">粘贴已验证的爆款文案原文。AI 只复刻它的爆款结构（钩子 / 冲突 / 节奏 / 反转 / 句式），产品与事实用本项目「核心卖点」，台词全部重写不照抄；原文随项目保存，可反复复刻。</p>
+    <textarea id="hit-ref-text" rows="10" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm leading-6 focus:border-rose-300 focus:outline-none" placeholder="粘贴爆款文案原文（台词 / 口播全文）" data-name="hit-ref-input">${Core.esc(doc.script.hitReference || '')}</textarea>
+    <div class="mt-3 flex justify-end gap-2" data-name="hit-modal-actions">
+      <button type="button" id="hit-cancel" class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="hit-cancel-btn">取消</button>
+      <button type="button" id="hit-go" class="rounded-lg bg-rose-600 px-4 py-2 text-xs font-medium text-white hover:bg-rose-700" data-name="hit-go-btn">开始复刻</button>
+    </div>`);
+  const closeRow = document.querySelector('[data-name="modal-close-row"]'); if (closeRow) closeRow.remove(); /* 用自定义 取消/开始复刻，去掉默认关闭行 */
+  document.getElementById('hit-cancel').onclick = () => UI.closeModal();
+  document.getElementById('hit-go').onclick = () => {
+    const text = document.getElementById('hit-ref-text').value.trim();
+    if (text.length < 20) { UI.toast('请先粘贴爆款文案原文（至少 20 字）', 'error'); return; }
+    try { doc = Core.saveScriptHitRef(doc, text); } catch (e) { UI.toast(e.message, 'error'); return; }
+    UI.closeModal();
+    genScript(document.getElementById('btn-replicate'), API.replicatePrompt(doc), '爆款复刻中…', '爆款复刻剧本已生成并完成扫描', 'replicate');
+  };
 };
 document.getElementById('btn-director').onclick = async (ev) => {
   const btn = ev.currentTarget;
