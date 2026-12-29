@@ -72,7 +72,7 @@
         <h2 class="mb-2 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="rules-title"><i data-lucide="list-checks" class="h-4 w-4 text-sky-600" data-name="rules-title-icon"></i>确认门槛</h2>
         <ul class="grid gap-1.5 text-xs leading-5 text-slate-500" data-name="rules-list">
           <li data-name="rule-1">· 合规扫描通过，或风险已知悉并留痕放行</li>
-          <li data-name="rule-2">· 语速建议 ≤ 4.5 字/秒（超速仅提醒，不拦截）</li>
+          <li data-name="rule-2">· 语速建议 ≤ 6 字/秒（超速仅提醒，不拦截）</li>
           <li data-name="rule-3">· 确认后再改脚本，将使下游分镜/视频全部失效</li>
         </ul>
       </section>
@@ -138,8 +138,8 @@ function renderMeta() {
   const rate = doc.basics.durationTarget ? (chars / doc.basics.durationTarget) : 0;
   document.getElementById('char-count').textContent = '口播 ' + chars + ' 字';
   const se = document.getElementById('speech-est');
-  se.textContent = '按目标 ' + doc.basics.durationTarget + 's 估算语速 ' + rate.toFixed(2) + ' 字/秒' + (rate > 4.5 ? '（超速 ⚠）' : '');
-  se.className = 'text-xs ' + (rate > 4.5 ? 'text-amber-600' : 'text-slate-500');
+  se.textContent = '按目标 ' + doc.basics.durationTarget + 's 估算语速 ' + rate.toFixed(2) + ' 字/秒' + (rate > 6 ? '（超速 ⚠）' : '');
+  se.className = 'text-xs ' + (rate > 6 ? 'text-amber-600' : 'text-slate-500');
   const dh = document.getElementById('density-hint');
   const t = Number(doc.basics.durationTarget) || 30;
   const lowDensity = !Core.isKnowledge(doc) && chars > 0 && rate < 2.5; // 带货口播低于 2.5 字/秒视为偏留白；科普不提醒
@@ -248,7 +248,7 @@ document.getElementById('btn-replicate').onclick = () => {
     <div class="mb-2 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="hit-modal-title"><i data-lucide="flame" class="h-4 w-4 text-rose-500" data-name="hit-modal-icon"></i>AI 爆款复刻</div>
     <p class="mb-3 text-xs leading-5 text-slate-500" data-name="hit-modal-hint">粘贴已验证的爆款文案原文。AI 只复刻它的爆款结构（钩子 / 冲突 / 节奏 / 反转 / 句式），产品与事实用本项目「核心卖点」，台词全部重写不照抄；原文随项目保存，可反复复刻。</p>
     <textarea id="hit-ref-text" rows="10" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm leading-6 focus:border-rose-300 focus:outline-none" placeholder="粘贴爆款文案原文（台词 / 口播全文）" data-name="hit-ref-input">${Core.esc(doc.script.hitReference || '')}</textarea>
-    <p class="mt-2 text-[11px] text-slate-400" data-name="hit-chars-hint">文案字数跟随第 1 步「文案字数」目标（留空按时长上限 ${Math.floor((doc.basics.durationTarget || 30) * 4.5)} 字控制）</p>
+    <p class="mt-2 text-[11px] text-slate-400" data-name="hit-chars-hint">文案字数跟随第 1 步「文案字数」目标（留空按时长上限 ${Math.floor((doc.basics.durationTarget || 30) * 6)} 字控制）</p>
     <div class="mt-3 flex justify-end gap-2" data-name="hit-modal-actions">
       <button type="button" id="hit-cancel" class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="hit-cancel-btn">取消</button>
       <button type="button" id="hit-go" class="rounded-lg bg-rose-600 px-4 py-2 text-xs font-medium text-white hover:bg-rose-700" data-name="hit-go-btn">开始复刻</button>

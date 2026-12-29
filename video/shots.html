@@ -160,7 +160,7 @@ function rowHtml(s) {
       <span class="rounded-lg bg-slate-800 px-2 py-1 text-xs font-bold text-white" data-name="shot-id-${s.id}">${s.id}</span>
       <span class="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] text-sky-700" data-name="clip-tag-${s.id}">镜头 = 1 段视频</span>
       ${promptBadge}
-      <span class="text-[11px] ${rate > 4.5 ? 'text-amber-600' : 'text-slate-400'}" data-name="shot-rate-${s.id}">语速 ${rate.toFixed(2)} 字/秒${rate > 4.5 ? ' ⚠' : ''}</span>
+      <span class="text-[11px] ${rate > 6 ? 'text-amber-600' : 'text-slate-400'}" data-name="shot-rate-${s.id}">语速 ${rate.toFixed(2)} 字/秒${rate > 6 ? ' ⚠' : ''}</span>
       <span class="text-[11px] text-slate-400" data-name="shot-meta-${s.id}">${s.duration}s · ${segN} 段${castNames ? ' · ' + Core.esc(castNames) : ''}</span>
       <a href="prompt.html?id=${encodeURIComponent(doc.id)}&shot=${s.id}" class="ml-auto inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] text-sky-600 hover:border-sky-300" data-name="shot-prompt-link-${s.id}"><i data-lucide="pen-line" class="h-3.5 w-3.5" data-name="shot-prompt-icon-${s.id}"></i>提示词</a>
       <button type="button" class="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-[11px] text-rose-500 hover:bg-rose-50" data-del="${s.id}" data-name="shot-del-${s.id}"><i data-lucide="trash-2" class="h-3.5 w-3.5" data-name="shot-del-icon-${s.id}"></i>删除</button>
@@ -196,8 +196,8 @@ function renderSummary() {
   sd.textContent = '共 ' + rows.length + ' 个镜头 · 总时长 ' + dur + 's / 目标 ' + target + 's' + (Math.abs(dur - target) > target * 0.2 ? '（偏差 >20% ⚠）' : '');
   let max = 0; rows.forEach(r => { if (r.duration > 0) max = Math.max(max, Core.speechChars(r.dialogue, doc) / r.duration); });
   const ss = document.getElementById('sum-speech');
-  ss.textContent = '最高语速 ' + max.toFixed(2) + ' / 4.5 字/秒' + (max > 4.5 ? '（超速 ⚠）' : ' ✓');
-  ss.className = 'text-xs ' + (max > 4.5 ? 'text-amber-600' : 'text-emerald-600');
+  ss.textContent = '最高语速 ' + max.toFixed(2) + ' / 6 字/秒' + (max > 6 ? '（超速 ⚠）' : ' ✓');
+  ss.className = 'text-xs ' + (max > 6 ? 'text-amber-600' : 'text-emerald-600');
   /* 提示词长度预警：按当前镜头逐拍实际估算提交文本，超限时提前告知压缩方式与拍数保全情况 */
   const sp = document.getElementById('sum-prompt');
   if (sp) {

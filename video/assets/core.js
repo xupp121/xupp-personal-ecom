@@ -1245,7 +1245,7 @@ const Core = {
       return null;
     }
   },
-  /* 口播字数是语速红线（≤4.5 字/秒）的依据：只算实际说出口的台词——先剔除（）/() 舞台提示/旁白描述，
+  /* 口播字数是语速红线（≤6 字/秒）的依据：只算实际说出口的台词——先剔除（）/() 舞台提示/旁白描述，
    * 再剔除「角色名：」说话人标注与引号，最后剔标点。传 doc 时只剔除项目真实角色名，避免误删台词里的「注意：」等普通冒号短语；未传 doc 时退化为通用标注剔除。 */
   speechChars(s, doc) {
     let t = String(s || '').replace(/（[^）]*）|\([^)]*\)/g, '').replace(/[「」『』]/g, '');
@@ -1569,7 +1569,7 @@ const Core = {
       idea: null, ideas: [],
       charRecos: [],
       operation: null, audit: null,
-      script: { text: '', source: 'manual', format: 'solo', brief: null, directorNote: null, compliance: { result: 'pending', risks: [], releasedBy: '', releasedAt: 0, note: '' }, speechRate: { limit: 4.5, maxActual: 0, passed: true }, snapshots: [], confirmedAt: 0, narratorVoice: { type: '', desc: '' } },
+      script: { text: '', source: 'manual', format: 'solo', brief: null, directorNote: null, compliance: { result: 'pending', risks: [], releasedBy: '', releasedAt: 0, note: '' }, speechRate: { limit: 6, maxActual: 0, passed: true }, snapshots: [], confirmedAt: 0, narratorVoice: { type: '', desc: '' } },
       character: { name: '', profile: { appearance: '', personality: '', details: '' }, voice: { type: '', desc: '' }, refImages: [], locked: false, lockedAt: 0 },
       characters: [{ id: 'c1', name: '', profile: { appearance: '', personality: '', details: '' }, voice: { type: '', desc: '' }, refImages: [], locked: false, lockedAt: 0 }],
       product: { name: basics.productName || '', assets: [], selectedRefIds: [] },
@@ -2328,7 +2328,7 @@ const Core = {
       const scriptText = String((doc.script && doc.script.text) || '');
       if (scriptText) max = this.speechChars(scriptText, doc) / Math.max(1, Number(doc.basics.durationTarget) || 30);
     }
-    doc.script.speechRate = { limit: 4.5, maxActual: Math.round(max * 100) / 100, passed: max <= 4.5 };
+    doc.script.speechRate = { limit: 6, maxActual: Math.round(max * 100) / 100, passed: max <= 6 };
     return doc.script.speechRate;
   },
 

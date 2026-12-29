@@ -902,10 +902,10 @@ ${voiceReq}voice 为 40-80 字音色明细（年龄段/音质/语速/语气/呼�
     const raw = b.targetChars !== undefined ? b.targetChars : (b.minChars !== undefined ? b.minChars : s.minChars);
     return Math.max(0, Math.round(Number(raw) || 0));
   },
-  /* 字数要求（只算实际说出口的台词，不含（）舞台提示与说话人姓名）：填了目标 → 按目标 ±10% 浮动；留空 → 按时长上限（4.5 字/秒） */
+  /* 字数要求（只算实际说出口的台词，不含（）舞台提示与说话人姓名）：填了目标 → 按目标 ±10% 浮动；留空 → 按时长上限（6 字/秒） */
   scriptCharsReq(doc, maxChars, noun) {
     const n = this.scriptTargetChars(doc);
-    if (!n) return `全文${noun}不超过 ${maxChars} 字（只统计实际说出口的台词正文：不含（）内舞台提示/动作描述、说话人姓名与标点，语速≤4.5字/秒）`;
+    if (!n) return `全文${noun}不超过 ${maxChars} 字（只统计实际说出口的台词正文：不含（）内舞台提示/动作描述、说话人姓名与标点，语速≤6字/秒）`;
     const lo = Math.round(n * 0.9), hi = Math.round(n * 1.1);
     return `全文${noun}以 ${n} 字为目标（只统计实际说出口的台词正文：不含（）内舞台提示/动作描述、说话人姓名与标点），允许上下浮动 10%（${lo}-${hi} 字），靠情节与内容细节自然达成，禁止注水重复`;
   },
@@ -916,7 +916,7 @@ ${voiceReq}voice 为 40-80 字音色明细（年龄段/音质/语速/语气/呼�
     if (Core.isKnowledge(doc)) return this.knowledgeScreenplayPrompt(doc);
     const b = doc.basics;
     const idea = doc.idea;
-    const maxChars = Math.floor((b.durationTarget || 30) * 4.5);
+    const maxChars = Math.floor((b.durationTarget || 30) * 6);
     const formReq = '主角人数由你按剧情需要决定（人数不限，路人另计），为每个角色随机生成一个真实自然的中文姓名（符合年龄身份，如「李秀兰」「陈国栋」，禁止用「角色A/角色B」这类代号），每句台词前标注「姓名：」，姓名与 characters 数组一致；多人对话自然口语化、有来有回，共同推进剧情与卖点，不要写成独白。';
     const ideaReq = idea
       ? `【已选定选题】「${idea.title}」。核心看点：${idea.highlight || '—'}；开场钩子：${idea.hook || '—'}；主要冲突：${idea.conflict || '—'}；结尾回报：${idea.ending || '—'}。剧本必须落实该选题的钩子、冲突与结尾设计。`
@@ -948,7 +948,7 @@ ${shortReq}
     const b = doc.basics;
     const process = Core.isProcess(doc);
     const knowledge = Core.isKnowledge(doc);
-    const maxChars = Math.floor((b.durationTarget || 30) * 4.5);
+    const maxChars = Math.floor((b.durationTarget || 30) * 6);
     const formReq = process ? '纯旁白（无人出镜，允许手部操作，无说话人标注），characters 必须为空数组。'
       : '主角人数由你按剧情需要决定（人数不限，路人另计），为每个角色随机生成一个真实自然的中文姓名（符合年龄身份，如「李秀兰」「陈国栋」，禁止用「角色A/角色B」这类代号），每句台词前标注「姓名：」，姓名与 characters 数组一致；多人对话自然口语化、有来有回，不要写成独白。';
     const fmtReq = process
@@ -976,7 +976,7 @@ ${factsReq}
   processScreenplayPrompt(doc) {
     const b = doc.basics;
     const idea = doc.idea;
-    const maxChars = Math.floor((b.durationTarget || 30) * 4.5);
+    const maxChars = Math.floor((b.durationTarget || 30) * 6);
     const ideaReq = idea
       ? `【已选定选题】「${idea.title}」。核心看点：${idea.highlight || '—'}；开场钩子：${idea.hook || '—'}；主要冲突：${idea.conflict || '—'}；结尾回报：${idea.ending || '—'}。剧本必须落实该选题的钩子与结尾设计。`
       : '';
@@ -1002,7 +1002,7 @@ ${shortReq}
   knowledgeScreenplayPrompt(doc) {
     const b = doc.basics;
     const idea = doc.idea;
-    const maxChars = Math.floor((b.durationTarget || 30) * 4.5);
+    const maxChars = Math.floor((b.durationTarget || 30) * 6);
     const formReq = '主角人数由你按剧情需要决定（人数不限，路人另计），为每个角色随机生成一个真实自然的中文姓名（符合年龄身份，禁止用「角色A/角色B」这类代号），每句台词前标注「姓名：」，姓名与 characters 数组一致；多人时一问一答自然口语化：一人提出误区或疑问、一人讲清原理，层层递进，单人时像懂行的朋友面对面讲解。';
     const ideaReq = idea
       ? `【已选定选题】「${idea.title}」。核心看点：${idea.highlight || '—'}；开场钩子：${idea.hook || '—'}；主要冲突：${idea.conflict || '—'}；结尾回报：${idea.ending || '—'}。剧本必须落实该选题的钩子与结尾设计。`
@@ -1032,7 +1032,7 @@ ${shortReq}
     const process = Core.isProcess(doc);
     const knowledge = Core.isKnowledge(doc);
     const people = Core.scriptPeople(doc);
-    const maxChars = Math.floor((b.durationTarget || 30) * 4.5);
+    const maxChars = Math.floor((b.durationTarget || 30) * 6);
     const formReq = process ? '纯旁白（无人出镜，允许手部操作，无说话人标注）' : people > 1 ? `${people} 人对话，每句台词前用「角色姓名：」标注说话人（姓名与原剧本一致，不得改名）` : '单人口播（角色姓名与原剧本一致）';
     const dim2 = process
       ? '二、过程叙事：原材料→制作过程→成品链路完整/工艺动作具体可拍/质检信任细节充分/成品外观与产品参考一致。'
@@ -1104,7 +1104,7 @@ ${factsReq}
 总时长约 ${t} 秒，画幅 ${doc.basics.ratio}，视觉风格 ${Core.stylePrompt(doc.basics.style)}。${countReq}
 ${CINE_TERMS}
 【分镜设计要求】每段分镜编排必须有叙事目的，先定观众此刻要看懂什么（哪项动作/证据/关系变化）再选景别机位，不按说话人逐句正反打；景别要有变化，重要情绪给特写，重要动作保证空间关系清晰；固定与运动并重：固定镜头须写明观察对象与观看目的，运动镜头写明起幅→运动→落幅，不要把所有运动缩水成一个慢推，不为凑技法加无意义晃动环绕；${actionReq}；${contReq}。
-【时长预算（先算后拆）】台词时长=可发音字数（不含标点）÷语速：标准3.5-5字/秒，慢速重音（宣言/强情绪）<3.5，快速争吵>5但连续不超过3秒；另加句读停顿（逗号顿号每处0.1-0.3秒、句号问号叹号每处0.3-0.6秒）与必要情绪余韵，同一停顿不重复计。必须依次发生的动作/对白顺序相加；确能同时发生的动作、对白与运镜取最长轨不叠加。每段分镜时长（end-start）≥ 该段台词+停顿+必要动作时间，镜头 duration 等于其下各段时长之和，不为凑时长快放台词。
+【时长预算（先算后拆）】台词时长=可发音字数（不含标点）÷语速：标准3.5-6字/秒，慢速重音（宣言/强情绪）<3.5，快速争吵>6但连续不超过3秒；另加句读停顿（逗号顿号每处0.1-0.3秒、句号问号叹号每处0.3-0.6秒）与必要情绪余韵，同一停顿不重复计。必须依次发生的动作/对白顺序相加；确能同时发生的动作、对白与运镜取最长轨不叠加。每段分镜时长（end-start）≥ 该段台词+停顿+必要动作时间，镜头 duration 等于其下各段时长之和，不为凑时长快放台词。
 【首尾承接】段间与镜头间严禁切在半句台词或未完成动作（起手/接触/受力）中段；每段 transition 写明上一段末态（人物位置/朝向/持物/动作阶段/持续声音）如何接入本段开场，下一段不重复起手、不复位位置、不重说台词；切点落在信息足够辨认或动作需承接的具体时刻。
 ${charReq}${appendixReq}
 【声音设计要求】每段有台词的分镜给出 emotion：从 愤怒/哭泣委屈/惊恐慌张/冷笑不屑/疲惫绝望/激昂热血 中选 1 个最贴合剧情的核心情绪，平静台词给空字符串，不要堆砌多个情绪；ambient 给贴合该段画面场景的环境音描述（如：厨房轻微烹饪与器物声、街道远处车流与风声、室内生活底噪），可留空由系统按画面自动匹配；画面动作与物体交互的同步音效由系统在【声音设计】统一要求，无需单独字段；情绪配乐由系统按体裁/情绪/对白密度自动注入【声音设计】（全片统一音色、纯器乐、对白避让），你只需在 scene/transition 标明情绪转折与反转爆点以便卡点，不要单独写音乐字段。
@@ -1571,7 +1571,7 @@ ${compactReq}
       : '负面约束：禁止人物变脸、五官漂移、年龄/发型/服装变化' + (n > 1 ? '；禁止同镜多角色合并为同一张脸、变成双胞胎或互换角色形象' : '') + '；禁止肢体畸形、多余手指、动作瞬移断裂、穿模、物体无故消失；';
     const neg = negHead + '禁止背景闪烁、空间结构变化、道具位置无故改变、光线方向突变；禁止无意义镜头抖动、突然变焦、无目的环绕；' + (process ? '手部/工具与物体接触合理' : '人物与物体接触合理') + '，运动符合重力与惯性。音频负面约束：禁止' + VOICE_NEG + '。';
     const chars = Core.speechChars(shot.dialogue, doc);
-    const paceLine = chars ? `本镜台词共 ${chars} 字，按≤4.5字/秒含句读停顿至少需 ${(chars / 4.5).toFixed(1)} 秒，剩余时间完成动作与落幅，不为凑时长快放台词。` : '';
+    const paceLine = chars ? `本镜台词共 ${chars} 字，按≤6字/秒含句读停顿至少需 ${(chars / 6).toFixed(1)} 秒，剩余时间完成动作与落幅，不为凑时长快放台词。` : '';
     const sidx = doc.shots.findIndex(x => x.id === shot.id);
     const prev = sidx > 0 ? doc.shots[sidx - 1] : null;
     const prevLine = prev ? '开场承接上一镜末态（位置/朝向/持物/动作阶段/持续声音），不重复已完成动作、不复位；' : '';
@@ -1612,7 +1612,7 @@ ${neg}`;
       ? '加入负面约束：禁止完整人物出镜与人脸特写（手部操作除外）、产品外观/包装/配色/Logo漂移、手部畸形/多余手指/动作瞬移断裂/穿模、背景闪烁/空间结构变化/道具位置无故改变/光线突变、无意义抖动/突然变焦/无目的环绕；运动符合物理逻辑。'
       : '加入负面约束：禁止人物变脸/五官漂移/年龄发型服装变化' + (multiChar ? '/同镜多角色合并成同一张脸或双胞胎' : '') + '、肢体畸形/多余手指/动作瞬移断裂/穿模、背景闪烁/空间结构变化/道具位置无故改变/光线突变、无意义抖动/突然变焦/无目的环绕；运动符合物理逻辑。';
     const chars = Core.speechChars(shot.dialogue, doc);
-    const lockLine = `【时长与台词锁定】本镜时长固定 ${shot.duration} 秒，台词原文与说话人不得增删改写；${chars ? `台词 ${chars} 字（不含标点）按≤4.5字/秒含句读停顿至少需 ${(chars / 4.5).toFixed(1)} 秒，动作与运镜安排在剩余时间内，不为凑时长快放台词；` : ''}不引入新剧情、新角色、新道具。`;
+    const lockLine = `【时长与台词锁定】本镜时长固定 ${shot.duration} 秒，台词原文与说话人不得增删改写；${chars ? `台词 ${chars} 字（不含标点）按≤6字/秒含句读停顿至少需 ${(chars / 6).toFixed(1)} 秒，动作与运镜安排在剩余时间内，不为凑时长快放台词；` : ''}不引入新剧情、新角色、新道具。`;
     return `你是顶级AI视频提示词架构师和电影级视觉设计师。请把以下${knowledge ? '科普' : '带货'}镜头提示词优化为可直接用于AI视频生成模型的专业提示词。
 ${CINE_TERMS}
 ${CINE_RULES}
@@ -1634,7 +1634,7 @@ ${base}`;
     const chars = Core.speechChars(dlg, doc);
     const dur = (Number(g.end) || 0) - (Number(g.start) || 0);
     const lockLine = dlg
-      ? `台词原文与说话人不得增删改写；台词 ${chars} 字按≤4.5字/秒含停顿至少需 ${(chars / 4.5).toFixed(1)} 秒，本段 ${dur} 秒，动作与运镜安排在剩余时间内，不为凑时长快放。`
+      ? `台词原文与说话人不得增删改写；台词 ${chars} 字按≤6字/秒含停顿至少需 ${(chars / 6).toFixed(1)} 秒，本段 ${dur} 秒，动作与运镜安排在剩余时间内，不为凑时长快放。`
       : `本段无口播，动作与运镜在 ${dur} 秒内完成，节奏稳。`;
     const beats = Core.beatsOf(g);
     const beatLineReq = `本段已拆成 ${beats.length} 个 1–2 秒画面节拍（${beats.map(b => b.start + '–' + b.end + '秒').join('、')}），必须逐拍保留「· x–y秒：」时间标记、画面描述、该拍台词、景别、机位/运镜与光影，逐拍细化动作起点→过程→落幅与拍间承接；严禁把多个节拍合并成一句整段画面描述。`;
