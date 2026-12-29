@@ -1759,8 +1759,16 @@ const Core = {
    * 用下标当段号写进 @图片N 说明会让模型把画面对到错误时间段与错误角色。 */
   storyboardRefs(shot) {
     const list = Array.isArray(shot && shot.storyboards) ? shot.storyboards : [];
-    const out = list.map((x, i) => ({ url: this.sbReady(x) ? x.url : '', segIndex: i + 1, segId: (x && x.segId) || 'G' + String(i + 1).padStart(2, '0') }))
-      .filter(x => x.url);
+    const segs = Array.isArray(shot && shot.segments) ? shot.segments : [];
+    /* segIndex 必须按分镜段在剧情里的真实顺序（shot.segments）算，不能用生成先后的数组位置：
+     * 否则先点 G03 再点 G01 时，图与「第N段」标签 / @图片N 时间轴错位，视频会把错图配到错剧情段。
+     * 按 segIndex 排序后 @图片N 顺序与【分镜序列】时间轴一致（前缀与下发同源于 videoRefPlan，编号不会漂移）。 */
+    const out = list.map((x, i) => {
+      const segId = (x && x.segId) || 'G' + String(i + 1).padStart(2, '0');
+      const si = segs.findIndex(g => g && g.id === segId);
+      return { url: this.sbReady(x) ? x.url : '', segIndex: si >= 0 ? si + 1 : i + 1, segId };
+    }).filter(x => x.url);
+    out.sort((a, b) => a.segIndex - b.segIndex);
     if (!out.length && shot && shot.storyboard && this.sbReady(shot.storyboard)) return [{ url: shot.storyboard.url, segIndex: 1, segId: 'G01' }];
     return out;
   },

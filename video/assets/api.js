@@ -1267,6 +1267,40 @@ ${compactReq}
     const beatSize = String((beat && beat.shotSize) || g.shotSize || '').trim();
     const beatCam = String((beat && beat.camera) || g.camera || '').trim();
     const beatLight = String((beat && beat.lighting) || g.lighting || '').trim();
+    /* 景别→取景硬约束：把抽象景别翻成"主体占画面多少"，防止模型无视景别一律画成中景半身摆拍 */
+    const framingOf = sz => {
+      const s = String(sz || '');
+      if (/大特写|极特写|ECU/i.test(s)) return '大特写：主体极局部（如眼睛/指尖/瓶口标签）占满整个画面，背景完全虚化，严禁出现完整人物或大半身';
+      if (/近景|MCU|medium close/i.test(s)) return '近景：以人物头部与肩部为主（胸部以上），背景适度虚化，不出现全身';
+      if (/特写|CU|close-?up/i.test(s)) return '特写：主体局部（面部/手部/产品局部）充满画面，背景大幅虚化，严禁画成全身或大半身人像';
+      if (/中全景|MLS/i.test(s)) return '中全景：人物膝盖以上，保留较多环境空间';
+      if (/全景|FS|full/i.test(s)) return '全景：人物全身完整入画，并展现其所处环境空间';
+      if (/远景|LS|wide|大远景/i.test(s)) return '远景：以环境空间为主，人物在画面中占比较小';
+      if (/中景|MS|medium/i.test(s)) return '中景：人物腰部以上，保留部分环境';
+      return '';
+    };
+    const framing = framingOf(beatSize);
+    /* 本段在镜头内的序号 + 可见情绪 + 台词要点：让每帧画面具体、彼此不同、随剧情推进 */
+    const segsArr = Array.isArray(shot.segments) ? shot.segments : [];
+    const segIdx = segsArr.findIndex(x => x && x.id === g.id);
+    const emoVisible = g.emotion ? '，人物表情与姿态体现「' + String(g.emotion).trim() + '」情绪' : '';
+    const dlgBrief = dlg ? dlg.replace(/\s+/g, ' ').slice(0, 50) : '';
+    /* 剧情上下文：分镜图不能只看本段画面，否则与总文案脱节（环境/道具/人物状态画错）。
+     * 注入全片一句话剧情 + 场景设定 + 本镜剧情定位 + 叙事承接，让模型先懂"这一刻在故事里是什么、在哪发生"，
+     * 再画下方关键拍的单一瞬间；明确剧情只用于定环境/道具/情绪，禁止把多段情节塞进一张图。 */
+    const brief = (doc.script && doc.script.brief) || {};
+    const idea = doc.idea || {};
+    const logline = String(brief.logline || brief.theme || idea.highlight || idea.title || '').trim();
+    const scenes = Array.isArray(brief.scenes) ? brief.scenes.map(x => String(x || '').trim()).filter(Boolean) : [];
+    const shotList = Array.isArray(doc.shots) ? doc.shots : [];
+    const sidx = shotList.findIndex(x => x.id === shot.id);
+    const shotCtx = String(shot.dialogue || shot.scene || '').trim();
+    const ctx = [];
+    if (logline) ctx.push('全片剧情：' + logline.slice(0, 80) + '。');
+    if (scenes.length) ctx.push('可用场景（环境一致性参考）：' + scenes.join('；').slice(0, 120) + '。同一镜头内空间/光线连续一致，机位/景别/人物姿态/动作瞬间/道具位置随剧情推进变化但不跳换地点；不同镜头之间才可切换场景。');
+    if (shotCtx) ctx.push('本镜头（第 ' + (sidx >= 0 ? sidx + 1 : 1) + '/' + (shotList.length || 1) + ' 镜）剧情背景：' + shotCtx.slice(0, 90) + '。');
+    if (g.transition) ctx.push('叙事承接：' + String(g.transition).slice(0, 60) + '。');
+    if (ctx.length) ctx.push('以上剧情仅用于确定环境/道具/人物状态与情绪，本图只画下方关键拍的单一瞬间，严禁把多段情节或多个场景画进同一张图。');
     const dir = [];
     if (beatSize) dir.push('景别：' + beatSize);
     if (beatCam) dir.push('运镜起幅构图：' + beatCam);
@@ -1274,9 +1308,12 @@ ${compactReq}
     if (g.emotion) dir.push('人物情绪（化为可见表情与姿态）：' + g.emotion);
     const lines = [
       `${style}风格视频分镜构图参考图（单张静态画面，非连续叙事）：`,
+      ...ctx,
       beat ? `定格时刻：本段 ${g.start}–${g.end} 秒的关键拍 ${beat.start}–${beat.end} 秒（第 ${beats.indexOf(beat) + 1}/${beats.length} 拍），只画这一拍的瞬间构图。` : '',
-      `画面内容：${scene || dlg || shot.scene || shot.dialogue || '主体清晰、构图稳重的场景'}。`
+      `本段剧情定格画面：${scene || dlg || shot.scene || shot.dialogue || '主体清晰、构图稳重的场景'}${emoVisible}。` + (dlgBrief ? `此刻台词要点（决定人物口型/表情/互动，画面不出现文字）：${dlgBrief}。` : '')
     ].filter(Boolean);
+    if (framing) lines.push('【构图硬约束】' + framing + '。本图必须严格按此景别取景，画出动作进行中的瞬间（手部位置/视线方向/物体状态与画面描述一致），严禁退化成千篇一律的中景半身摆拍肖像。');
+    lines.push('【剧情演进】这是全片第 ' + (sidx >= 0 ? sidx + 1 : 1) + ' 镜第 ' + (segIdx >= 0 ? segIdx + 1 : 1) + ' 段的定格画面，必须呈现本段独有的剧情瞬间：人物姿态/表情/视线/道具位置须体现相对上一段的推进变化（见叙事承接，同一镜头内地点/光线不变），与同镜头其它分镜图构图明显不同，严禁复用同一构图或画成静态摆拍。');
     if (dir.length) lines.push('镜头语言：' + dir.join('；') + '。');
     /* 多角色分镜图最容易把两人画成同一张脸：必须把随附定妆图按 shotCast 顺序逐一绑定到角色名，
      * 并显式要求两人外貌明显不同。视频阶段只以分镜图为视觉参考，这里一旦合并，成片必然同脸。 */
@@ -1295,21 +1332,22 @@ ${compactReq}
         + '角色之间必须外貌明显不同，严禁画成同一张脸、双胞胎或互换形象，严禁只画其中一人或用同一套五官/服装重复出镜。');
     } else if (names.length === 1) {
       /* 该角色无定妆图时绝不引用「第 1 张参考图」——此时第 1 张可能是产品图/阶段图，会被误当人像基准 */
-      lines.push('出镜角色仅「' + names[0] + '」一人，'
+      lines.push((segTemps.length ? '建档出镜角色仅「' + names[0] + '」一人（另有临时路人见下，按画面描述即兴出镜）' : '出镜角色仅「' + names[0] + '」一人') + '，'
         + (refCast.length
           ? '形象与随附第 1 张角色定妆参考图保持同一人（五官、年龄、发型、服装一致）'
           : '该角色尚未上传公网定妆图，请严格按角色档案外貌描述画出（五官、年龄、发型、服装一致）')
-        + '；本段其他' + (segTemps.length ? '建档' : '') + '角色不要入画，画面中不要出现第二个长相相同的人。');
+        + '；本段其他' + (segTemps.length ? '建档' : '') + '角色不要入画，画面中不要出现与「' + names[0] + '」长相相同的人。');
     }
     if (segTemps.length) lines.push('本段另有临时路人「' + segTemps.join('、') + '」入镜开口：无定妆图，按画面描述即兴画出（性别/年龄段/外形见画面内容），与任何建档角色长相明显不同，不要复用主角的脸。');
     const missing = cast.filter(c => !Core.charPick(c) && (c.name || '角色')).map(c => c.name || '角色');
     if (missing.length && names.length !== 1) lines.push('本镜角色「' + missing.join('、') + '」尚未上传公网定妆图，请按角色档案外貌描述画出，并与已出镜角色明显区分；建议回第 3 步补齐定妆图。');
     if (process) lines.push('本镜无人出镜（允许手部与工具操作特写），画面主体为' + (Core.stageLabel(shot.stage) || '产品/工艺') + '画面。');
     if (needProduct && !knowledge && pname) lines.push('产品「' + pname + '」外观、包装、配色与产品参考图一致，产品中文字样清晰可辨。');
-    if (needProduct) lines.push('本段有产品出镜，产品必须是画面主体或清晰可见。');
+    if (needProduct) lines.push(/特写|CU|close-?up/i.test(beatSize) ? '本段为产品特写镜头，产品作为画面主体充满画面。' : '产品按本段画面需要自然出镜即可，不强行作为画面主体，人物/动作才是本段视觉重点。');
     else lines.push('本段为纯人物/场景画面，画面中不要出现任何产品、瓶子、罐子、包装或商品元素。');
     if (knowledge) lines.push('科普演示画面与讲解内容一致，不出现商品推销元素。');
-    lines.push('画面为上述关键拍的定格瞬间：主体完整清晰、构图适合作为该段视频生成的画面参考，干净不杂乱，除产品瓶身自带标签外无额外文字、水印、Logo。');
+    if (refCast.length || needProduct) lines.push('参考图仅用于锁定人物五官长相与产品外观包装，严禁复制参考图的构图、景别、机位、背景、姿势与光影；本图必须按本段景别与关键拍动作瞬间重新构图。');
+    lines.push('画面为上述关键拍的定格瞬间：严格服从本段景别与动作（是动作进行中的定格，不是摆拍肖像），主体清晰、干净不杂乱，除产品瓶身自带标签外无额外文字、水印、Logo。');
     return lines.join('\n');
   },
   /* AI 选角推荐（选角导演 + 角色概念设计师 skill）：基于已选选题 + 剧本人物设定 + 口播人数推荐角色阵容
