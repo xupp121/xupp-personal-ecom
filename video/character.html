@@ -753,12 +753,12 @@ async function genImage(btn, mode) {
 document.getElementById('btn-gen-sheet').onclick = (ev) => genImage(ev.currentTarget, 'sheet');
 document.getElementById('btn-gen-single').onclick = (ev) => genImage(ev.currentTarget, 'single');
 
-/* 剧本需要的说话人数：取剧本说话人自动识别数（Core.scriptPeople）与正文行首标注数的较大值；路人/旁白不计 */
+/* 剧本需要的说话人数：取剧本说话人自动识别数（Core.scriptPeople）与正文行首标注数的较大值；旁白不计 */
 function requiredSpeakers(d) {
   const labels = new Set();
   String(d.script.text || '').split(/\r?\n/).forEach(line => {
     const m = line.match(/^\s*([\u4e00-\u9fa5A-Za-z·]{1,8})\s*[：:]/);
-    if (m && !/^路人/.test(m[1]) && !/^(旁白|主播|解说|画外音)$/.test(m[1])) labels.add(m[1]);
+    if (m && !/^(旁白|主播|解说|画外音)$/.test(m[1])) labels.add(m[1]);
   });
   return Math.max(Core.scriptPeople(d), labels.size);
 }

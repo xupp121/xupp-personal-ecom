@@ -67,7 +67,7 @@ function initOpen() {
     (s.segments || []).forEach((g, gi) => { if (gi === 0) openSegs.add(segKey(s.id, g.id)); });
   });
 }
-/* 段内 1–2 秒画面节拍编辑区：每段按 Core.beatTimes 固定拆为 1–2 秒一拍，逐拍填台词/画面描述/景别/机位运镜/光影/关键帧；台词（含路人）按拍归属，段级口播为各拍汇总只读总览 */
+/* 段内 1–2 秒画面节拍编辑区：每段按 Core.beatTimes 固定拆为 1–2 秒一拍，逐拍填台词/画面描述/景别/机位运镜/光影/关键帧；台词按拍归属，段级口播为各拍汇总只读总览 */
 function beatHtml(s, g) {
   const beats = Core.beatsOf(g);
   if (!beats.length) return '';
@@ -86,7 +86,7 @@ function beatHtml(s, g) {
             <label class="inline-flex items-center gap-1 text-[10px] text-slate-500"><input type="radio" name="key-${s.id}-${g.id}" data-bf="key" ${b.key ? 'checked' : ''} class="h-3 w-3 accent-indigo-600">关键帧（分镜图定格这一拍）</label>
           </div>
           <div class="mb-1.5">
-            <label class="block"><span class="mb-0.5 block text-[10px] font-medium text-slate-500">该拍台词（说话人用「角色名：」/「路人A：」标注，无台词留空）</span><textarea rows="2" data-bf="dialogue" class="w-full rounded border border-slate-200 bg-white px-1.5 py-1 text-[11px] focus:border-indigo-400 focus:outline-none" data-name="beat-dlg-${s.id}-${g.id}-${bi}" placeholder="这一拍里谁说什么；无台词留空">${Core.esc(b.dialogue)}</textarea></label>
+            <label class="block"><span class="mb-0.5 block text-[10px] font-medium text-slate-500">该拍台词（说话人用「角色名：」标注，无台词留空）</span><textarea rows="2" data-bf="dialogue" class="w-full rounded border border-slate-200 bg-white px-1.5 py-1 text-[11px] focus:border-indigo-400 focus:outline-none" data-name="beat-dlg-${s.id}-${g.id}-${bi}" placeholder="这一拍里谁说什么；无台词留空">${Core.esc(b.dialogue)}</textarea></label>
           </div>
           <div class="grid gap-1.5 md:grid-cols-6">
             <label class="block md:col-span-3"><span class="mb-0.5 block text-[10px] font-medium text-slate-500">该拍画面描述</span><textarea rows="2" data-bf="scene" class="w-full rounded border border-slate-200 bg-white px-1.5 py-1 text-[11px] focus:border-indigo-400 focus:outline-none" data-name="beat-scene-${s.id}-${g.id}-${bi}">${Core.esc(b.scene)}</textarea></label>
@@ -475,14 +475,7 @@ document.getElementById('btn-split').onclick = async (ev) => {
       if (!segs.length) segs = [Core.newSegment(1, { start: 0, end: dur, dialogue: String(x.dialogue || '').trim(), scene: String(x.scene || '').trim() })]; // AI 未给分段时退化为单段
       if (segs.length > segMax) overSeg += segs.length - segMax; // 统计被截断的段数供提示
       segs = Core.clampSegments(segs, doc); // 每镜头最多项目配置的 segMax 段（AI 超额时兜底截断，重排编号）
-      /* 临时路人音色明细（AI 按路人人物设定生成）：只收合法路人标识，按标识去重；缺失时生成提示词阶段按上下文兜底推导 */
-      const tvSeen = new Set();
-      const tempVoices = (Array.isArray(x.tempVoices) ? x.tempVoices : []).filter(v => {
-        const who = String((v && v.who) || '').trim();
-        if (!v || !Core.isTempSpeaker(who) || !String(v.desc || '').trim() || tvSeen.has(who)) return false;
-        tvSeen.add(who); return true;
-      }).map(v => ({ who: String(v.who).trim(), desc: String(v.desc).trim().slice(0, 80) }));
-      const shot = Core.newShot(i + 1, { duration: dur, characterIds: ids, stage, segments: segs, tempVoices });
+      const shot = Core.newShot(i + 1, { duration: dur, characterIds: ids, stage, segments: segs });
       Core.normalizeSegmentTimes(shot); // 时间轴归一化到镜头时长（0 起连续覆盖）
       Core.syncShotFromSegments(shot); // 派生镜头层台词/画面供语速检查与摘要
       return shot;

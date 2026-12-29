@@ -910,14 +910,14 @@ ${voiceReq}voice 为 40-80 字音色明细（年龄段/音质/语速/语气/呼�
     return `全文${noun}以 ${n} 字为目标（只统计实际说出口的台词正文：不含（）内舞台提示/动作描述、说话人姓名与标点），允许上下浮动 10%（${lo}-${hi} 字），靠情节与内容细节自然达成，禁止注水重复`;
   },
   /* 模块二：专业短视频剧本生成（资深编剧兼导演 skill）
- * 口播正文进 script 字段供下游拆分/合规使用；其余设定进附录。主角人数由 AI 按剧情决定（人数不限，路人另计），下游按剧本说话人自动识别 */
+ * 口播正文进 script 字段供下游拆分/合规使用；其余设定进附录。所有说话人按文案人设命名（男性男性化/女性女性化）并全部进 characters（不用路人代号），下游按剧本说话人自动识别 */
   screenplayPrompt(doc) {
     if (Core.isProcess(doc)) return this.processScreenplayPrompt(doc);
     if (Core.isKnowledge(doc)) return this.knowledgeScreenplayPrompt(doc);
     const b = doc.basics;
     const idea = doc.idea;
     const maxChars = Math.floor((b.durationTarget || 30) * 6);
-    const formReq = '主角人数由你按剧情需要决定（人数不限，路人另计），为每个角色随机生成一个真实自然的中文姓名（符合年龄身份，如「李秀兰」「陈国栋」，禁止用「角色A/角色B」这类代号），每句台词前标注「姓名：」，姓名与 characters 数组一致；多人对话自然口语化、有来有回，共同推进剧情与卖点，不要写成独白。';
+    const formReq = '说话人数由你按剧情需要决定，每个说话人（含顾客/邻居等次要人物）都按文案人物设定生成一个真实自然的中文姓名，姓名必须贴合性别——男性角色取男性化名字（如「陈国栋」「韩振国」）、女性角色取女性化名字（如「李秀兰」「张桂芳」），并符合年龄身份；禁止用「角色A/角色B」「路人A/B」这类代号。所有说话人全部列入 characters 数组，每句台词前标注「姓名：」，姓名与 characters 数组一致；多人对话自然口语化、有来有回，共同推进剧情与卖点，不要写成独白。';
     const ideaReq = idea
       ? `【已选定选题】「${idea.title}」。核心看点：${idea.highlight || '—'}；开场钩子：${idea.hook || '—'}；主要冲突：${idea.conflict || '—'}；结尾回报：${idea.ending || '—'}。剧本必须落实该选题的钩子、冲突与结尾设计。`
       : '';
@@ -928,7 +928,7 @@ ${voiceReq}voice 为 40-80 字音色明细（年龄段/音质/语速/语气/呼�
      * 事实与卖点为最高优先级，选题创意与事实冲突时改选题呈现、不改事实 */
     const factsReq = `【产品事实（最高优先级）】产品：${b.productName || doc.product.name || '待定'}；用户提供的事实与卖点：${b.sellingPoints || '未提供'}。产品的外观、质地、成分、工艺、用法与真假鉴别等一切事实性描述只能来自用户提供的事实与卖点，严禁编造产品知识或民间鉴别方法；未提供相关事实时，不得设计以产品真伪/优劣鉴别为核心冲突的剧情。选题创意与产品事实冲突时，以产品事实为准调整选题呈现（保留钩子与冲突结构，替换错误事实）。`;
     return `你现在是一名拥有丰富商业短片、电影短片和短剧经验的资深编剧兼导演。请根据以下信息创作一份完整的短视频剧本，保证剧本具有画面感，能够被导演直接理解，也能够被 AI 视频模型执行。
-【基本信息】题材：${b.topic || b.productName || '带货短视频'}；故事主题：${idea ? idea.title : (b.sellingPoints || b.productName || '待定')};视频时长：${b.durationTarget || 30} 秒；视频比例：${b.ratio}；视觉风格：${Core.stylePrompt(b.style)}；目标用户：${b.audience || '未提供'}；人物数量：由你按剧情决定（人数不限，路人另计）；故事场景：未限定，请合理设计。
+【基本信息】题材：${b.topic || b.productName || '带货短视频'}；故事主题：${idea ? idea.title : (b.sellingPoints || b.productName || '待定')};视频时长：${b.durationTarget || 30} 秒；视频比例：${b.ratio}；视觉风格：${Core.stylePrompt(b.style)}；目标用户：${b.audience || '未提供'}；人物数量：由你按剧情决定，每个说话人都是命名角色（含次要人物，全部进 characters）；故事场景：未限定，请合理设计。
 ${ideaReq}
 ${factsReq}
 【剧本创作要求】
@@ -936,28 +936,28 @@ ${factsReq}
 二、中间发展：必须有明确的故事目标；人物必须有行动；必须出现矛盾或阻碍；冲突必须逐步升级；每一段都要推动故事发展。
 三、高潮设计：设计最重要的情绪爆发点，可使用反转、揭露真相、人物对抗或意外事件；高潮必须有前面的剧情铺垫。
 四、结尾设计：给观众明确的情绪回报；可以留下悬念或设置下一集的故事引子；不允许毫无意义地强行断尾。
-【剧本格式（严格遵守）】script 正文只由两种行组成：① 舞台提示行——场景/动作/表情描述用中文圆括号（）包裹、独立成行，不属于台词；② 台词行——「姓名：台词」，路人用「路人A：」「路人B：」「路人C：」。字数只统计台词行的台词正文。
+【剧本格式（严格遵守）】script 正文只由两种行组成：① 舞台提示行——场景/动作/表情描述用中文圆括号（）包裹、独立成行，不属于台词；② 台词行——「姓名：台词」（每个说话人均为命名角色）。字数只统计台词行的台词正文。
 ${shortReq}
 口播形式：${formReq}${this.scriptTargetChars(doc) ? '' : spokenDensityReq(b.durationTarget, '口播')}${this.scriptCharsReq(doc, maxChars, '口播')}；避免广告法极限词与医疗功效宣称。
-【临时路人（可选）】剧情需要路人/顾客等次要人物开口时（如路人过来买东西、搭话），台词用「路人：」或「路人A：」「路人B：」标注，同一人全片用同一标识；路人不计入人物数量、不进 characters 数组（characters 只列主角），在 scenes 与动作提示里写明路人的性别、年龄段与外形要点；路人台词简短（每人不超过 2 句），不抢主角戏份。
-只输出 JSON 对象，格式 {"title":"剧本名称","theme":"故事核心主题","logline":"故事一句话简介","characters":[{"name":"角色名","desc":"人物设定"}],"scenes":["场景设定"],"script":"完整剧本正文：（）舞台提示独立成行＋「姓名：台词」行（路人用路人A/B/C），只含台词与必要舞台提示","actions":["关键动作"],"sound":["音效和背景音乐建议"],"endingHook":"结尾悬念或互动设计"}，${JSON_SAFE}不要其他文字。`;
+【说话人全部命名建档】剧本中每个开口说话的人（含顾客/邻居/围观者等次要人物）都必须按文案人物设定取一个真实自然的中文姓名并全部列入 characters 数组，姓名必须贴合性别——男性取男性化名字、女性取女性化名字，并符合年龄身份；禁止使用「路人A/B/C」「角色A/B」这类代号；次要人物台词可简短、不抢主角戏份，并在 scenes 与动作提示里写明其性别、年龄段与外形要点。
+只输出 JSON 对象，格式 {"title":"剧本名称","theme":"故事核心主题","logline":"故事一句话简介","characters":[{"name":"角色名","desc":"人物设定"}],"scenes":["场景设定"],"script":"完整剧本正文：（）舞台提示独立成行＋「姓名：台词」行，只含台词与必要舞台提示","actions":["关键动作"],"sound":["音效和背景音乐建议"],"endingHook":"结尾悬念或互动设计"}，${JSON_SAFE}不要其他文字。`;
   },
   /* 爆款复刻（独立入口）：拆用户提供的爆款原文结构（钩子/冲突/节奏/反转/句式），换产品事实与人设后全新重写。
-   * 输出 JSON 结构与 screenplayPrompt 一致，合规扫描/附录/分镜/路人机制全部复用；原文存 doc.script.hitReference */
+   * 输出 JSON 结构与 screenplayPrompt 一致，合规扫描/附录/分镜全部复用；原文存 doc.script.hitReference */
   replicatePrompt(doc) {
     const b = doc.basics;
     const process = Core.isProcess(doc);
     const knowledge = Core.isKnowledge(doc);
     const maxChars = Math.floor((b.durationTarget || 30) * 6);
     const formReq = process ? '纯旁白（无人出镜，允许手部操作，无说话人标注），characters 必须为空数组。'
-      : '主角人数由你按剧情需要决定（人数不限，路人另计），为每个角色随机生成一个真实自然的中文姓名（符合年龄身份，如「李秀兰」「陈国栋」，禁止用「角色A/角色B」这类代号），每句台词前标注「姓名：」，姓名与 characters 数组一致；多人对话自然口语化、有来有回，不要写成独白。';
+      : '说话人数由你按剧情需要决定，每个说话人（含顾客/邻居等次要人物）都按文案人物设定生成一个真实自然的中文姓名，姓名必须贴合性别——男性角色取男性化名字（如「陈国栋」「韩振国」）、女性角色取女性化名字（如「李秀兰」「张桂芳」），并符合年龄身份；禁止用「角色A/角色B」「路人A/B」这类代号。所有说话人全部列入 characters 数组，每句台词前标注「姓名：」，姓名与 characters 数组一致；多人对话自然口语化、有来有回，不要写成独白。';
     const fmtReq = process
       ? '【剧本格式】script 为纯旁白正文，无说话人标注；动作/画面描述用中文圆括号（）包裹独立成行，字数只统计旁白正文。'
-      : '【剧本格式（严格遵守）】script 正文只由两种行组成：① 舞台提示行——场景/动作/表情描述用中文圆括号（）包裹、独立成行，不属于台词；② 台词行——「姓名：台词」，路人用「路人A：」「路人B：」「路人C：」。字数只统计台词行的台词正文。';
+      : '【剧本格式（严格遵守）】script 正文只由两种行组成：① 舞台提示行——场景/动作/表情描述用中文圆括号（）包裹、独立成行，不属于台词；② 台词行——「姓名：台词」（每个说话人均为命名角色）。字数只统计台词行的台词正文。';
     const factsReq = knowledge
       ? `【知识事实（最高优先级）】科普主题：${b.topic || b.productName || '待定'}；核心知识点：${b.sellingPoints || '未提供，围绕主题合理设计'}。知识点必须真实可靠，严禁把爆款原文里的事实、数据、结论带入新剧本，不编造事实与数据，不加入带货话术与商品植入。`
       : `【产品事实（最高优先级）】产品：${b.productName || doc.product.name || '待定'}；用户提供的事实与卖点：${b.sellingPoints || '未提供'}。产品的外观、质地、成分、工艺、用法与真假鉴别等一切事实性描述只能来自这里，严禁编造产品知识，严禁把爆款原文里的产品事实/成分/功效/鉴别知识带入新剧本；原文冲突依赖特定产品事实时，用新产品真实卖点构造同构冲突。`;
-    const tempReq = process ? '' : '\n【临时路人（可选）】剧情需要路人/顾客等次要人物开口时，台词用「路人：」或「路人A：」「路人B：」标注，同一人全片同一标识；路人不计入人物数量、不进 characters 数组，台词简短（每人不超过 2 句），在 scenes 与动作提示里写明路人性别年龄段与外形要点。';
+    const nameReq = process ? '' : '\n【说话人全部命名建档】剧本中每个开口说话的人（含顾客/邻居/围观者等次要人物）都必须按文案人物设定取一个真实自然的中文姓名并全部列入 characters 数组，姓名必须贴合性别——男性取男性化名字、女性取女性化名字，并符合年龄身份；禁止使用「路人A/B/C」「角色A/B」这类代号；次要人物台词可简短、不抢主角戏份，并在 scenes 与动作提示里写明其性别、年龄段与外形要点。';
     return `你现在是一名资深短视频编剧兼爆款拆解专家。用户提供了一条已验证的爆款文案，请「复刻其爆款结构」为${knowledge ? '科普' : '带货'}新项目创作一条全新剧本：复刻骨架、更换血肉，是重写不是抄写。
 【复刻方法（先拆后写）】
 一、拆原文骨架：前 3 秒钩子类型、冲突/悬念机制、节奏与节拍密度、反转/高潮位置、情绪曲线、句式风格（反问/排比/口头禅/语气）、结尾互动设计。
@@ -966,9 +966,9 @@ ${shortReq}
 ${fmtReq}
 【防照抄红线】台词必须全部重写，严禁照搬原文：新剧本任何一句与原文连续相同不得超过 10 个字（产品名等专有名词除外）；只允许结构与风格同构，文字必须全新。
 ${factsReq}
-【基本信息】时长 ${b.durationTarget || 30} 秒；画幅 ${b.ratio}；视觉风格 ${Core.stylePrompt(b.style)}；目标用户 ${b.audience || '未提供'}；人物数量 ${process ? '0（纯旁白）' : '由你按剧情决定（人数不限，路人另计）'}。
-口播形式：${formReq}${this.scriptTargetChars(doc) ? '' : spokenDensityReq(b.durationTarget, process ? '旁白' : '口播')}${this.scriptCharsReq(doc, maxChars, process ? '旁白' : '口播')}；避免广告法极限词与医疗功效宣称。${tempReq}
-只输出 JSON 对象，格式 {"title":"剧本名称","theme":"故事核心主题","logline":"故事一句话简介","characters":[${process ? '' : '{"name":"角色名","desc":"人物设定"}'}],"scenes":["场景设定"],"script":"完整剧本正文：（）舞台提示独立成行＋「姓名：台词」行（路人用路人A/B/C），只含台词与必要舞台提示","actions":["关键动作"],"sound":["音效和背景音乐建议"],"endingHook":"结尾悬念或互动设计"}，${JSON_SAFE}不要其他文字。
+【基本信息】时长 ${b.durationTarget || 30} 秒；画幅 ${b.ratio}；视觉风格 ${Core.stylePrompt(b.style)}；目标用户 ${b.audience || '未提供'}；人物数量 ${process ? '0（纯旁白）' : '由你按剧情决定，每个说话人都是命名角色（含次要人物，全部进 characters）'}。
+口播形式：${formReq}${this.scriptTargetChars(doc) ? '' : spokenDensityReq(b.durationTarget, process ? '旁白' : '口播')}${this.scriptCharsReq(doc, maxChars, process ? '旁白' : '口播')}；避免广告法极限词与医疗功效宣称。${nameReq}
+只输出 JSON 对象，格式 {"title":"剧本名称","theme":"故事核心主题","logline":"故事一句话简介","characters":[${process ? '' : '{"name":"角色名","desc":"人物设定"}'}],"scenes":["场景设定"],"script":"完整剧本正文：（）舞台提示独立成行＋「姓名：台词」行，只含台词与必要舞台提示","actions":["关键动作"],"sound":["音效和背景音乐建议"],"endingHook":"结尾悬念或互动设计"}，${JSON_SAFE}不要其他文字。
 【爆款原文（只拆结构，禁止照抄）】：\n${String(doc.script.hitReference || '').trim().slice(0, 3000)}`;
   },
   /* 商品过程模式剧本（源头工厂 / 工艺揭秘 skill）：无人出镜、纯旁白，原材料→制作过程→成品全流程叙事
@@ -1003,7 +1003,7 @@ ${shortReq}
     const b = doc.basics;
     const idea = doc.idea;
     const maxChars = Math.floor((b.durationTarget || 30) * 6);
-    const formReq = '主角人数由你按剧情需要决定（人数不限，路人另计），为每个角色随机生成一个真实自然的中文姓名（符合年龄身份，禁止用「角色A/角色B」这类代号），每句台词前标注「姓名：」，姓名与 characters 数组一致；多人时一问一答自然口语化：一人提出误区或疑问、一人讲清原理，层层递进，单人时像懂行的朋友面对面讲解。';
+    const formReq = '说话人数由你按剧情需要决定，每个说话人（含次要人物）都按文案人物设定生成一个真实自然的中文姓名，姓名必须贴合性别——男性取男性化名字、女性取女性化名字，并符合年龄身份；禁止用「角色A/角色B」「路人A/B」这类代号。所有说话人全部列入 characters 数组，每句台词前标注「姓名：」，姓名与 characters 数组一致；多人时一问一答自然口语化：一人提出误区或疑问、一人讲清原理，层层递进，单人时像懂行的朋友面对面讲解。';
     const ideaReq = idea
       ? `【已选定选题】「${idea.title}」。核心看点：${idea.highlight || '—'}；开场钩子：${idea.hook || '—'}；主要冲突：${idea.conflict || '—'}；结尾回报：${idea.ending || '—'}。剧本必须落实该选题的钩子与结尾设计。`
       : '';
@@ -1011,7 +1011,7 @@ ${shortReq}
       ? `时长仅 ${b.durationTarget || 30} 秒，只讲透 1 个核心知识点，最多 2 个支撑细节，避免塞入过多概念。`
       : '';
     return `你现在是一名资深科普短视频编剧兼导演，擅长把专业知识讲得通俗、有趣、有画面感。请围绕主题「${b.topic || '待定科普主题'}」创作一条角色出镜的科普剧本，目标是完播、互动与涨粉，不卖货、不植入商品卖点。
-【基本信息】科普主题：${b.topic || '待定'}；核心知识点：${b.sellingPoints || '未提供，请围绕主题合理设计'}；视频时长：${b.durationTarget || 30} 秒；视频比例：${b.ratio}；视觉风格：${Core.stylePrompt(b.style)}；目标用户：${b.audience || '大众科普受众'}；人物数量：由你按剧情决定（人数不限，路人另计）；投放平台：${b.platform}；故事场景：未限定，请设计便于讲解与演示的具体场景。
+【基本信息】科普主题：${b.topic || '待定'}；核心知识点：${b.sellingPoints || '未提供，请围绕主题合理设计'}；视频时长：${b.durationTarget || 30} 秒；视频比例：${b.ratio}；视觉风格：${Core.stylePrompt(b.style)}；目标用户：${b.audience || '大众科普受众'}；人物数量：由你按剧情决定，每个说话人都是命名角色（含次要人物，全部进 characters）；投放平台：${b.platform}；故事场景：未限定，请设计便于讲解与演示的具体场景。
 ${ideaReq}
 【叙事结构（必须按此推进）】
 一、前 3 秒钩子：用常见误区 / 反常识事实 / 悬念提问抓住注意力（如「你一直以为的 XX 其实是错的」），禁止长篇背景介绍。
@@ -1019,11 +1019,12 @@ ${ideaReq}
 三、知识点递进讲解：由浅入深讲清原理，每个抽象概念配一个可见画面演示、类比或对比实验，讲解人必须有具体动作与演示对象，不能干站着念稿。
 四、真相揭示 / 恍然大悟点：给出明确结论，呼应开场钩子，让观众获得「原来如此」的获得感。
 五、结尾：一句话总结记忆点 + 互动引导（评论提问 / 关注看下期），可留系列悬念。
-【剧本格式（严格遵守）】script 正文只由两种行组成：① 舞台提示行——场景/动作/表情描述用中文圆括号（）包裹、独立成行，不属于台词；② 台词行——「姓名：台词」，路人用「路人A：」「路人B：」「路人C：」。字数只统计台词行的台词正文。
+【剧本格式（严格遵守）】script 正文只由两种行组成：① 舞台提示行——场景/动作/表情描述用中文圆括号（）包裹、独立成行，不属于台词；② 台词行——「姓名：台词」（每个说话人均为命名角色）。字数只统计台词行的台词正文。
 ${shortReq}
 【准确性红线】知识点必须真实可靠，不编造事实、数据、实验结果与出处；不确定的内容不写；避免广告法极限词与医疗功效宣称。
 口播形式：${formReq}${this.scriptCharsReq(doc, maxChars, '口播')}。
-只输出 JSON 对象，格式 {"title":"剧本名称","theme":"核心知识点主题","logline":"一句话简介","characters":[{"name":"角色名","desc":"人物设定"}],"scenes":["场景设定"],"script":"完整剧本正文：（）舞台提示独立成行＋「姓名：台词」行（路人用路人A/B/C），只含台词与必要舞台提示","actions":["关键演示动作"],"sound":["音效和背景音乐建议"],"endingHook":"结尾悬念或互动设计"}，${JSON_SAFE}不要其他文字。`;
+【说话人全部命名建档】剧本中每个开口说话的人（含次要人物）都必须按文案人物设定取一个真实自然的中文姓名并全部列入 characters 数组，姓名必须贴合性别——男性取男性化名字、女性取女性化名字，并符合年龄身份；禁止使用「路人A/B/C」「角色A/B」这类代号；次要人物台词可简短，并在 scenes 与动作提示里写明其性别、年龄段与外形要点。
+只输出 JSON 对象，格式 {"title":"剧本名称","theme":"核心知识点主题","logline":"一句话简介","characters":[{"name":"角色名","desc":"人物设定"}],"scenes":["场景设定"],"script":"完整剧本正文：（）舞台提示独立成行＋「姓名：台词」行，只含台词与必要舞台提示","actions":["关键演示动作"],"sound":["音效和背景音乐建议"],"endingHook":"结尾悬念或互动设计"}，${JSON_SAFE}不要其他文字。`;
   },
   /* 模块三：资深导演剧本优化（故事逻辑 / 人物 / 节奏 / 视觉表达 / 商业传播五维审查）
    * 优化稿保留原有核心设定；重大剧情修改单独列入 majorChanges 等待人工确认 */
@@ -1043,7 +1044,7 @@ ${shortReq}
       ? '优先保留原有工艺链路、核心卖点与关键旁白，不得为追求爆款擅自改变制作过程事实；任何重大内容修改必须单独列入 majorChanges 等待人工确认；不要大量无意义旁白，不要设计AI难以稳定生成的复杂动作，不要加入人物剧情。'
       : knowledge
         ? '优先保留原有核心知识点、科学事实与关键台词，不得为追求爆款编造或篡改科学事实、数据与结论；任何重大内容修改必须单独列入 majorChanges 等待人工确认；不要加入带货话术与商品植入，不要大量无意义对白，不要设计AI难以稳定生成的复杂动作。'
-        : '优先保留原有人物、核心事件、人物关系和关键对白，不得为追求爆款擅自改变原故事核心设定；任何重大剧情修改必须单独列入 majorChanges 等待人工确认；不要为反转牺牲故事逻辑，不要大量无意义对白，不要设计AI难以稳定生成的复杂动作。原剧本中的「路人：/路人A：/路人B：」等临时路人台词与标注必须原样保留（路人是次要人物，不占人物数量、不算新角色），不得把路人台词并入主角名下或删掉路人标识；也可为剧情需要新增简短路人台词（每人不超过 2 句，用「路人：/路人A：」标注，并在动作提示里写明路人性别年龄段与外形要点）。';
+        : '优先保留原有人物、核心事件、人物关系和关键对白，不得为追求爆款擅自改变原故事核心设定；任何重大剧情修改必须单独列入 majorChanges 等待人工确认；不要为反转牺牲故事逻辑，不要大量无意义对白，不要设计AI难以稳定生成的复杂动作。新增说话人一律按文案人物设定取真实姓名（男性取男性化名字、女性取女性化名字，符合年龄身份）并列入 characters 数组，禁止使用「路人A/B」「角色A/B」这类代号。';
     const dim5 = knowledge ? '五、传播效果：停留理由/知识获得感/评论讨论空间/关注与看下期的动力。' : '五、商业传播：停留理由/情绪价值/评论讨论空间/下一集观看动力。';
     const ideaReq = doc.idea ? `已选选题「${doc.idea.title}」：钩子 ${doc.idea.hook || '—'}；冲突 ${doc.idea.conflict || '—'}；结尾 ${doc.idea.ending || '—'}。` : '';
     /* 产品事实红线：导演优化不得编造产品知识；原剧本与用户卖点冲突时以卖点为准改正 */
@@ -1069,7 +1070,7 @@ ${factsReq}
     const charReq = process
       ? '本视频为过程展示模式，无人出镜（允许手部操作特写，禁止完整人脸）：characters 一律给空数组 []，所有 dialogue 均为旁白。每个镜头必须给出 stage：从 material（原材料）/ process（制作过程）/ product（成品展示）中选 1 个；镜头顺序必须覆盖原材料→制作过程→成品的全流程，开场钩子可用原材料反差，结尾必须是成品展示。'
       : roster
-        ? `角色清单（按顺序）：${roster}。每个镜头必须给出 characters（本镜出场角色名数组，只能从清单中选，单人镜头不要拉入其他角色，${knowledge ? '科普主体/演示画面空镜' : '纯产品空镜'}给空数组）。脚本中若用 角色A/角色B/角色C 标注说话人，按清单顺序对应到真实角色名。台词必须逐句保留「真实角色名：」标注：多人对白不得合并成无归属的一段台词或删掉说话人名字，单人口播也带上角色名标注（说话人只以台词标注为准）。【临时路人】剧本出现「路人：/路人A：/路人B：」等路人台词时：原样保留路人标注，路人不是建档角色——不进 characters；在该镜头输出 tempVoices:[{"who":"路人标识","desc":"按你给路人的人物设定写的音色明细：性别/年龄段/音质/语速/语气，≤60字"}]（每个开口路人一条，同一标识全片同一人设同一声线）；路人绝不使用任何建档角色的音色；scene 里写明路人的性别、年龄段与外形要点，路人台词照抄剧本不增删。无路人开口时省略 tempVoices 字段。`
+        ? `角色清单（按顺序）：${roster}。每个镜头必须给出 characters（本镜出场角色名数组，只能从清单中选，单人镜头不要拉入其他角色，${knowledge ? '科普主体/演示画面空镜' : '纯产品空镜'}给空数组）。脚本中若用 角色A/角色B/角色C 标注说话人，按清单顺序对应到真实角色名。台词必须逐句保留「真实角色名：」标注：多人对白不得合并成无归属的一段台词或删掉说话人名字，单人口播也带上角色名标注（说话人只以台词标注为准）。所有开口说话的人都是建档角色，scene 里写明其性别、年龄段与外形要点，台词照抄剧本不增删。`
         : '';
     const t = Number(doc.basics.durationTarget) || 30;
     const r = Core.shotCountRange();
@@ -1110,7 +1111,7 @@ ${charReq}${appendixReq}
 【声音设计要求】每段有台词的分镜给出 emotion：从 愤怒/哭泣委屈/惊恐慌张/冷笑不屑/疲惫绝望/激昂热血 中选 1 个最贴合剧情的核心情绪，平静台词给空字符串，不要堆砌多个情绪；ambient 给贴合该段画面场景的环境音描述（如：厨房轻微烹饪与器物声、街道远处车流与风声、室内生活底噪），可留空由系统按画面自动匹配；画面动作与物体交互的同步音效由系统在【声音设计】统一要求，无需单独字段；情绪配乐由系统按体裁/情绪/对白密度自动注入【声音设计】（全片统一音色、纯器乐、对白避让），你只需在 scene/transition 标明情绪转折与反转爆点以便卡点，不要单独写音乐字段。
 【分段数量红线】每个镜头的 segments 数组长度必须在 ${Core.SEG_MIN}-${segMax} 之间，绝不超过 ${segMax} 段；长镜头宁可每段时长长一些，也不要多分超出上限的段。
 ${compactReq}
-只输出 JSON 数组，格式 [{"duration":镜头总秒数,"characters":["出场角色名"]${stageField},"tempVoices":[{"who":"路人标识","desc":"路人音色明细（有路人开口时才输出本字段）"}],"segments":[{"start":0,"end":10,"dialogue":"口播台词","scene":"${sceneDesc}","shotSize":"景别中文全名（英文缩写），如：中景（MS）","camera":"机位与运镜：中文名称（英文）+起幅→路径→落幅","lighting":"光影（真实光源/方向/色温/硬柔，灯位固定；须与场景室内/户外一致，户外用日光/天光/树影，严禁窗光/室内灯）","transition":"上一段末态→本段开场的承接与切点","emotion":"台词情绪","ambient":"环境音描述"}]}]，不要其他文字。剧本：\n${doc.script.text}`;
+只输出 JSON 数组，格式 [{"duration":镜头总秒数,"characters":["出场角色名"]${stageField},"segments":[{"start":0,"end":10,"dialogue":"口播台词","scene":"${sceneDesc}","shotSize":"景别中文全名（英文缩写），如：中景（MS）","camera":"机位与运镜：中文名称（英文）+起幅→路径→落幅","lighting":"光影（真实光源/方向/色温/硬柔，灯位固定；须与场景室内/户外一致，户外用日光/天光/树影，严禁窗光/室内灯）","transition":"上一段末态→本段开场的承接与切点","emotion":"台词情绪","ambient":"环境音描述"}]}]，不要其他文字。剧本：\n${doc.script.text}`;
   },
   /* 两阶段拆分的第二阶段：单镜头逐段生成 1–2 秒画面节拍（输出画面/景别/机位运镜/关键帧/该拍台词；
    * 台词按拍归属，段级 dialogue 为各拍汇总；start/end 由 Core.splitBeats 按 1–2 秒自动分配，显著降低单次输出 token 与推理负担） */
@@ -1121,7 +1122,7 @@ ${compactReq}
 【硬规则】
 1. 每段 beats 拍数按段时长定：2 秒 1 拍、3 秒 2 拍（2+1）、4 秒 2 拍、5 秒 3 拍（2+2+1）、7 秒 4 拍（2+2+2+1），以此类推，每拍 1–2 秒；只需按顺序列出各拍，不要输出 start/end（系统自动分配 1–2 秒时间轴）。
 2. 每拍画面字段写 4 项：scene（该 1–2 秒的具体画面：主体动作起点→过程→落点，≤30 字，禁止笼统复述整段）、shotSize（景别中文全名+英文缩写，如：特写（CU））、camera（机位与运镜：中文名称（英文）+起幅→路径→落幅，固定镜头写观察对象与目的，≤25 字）、key（该段选 1 拍标 true 作为第七步分镜图定格关键帧，其余 false）。
-3. 台词按拍归属（dialogue 字段）：把段级台词按时间顺序分配到各拍——该拍时间窗内要说的话写进该拍 dialogue，说话人标注「角色名：」/「路人A：」原样保留；一句台词跨多拍时按说话进度拆到各拍，每拍开头都带上该说话人标注；无台词的拍 dialogue 给空字符串 ""。整段台词必须全部分配完，不重复、不遗漏、不改写；旁白同样按拍归属。光影沿用段级，无需每拍重复写。
+3. 台词按拍归属（dialogue 字段）：把段级台词按时间顺序分配到各拍——该拍时间窗内要说的话写进该拍 dialogue，说话人标注「角色名：」原样保留；一句台词跨多拍时按说话进度拆到各拍，每拍开头都带上该说话人标注；无台词的拍 dialogue 给空字符串 ""。整段台词必须全部分配完，不重复、不遗漏、不改写；旁白同样按拍归属。光影沿用段级，无需每拍重复写。
 4. 拍间动作/视线/机位/道具位置连续承接，不硬切、不复位起手；景别机位按叙事有动机地变化，不整段一个景别到底，也不为凑技法每拍乱换。
 5. 只输出 JSON 数组，格式 [{"segId":"G01","beats":[{"scene":"该拍画面","shotSize":"特写（CU）","camera":"机位与运镜","key":true,"dialogue":"该拍台词（无则空字符串）"}]}]，不要其他文字。
 镜头段信息：\n${JSON.stringify(list)}`;
@@ -1275,8 +1276,6 @@ ${compactReq}
      * 把段级 scene 作为「本段所处环境/道具」补回，要求画面体现该环境，景别仍按关键拍取景。 */
     const segEnv = (beat && beat.scene && g.scene && String(beat.scene).trim() !== String(g.scene).trim()) ? String(g.scene).trim() : '';
     const dlg = String(g.dialogue || '').trim();
-    /* 本段开口的临时路人：无定妆图，按画面描述即兴出镜，不算进建档角色出镜约束 */
-    const segTemps = process ? [] : [...new Set(Core.parseDialogue(doc, dlg).filter(x => x.who && Core.isTempSpeaker(x.who)).map(x => x.who))];
     const beatSize = String((beat && beat.shotSize) || g.shotSize || '').trim();
     const beatCam = String((beat && beat.camera) || g.camera || '').trim();
     const beatLight = this.lightForScene((beat && beat.lighting) || g.lighting, [g.scene, beat && beat.scene, shot.scene].join(' '));
@@ -1345,13 +1344,12 @@ ${compactReq}
         + '角色之间必须外貌明显不同，严禁画成同一张脸、双胞胎或互换形象，严禁只画其中一人或用同一套五官/服装重复出镜。');
     } else if (names.length === 1) {
       /* 该角色无定妆图时绝不引用「第 1 张参考图」——此时第 1 张可能是产品图/阶段图，会被误当人像基准 */
-      lines.push((segTemps.length ? '建档出镜角色仅「' + names[0] + '」一人（另有临时路人见下，按画面描述即兴出镜）' : '出镜角色仅「' + names[0] + '」一人') + '，'
+      lines.push('出镜角色仅「' + names[0] + '」一人，'
         + (refCast.length
           ? '形象与随附第 1 张角色定妆参考图保持同一人（五官、年龄、发型、服装一致）'
           : '该角色尚未上传公网定妆图，请严格按角色档案外貌描述画出（五官、年龄、发型、服装一致）')
-        + '；本段其他' + (segTemps.length ? '建档' : '') + '角色不要入画，画面中不要出现与「' + names[0] + '」长相相同的人。');
+        + '；本段其他角色不要入画，画面中不要出现与「' + names[0] + '」长相相同的人。');
     }
-    if (segTemps.length) lines.push('本段另有临时路人「' + segTemps.join('、') + '」入镜开口：无定妆图，按画面描述即兴画出（性别/年龄段/外形见画面内容），与任何建档角色长相明显不同，不要复用主角的脸。');
     const missing = cast.filter(c => !Core.charPick(c) && (c.name || '角色')).map(c => c.name || '角色');
     if (missing.length && names.length !== 1) lines.push('本镜角色「' + missing.join('、') + '」尚未上传公网定妆图，请按角色档案外貌描述画出，并与已出镜角色明显区分；建议回第 3 步补齐定妆图。');
     if (process) lines.push('本镜无人出镜（允许手部与工具操作特写），画面主体为' + (Core.stageLabel(shot.stage) || '产品/工艺') + '画面。');
@@ -1387,7 +1385,7 @@ ${compactReq}
     }
     const context = parts.length ? parts.join('\n') : '（未提供选题与人物设定，请根据产品、卖点与题材合理设计）';
     const mapReq = people > 1
-      ? `剧本已用真实姓名标注说话人，请按剧本说话人出场顺序输出对应角色，姓名必须与剧本一致（剧本人物设定已给出姓名时严格沿用，不得改名）；若剧本仍用 角色A/角色B 等旧字母标注，按 A/B/C… 字母顺序对应并取真实姓名。`
+      ? `剧本已用真实姓名标注说话人，请按剧本说话人出场顺序输出对应角色，姓名必须与剧本一致（剧本人物设定已给出姓名时严格沿用，不得改名）；若剧本仍用 角色A/角色B 等旧字母标注，按 A/B/C… 字母顺序对应并取真实姓名（男性取男性化名字、女性取女性化名字，符合年龄身份）。`
       : `剧本为单人口播，只推荐 1 个出镜${knowledge ? '科普讲解人' : '主播'}角色，姓名与剧本一致。`;
     const styleReq = realistic
       ? '真人写实电影风格，真实人体比例，普通真实人物，避免夸张造型与奇装异服。'
@@ -1434,8 +1432,6 @@ ${compactReq}
     const marked = lines.filter(x => x.who);
     const speakers = [...new Set(marked.map(x => x.who))];
     const multiSpeaker = speakers.length > 1;
-    /* 本段开口的临时路人（不建档）：入镜与声线都单独说明，不并入建档角色 */
-    const segTemps = [...new Set(marked.filter(x => Core.isTempSpeaker(x.who)).map(x => x.who))];
     /* 段级说话人：本段台词明确标了「角色名：」时只归属该角色；未标注才退到
      * 唯一出场角色 / 镜头主说话人，避免写出「台词由『妈妈』说出：女儿：真香！」这类自相矛盾提示词。 */
     const segSpeakerNm = speakers.length === 1 ? speakers[0]
@@ -1446,7 +1442,7 @@ ${compactReq}
     if (!dlg) speak = '无口播';
     else if (!charVoice) speak = '旁白台词按下方画面节拍逐拍给出';
     else if (multiSpeaker) speak = '本段多人轮流对白：' + speakers.join('、') + '，台词按下方画面节拍逐拍给出（切换说话人时声线同步切换，非当前说话人只做聆听与反应、不张嘴）';
-    else speak = '台词由「' + segSpeakerNm + '」' + (cast.length || segTemps.length ? '说出' : '画外说出（本镜不出镜）') + '，按下方画面节拍逐拍给出';
+    else speak = '台词由「' + segSpeakerNm + '」' + (cast.length ? '说出' : '画外说出（本镜不出镜）') + '，按下方画面节拍逐拍给出';
     const dir = [];
     if (g.shotSize) dir.push('段总览景别：' + g.shotSize);
     if (g.camera) dir.push('段总览运镜：' + g.camera);
@@ -1459,10 +1455,9 @@ ${compactReq}
      * 之前【分镜序列】只给整镜角色名单，模型在「只画了妈妈」的单人段容易补出女儿或把两人合并成同脸。
      * 写进「段台词：」行，长度保护的各级别都不删台词行。 */
     const segCast = Core.isProcess(doc) ? [] : Core.segCast(doc, shot, g);
-    const tempNote = segTemps.length ? '；临时路人「' + segTemps.join('、') + '」入镜开口：形象按画面描述即兴画出，与任何建档角色长相明显不同，不复用主角的脸' : '';
     const castLine = Core.isProcess(doc) ? ''
-      : (segCast.length ? '；本段仅出镜：' + segCast.map(c => c.name || '角色').join('、') + '，其他' + (segTemps.length ? '建档' : '') + '角色不要入画'
-        : segTemps.length ? '；本段无建档角色出镜' : '；本段无人出镜') + tempNote;
+      : (segCast.length ? '；本段仅出镜：' + segCast.map(c => c.name || '角色').join('、') + '，其他角色不要入画'
+        : '；本段无人出镜');
     /* 逐拍台词：「角色名：」标注随拍下发，模型按时间窗知道哪一秒谁说什么；无台词的拍不写 */
     const beatDlg = b => {
       const d = String(b.dialogue || '').trim();
@@ -1500,9 +1495,6 @@ ${compactReq}
     const namedCast = cast.filter(c => c && String(c.name || '').trim());
     const names = namedCast.map(c => String(c.name).trim());
     const n = names.length;
-    /* 本镜开口的临时路人（不建档、无定妆图、无音色样本）：单独声明入镜与声线，不与建档角色混算 */
-    const shotTemps = process ? [] : [...new Set(Core.shotSpeakers(doc, shot).filter(c => c.temp).map(c => c.name))];
-    const tempReq = shotTemps.length ? '另有临时路人「' + shotTemps.join('、') + '」按画面描述出镜开口（不建档，长相与主角明显不同，不复用主角的脸，声线见【声线绑定】）。' : '';
     const pname = doc.product.name || doc.basics.productName;
     let prefix = '';
     if (useAtRefs) {
@@ -1519,8 +1511,8 @@ ${compactReq}
         : n === 1
           ? `角色「${names[0]}」形象、五官、发型、服装与分镜构图参考中的人物保持一致`
             + (noFront.length ? '（未上传定妆图，按角色档案外貌描述）' : '')
-          : `本镜无${shotTemps.length ? '建档角色' : '角色'}出镜（${knowledge ? '科普主体/演示空镜画面' : '产品/空镜画面'}）`;
-    const castReq = (n > 1 ? `本镜仅出场角色：${names.join('、')}（${n} 个不同的人，各自的年龄/脸型/发型/服装按角色档案与分镜构图参考严格区分，不得合并成同一人），其他${shotTemps.length ? '建档' : ''}角色不要入画。` : n === 1 ? `本镜仅${shotTemps.length ? '建档' : ''}角色「${names[0]}」出镜。` : '') + tempReq;
+          : `本镜无角色出镜（${knowledge ? '科普主体/演示空镜画面' : '产品/空镜画面'}）`;
+    const castReq = n > 1 ? `本镜仅出场角色：${names.join('、')}（${n} 个不同的人，各自的年龄/脸型/发型/服装按角色档案与分镜构图参考严格区分，不得合并成同一人），其他角色不要入画。` : n === 1 ? `本镜仅角色「${names[0]}」出镜。` : '';
     const segs = Array.isArray(shot.segments) ? shot.segments.filter(g => g) : [];
     const speakerNm = Core.speakerName(doc, shot);
     const charVoice = !process && (doc.characters || []).length > 0;
@@ -1534,7 +1526,7 @@ ${compactReq}
       }).join('\n');
       const beatTotal = segs.reduce((a, g) => a + Core.beatsOf(g).length, 0);
       /* 有分镜编排时，整镜角色名单只作身份约束，实际谁入画以逐段标注为准 */
-      const segCastHint = n > 1 ? '各段只出现【分镜序列】里该段标注的出镜人物（含临时路人），未在该段标注的人物不要入画；' : '';
+      const segCastHint = n > 1 ? '各段只出现【分镜序列】里该段标注的出镜人物，未在该段标注的人物不要入画；' : '';
       contentSection = `【分镜序列】本镜头是一段连续生成的视频（一镜到底内的多段调度），共 ${segs.length} 段分镜编排${beatTotal ? `、${beatTotal} 个 1–2 秒画面节拍` : ''}，按以下时间轴连续推进；段内按 1–2 秒逐拍执行画面描述、景别与机位/运镜，拍间与段间用镜头内运镜/人物调度/焦点转移自然衔接，除非必要不硬切、不重置机位与灯位：\n${segLines}\n${castReq}${segCastHint}情绪写成可见动作（眼神落点/呼吸起伏/停顿/姿态变化/物件交互），不用抽象心理描写。`;
       dirSection = '【镜头设计】术语用中文名称（英文）+具体执行；逐拍写明景别、机位与运镜起幅、运动路径与速度、落幅，固定镜头写明主体与观察目的；1–2 秒节拍之间动作连续、不复位起手。整段保持人物/产品/空间/光线连续一致，动作有起点、方向、过程与结束状态。';
       transLine = '结尾画面保持稳定构图，为下一镜头预留衔接状态。';
@@ -1549,7 +1541,7 @@ ${compactReq}
           ? (dlgMulti
             ? '多人轮流对白：' + dlgLines.map(x => x.who ? '「' + x.who + '」说：' + x.text : x.text).join('；')
               + '。各角色按各自年龄与声线分别开口，切换说话人时声线同步切换，非当前说话人只做聆听与反应、不张嘴。'
-            : `口播台词由「${dlgSpeakerNm}」${cast.length || shotTemps.length ? '说出' : '画外说出（本镜不出镜）'}：${dlgPure}。`)
+            : `口播台词由「${dlgSpeakerNm}」${cast.length ? '说出' : '画外说出（本镜不出镜）'}：${dlgPure}。`)
           : `旁白口播：${dlgPure}。`)
         : '本镜无口播。';
       const dir = [];
