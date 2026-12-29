@@ -102,7 +102,7 @@ function promptFor(s) {
   let text = base || API.shotVideoPrompt(doc, s, true);
   /* 引用标记与实际下发严格一致：先剥离旧的 @图片N / @音频N 说明行与裸标记
    * （用户可能复制了第六步聚合预览中的旧引用，或模型上限 / 试音样本已变化），再按当前计划重新注入。 */
-  text = text.split('\n').filter(line => !/^\s*@(?:图片|音频)\d+\s*是/.test(line)).join('\n');
+  text = text.split('\n').filter(line => !/^\s*@(?:图片|音频)\d+\s*是/.test(line) && !/^\s*【参考音频】/.test(line)).join('\n');
   text = text.replace(/@(?:图片|音频)\d+/g, '').replace(/[ \t]{2,}/g, ' ').replace(/^\n+/, '').trim();
   /* 第六步手写的整镜提示词 / 历史聚合文本没有新的声线绑定与分段出镜标注：补独立行，
    * 保证多角色逐人音色、说话人切换约束与逐段出镜角色不被长度压缩丢掉，也不改写用户原文。 */
@@ -116,11 +116,14 @@ function promptFor(s) {
   }
   /* 旧 v2 厂商靠提示词里的 @图片N / @音频N 标记绑定混装数组顺序；分类参考数组协议
    * 用 reference_images / reference_videos / reference_audios 表达素材，不认 @标记，
-   * 注入只会污染画面描述文本，故该协议下只剥离历史标记、不再注入。 */
+   * 注入 @标记只会污染画面描述文本，故该协议下只剥离历史标记、不再注入 @标记；
+   * 但音频仍须绑定角色：补独立【参考音频】行，按数组顺序写明「第N条=哪个角色」，
+   * 与 reference_audios 实际下发顺序严格一致，避免多角色混配时模型把声线安错人。 */
   const refProf = Core.videoProfileForModel(shotModel(s));
   const injectRefMarks = !(refProf && refProf.protocol === 'ref-arrays');
   const auds = audiosFor(s);
   if (injectRefMarks && auds.length) text = auds.map((it, i) => '@音频' + (i + 1) + ' 是' + it.label).join('，') + '。\n' + text;
+  if (!injectRefMarks && auds.length) text = '【参考音频】参考音频按数组顺序绑定角色：' + auds.map((it, i) => '第' + (i + 1) + '条：' + it.label).join('；') + '。未列出的角色按【声线绑定】的文字声线发声，不要套用参考音频。\n' + text;
   const refs = Core.videoRefPlan(doc, s);
   if (injectRefMarks && refs.length) text = refs.map((it, i) => '@图片' + (i + 1) + ' 是' + it.label).join('，') + '。\n' + text;
   return text;

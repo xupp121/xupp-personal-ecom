@@ -346,13 +346,13 @@ const API = {
       if (r.text.length <= max) return r;
     }
     /* 极端场景：固定块本身就接近上限，仅保留首拍 + 核心约束并裁到上限。
-     * 头部硬截断会砍掉靠后的【声线绑定】行，单独抽出重注入（与 guardPromptLength 非节拍兜底同一口径）；
+     * 头部硬截断会砍掉靠后的【声线绑定】/【参考音频】行，单独抽出重注入（与 guardPromptLength 非节拍兜底同一口径）；
      * @图片N/@音频N 说明行在最前，一般不会被截，但重排前也一并抽出锁到最前，保证编号与实际下发顺序不漂移。 */
     const last = build(1, true);
     if (last.text.length <= max) return last;
     const tailLines = last.text.split('\n');
     const refText = tailLines.filter(l => /^@(图片|音频)\d+/.test(l)).join('\n');
-    const lockText = tailLines.filter(l => /^【(声线绑定|分段出镜)】/.test(l)).join('\n');
+    const lockText = tailLines.filter(l => /^【(声线绑定|分段出镜|参考音频)】/.test(l)).join('\n');
     const negIdx = last.text.lastIndexOf('负面约束：');
     const neg = negIdx > 0 ? last.text.slice(negIdx) : '';
     let head = negIdx > 0 ? last.text.slice(0, negIdx) : last.text;
@@ -428,12 +428,12 @@ const API = {
       return finish('');
     }
     /* 非节拍镜头兜底：按句边界截断正文，完整保留音色锚点、角色锁定行与尾部负面约束。
-     * 【声线绑定】/【分段出镜】行位置靠后，头部截断会砍掉，必须单独抽出并注入，
+     * 【声线绑定】/【分段出镜】/【参考音频】行位置靠后，头部截断会砍掉，必须单独抽出并注入，
      * 否则压缩后多角色无逐人声线依据、无逐段出镜依据。 */
     const anchorLine = anchor0 ? '【配乐锚点】Global Sonic Anchor: ' + anchor0 + '；' + avoid0 + '；purely instrumental, no vocals, no singing, no lyrics, no spoken word。' : '';
     const lines = text.split('\n');
     const refText = lines.filter(l => /^@(图片|音频)\d+/.test(l)).join('\n');
-    const lockText = lines.filter(l => /^【(声线绑定|分段出镜)】/.test(l)).join('\n');
+    const lockText = lines.filter(l => /^【(声线绑定|分段出镜|参考音频)】/.test(l)).join('\n');
     const ni = text.lastIndexOf('负面约束：');
     const neg = ni > 0 ? text.slice(ni) : '';
     let head = ni > 0 ? text.slice(0, ni) : text;
