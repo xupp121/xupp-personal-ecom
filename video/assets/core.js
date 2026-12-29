@@ -1245,10 +1245,10 @@ const Core = {
       return null;
     }
   },
-  /* 口播字数是语速红线（≤4.5 字/秒）的依据：先剔除「角色名：」说话人标注与引号，再剔标点。
-   * 传 doc 时只剔除项目真实角色名，避免误删台词里的「注意：」等普通冒号短语；未传 doc 时退化为通用标注剔除。 */
+  /* 口播字数是语速红线（≤4.5 字/秒）的依据：只算实际说出口的台词——先剔除（）/() 舞台提示/旁白描述，
+   * 再剔除「角色名：」说话人标注与引号，最后剔标点。传 doc 时只剔除项目真实角色名，避免误删台词里的「注意：」等普通冒号短语；未传 doc 时退化为通用标注剔除。 */
   speechChars(s, doc) {
-    let t = String(s || '').replace(/[「」『』]/g, '');
+    let t = String(s || '').replace(/（[^）]*）|\([^)]*\)/g, '').replace(/[「」『』]/g, '');
     const names = (doc && Array.isArray(doc.characters) ? doc.characters : [])
       .filter(c => c && String(c.name || '').trim())
       .map(c => String(c.name).trim())
@@ -1269,6 +1269,20 @@ const Core = {
     const quoted = t.match(/「[^」]*」/g);
     if (quoted && quoted.length) return quoted.map(x => x.slice(1, -1)).join(' ');
     return t.split(/\r?\n/).map(line => line.replace(/^\s*(角色[A-Za-z一二三四五六七八九十\d]+|旁白|主播|[\u4e00-\u9fa5A-Za-z·]{1,8})\s*[：:]\s*/, '')).join('\n');
+  },
+  /* 剧本主角人数（口播形式选择已移除，人数自动识别）：优先数正文行首说话人标注（真实姓名 / 旧 角色A/B/C，路人/旁白不计），
+   * 其次取剧本附录 characters 数；无剧本时回退旧 format 字段（老项目兼容），默认 1。不封顶，按剧本实际说话人数（角色位字母 A–Z 顺延）。供选角推荐 / 导演审查使用 */
+  scriptPeople(doc) {
+    const labels = new Set();
+    String((doc.script && doc.script.text) || '').split(/\r?\n/).forEach(line => {
+      const m = line.match(/^\s*([一-龥A-Za-z·]{1,8})\s*[：:]/);
+      if (m && !/^路人/.test(m[1]) && !/^(旁白|主播|解说|画外音)$/.test(m[1])) labels.add(m[1]);
+    });
+    if (labels.size) return labels.size;
+    const brief = doc.script && doc.script.brief;
+    if (brief && Array.isArray(brief.characters) && brief.characters.length) return brief.characters.length;
+    const f = doc.script && doc.script.format;
+    return f === 'duo' ? 2 : f === 'trio' ? 3 : 1;
   },
   /* 错误日志：alien:errlog（上限 50 条），本机诊断数据，不上传云端（避免云端故障→写日志→再写云端 的死循环） */
   logError(scope, message, extra) {
@@ -1551,7 +1565,7 @@ const Core = {
     return {
       schemaVersion: 1, id: this.newId(), name: basics.name || '未命名项目',
       status: 'draft', archived: false, createdAt: now, updatedAt: now,
-      basics: { ratio: basics.ratio || '9:16', platform: basics.platform || '视频号', style: basics.style || this.styles()[0] || '写实', videoMode: ['process', 'knowledge'].includes(basics.videoMode) ? basics.videoMode : 'character', sellingPoints: basics.sellingPoints || '', durationTarget: Number(basics.durationTarget) || 30, productName: basics.productName || '', topic: basics.topic || '', audience: basics.audience || '', positioning: basics.positioning || '', ideaCount: Math.min(20, Math.max(1, Math.round(Number(basics.ideaCount) || 5))), shotCount: scn >= scr.min && scn <= scr.max ? scn : scr.def, segMax: this.segMax({ basics: { segMax: basics.segMax } }) },
+      basics: { ratio: basics.ratio || '9:16', platform: basics.platform || '视频号', style: basics.style || this.styles()[0] || '写实', videoMode: ['process', 'knowledge'].includes(basics.videoMode) ? basics.videoMode : 'character', sellingPoints: basics.sellingPoints || '', durationTarget: Number(basics.durationTarget) || 30, productName: basics.productName || '', topic: basics.topic || '', audience: basics.audience || '', positioning: basics.positioning || '', ideaCount: Math.min(20, Math.max(1, Math.round(Number(basics.ideaCount) || 5))), targetChars: Math.max(0, Math.round(Number(basics.targetChars !== undefined ? basics.targetChars : basics.minChars) || 0)), shotCount: scn >= scr.min && scn <= scr.max ? scn : scr.def, segMax: this.segMax({ basics: { segMax: basics.segMax } }) },
       idea: null, ideas: [],
       charRecos: [],
       operation: null, audit: null,
@@ -2311,12 +2325,13 @@ const Core = {
   setIdeas(doc, ideas) { doc.ideas = Array.isArray(ideas) ? ideas.slice(0, 20) : []; return this.save(doc); },
   setIdea(doc, idea) { doc.idea = idea || null; return this.save(doc); },
   saveScriptBrief(doc, brief) { doc.script.brief = brief || null; return this.save(doc); },
-  /* 爆款复刻原文：随项目保存供反复复刻 / 换产品复用；只作结构参考，不进剧本正文 */
-  saveScriptHitRef(doc, text) { doc.script.hitReference = String(text || '').trim().slice(0, 5000); return this.save(doc); },
+  /* 爆款复刻原文：随项目保存供反复复刻 / 换产品复用；只作结构参考，不进剧本正文。
+   * 文案字数统一走第 1 步 basics.targetChars（按目标生成、允许 ±10% 浮动），旧的 hitMinChars 随保存清理 */
+  saveScriptHitRef(doc, text) { doc.script.hitReference = String(text || '').trim().slice(0, 5000); delete doc.script.hitMinChars; return this.save(doc); },
   /* AI 选角推荐结果（第三步角色建档），持久化便于重开页面继续采纳 */
   saveCharRecos(doc, list) { doc.charRecos = Array.isArray(list) ? list.slice(0, 30) : []; return this.save(doc); },
   /* 追加一批推荐：多次生成累积候选池；同名推荐以最新为准（原位更新），上限 30 条保留最新
-   * batch 为批次号（递增），供「按位添加」在每个角色位（slot A/B/C）只取最新一批候选 */
+   * batch 为批次号（递增），供「按位添加」在每个角色位（slot 字母按说话人顺序）只取最新一批候选 */
   addCharRecos(doc, list) {
     const cur = Array.isArray(doc.charRecos) ? doc.charRecos : [];
     const nextBatch = cur.reduce((m, r) => Math.max(m, Number(r.batch) || 0), 0) + 1;
@@ -2396,7 +2411,7 @@ const Core = {
   /* 从全局角色库导入为项目角色（独立副本，库与项目互不影响）：
    * targetId 空 = 追加到列表末尾（首卡为空白占位时直接填充，与 AI 推荐采纳一致）；
    * targetId 传值 = 原位替换该角色（保留 id 与角色位，镜头出场 / 说话人引用不断）。
-   * 剧本说话人 角色A/B/C 按角色列表顺序对应，导入到哪个角色位由用户在导入弹窗显式选择。
+   * 剧本说话人按角色列表顺序对应（第 1 个 = 第 1 位说话人），导入到哪个角色位由用户在导入弹窗显式选择。
    * 档案 + 音色 + 参考图全部复制；库图已是 R2 永久链接直接复用（三视图命名 → sheet 视角，其余 → front）；
    * 替换时旧定妆图入清理队列（仍被库 / 其他项目引用的自动跳过）；下游失效规则与手动改档案 + 换定妆图一致。 */
   importCharLib(doc, lib, targetId) {

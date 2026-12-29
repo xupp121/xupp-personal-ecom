@@ -60,6 +60,7 @@
       <label class="block" data-name="platform-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="platform-label-text">投放平台</span><select id="f-platform" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="platform-select"></select></label>
       <label class="block" data-name="style-label"><span class="mb-1 flex items-center justify-between text-xs font-medium text-slate-600" data-name="style-label-text">视觉风格<a href="settings.html#prefs" class="font-normal text-sky-600 hover:underline" data-name="style-manage-link">管理风格</a></span><select id="f-style" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="style-select"></select><span id="style-hint" class="mt-1 block text-[11px] leading-4 text-slate-400" data-name="style-hint"></span></label>
       <label class="block" data-name="duration-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="duration-label-text">目标总时长（秒）</span><input id="f-duration" type="number" min="10" max="120" value="30" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="duration-input"></label>
+      <label class="block" data-name="targetchars-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="targetchars-label-text">文案字数（可选）</span><input id="f-target-chars" type="number" min="0" step="10" placeholder="如：120，留空不限制" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="targetchars-input"><span id="targetchars-hint" class="mt-1 block text-[11px] leading-4 text-slate-400" data-name="targetchars-hint"></span></label>
       <label class="block md:col-span-2" data-name="points-label"><span class="mb-1 flex items-center justify-between gap-2 text-xs font-medium text-slate-600"><span id="points-label-selling" data-name="points-label-text">核心卖点（供 AI 脚本使用）</span><span id="points-label-knowledge" class="hidden" data-name="points-label-knowledge">核心知识点（供 AI 科普脚本使用，如：误区纠正 / 原理拆解 / 冷知识）</span><button id="btn-points-ai" type="button" class="inline-flex shrink-0 items-center gap-1 rounded-md border border-violet-200 bg-violet-50 px-2 py-1 text-[11px] font-normal text-violet-600 hover:bg-violet-100" data-name="points-ai-btn"><i data-lucide="sparkles" class="h-3 w-3" data-name="points-ai-icon"></i><span id="points-ai-text" data-name="points-ai-text">AI 生成卖点</span></button></span><textarea id="f-points" rows="3" placeholder="如：便携 / 长续航 / 易清洗，主打办公室与差旅场景" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="points-input"></textarea></label>
       <div class="md:col-span-2 rounded-xl border border-slate-100 bg-slate-50/60 p-4" data-name="plan-block">
         <div class="mb-3 flex flex-wrap items-center gap-2" data-name="plan-header">
@@ -132,6 +133,8 @@ function init() {
     document.getElementById('f-name').value = doc.name;
     document.getElementById('f-product').value = doc.basics.productName || doc.product.name || '';
     document.getElementById('f-duration').value = doc.basics.durationTarget;
+    const tc = doc.basics.targetChars !== undefined ? doc.basics.targetChars : (doc.basics.minChars !== undefined ? doc.basics.minChars : doc.script.minChars); /* 兼容旧数据：曾存 basics.minChars / script.minChars */
+    document.getElementById('f-target-chars').value = Number(tc) > 0 ? String(Number(tc)) : '';
     document.getElementById('f-points').value = doc.basics.sellingPoints;
     document.getElementById('f-topic').value = doc.basics.topic || '';
     document.getElementById('f-audience').value = doc.basics.audience || '';
@@ -143,6 +146,7 @@ function init() {
     UI.stepper(doc, 1);
   }
   styleHint();
+  targetCharsHint();
 }
 /* 视频模式：radio 取值 + 卡片高亮与流程提示（科普流量隐藏产品名、卖点标签切换为知识点） */
 function modeValue() { return document.getElementById('f-mode-process').checked ? 'process' : document.getElementById('f-mode-knowledge').checked ? 'knowledge' : 'character'; }
@@ -182,6 +186,7 @@ function collect() {
     videoMode: modeValue(),
     ratio: document.getElementById('f-ratio').value, platform: document.getElementById('f-platform').value,
     style: document.getElementById('f-style').value, durationTarget, shotCount,
+    targetChars: Math.max(0, Math.round(Number(document.getElementById('f-target-chars').value) || 0)),
     sellingPoints: document.getElementById('f-points').value.trim(),
     topic: document.getElementById('f-topic').value.trim(), audience: document.getElementById('f-audience').value.trim(), positioning: document.getElementById('f-positioning').value.trim(),
     ideaCount: Core.clamp(Math.round(Number(document.getElementById('f-idea-count').value) || 5), 1, 20)
@@ -196,6 +201,20 @@ function styleHint() {
   el.textContent = desc ? '风格明细：' + (desc.length > 80 ? desc.slice(0, 80) + '…' : desc) : '该风格未填明细提示词，AI 仅按名称自由理解；可到「管理风格」补充';
 }
 document.getElementById('f-style').addEventListener('change', styleHint);
+/* 文案字数目标提示：随目标时长联动（4.5 字/秒估算）；填值显示 ±10% 浮动区间，超时长容量仅琥珀提醒，不拦截生成 */
+function targetCharsHint() {
+  const dur = Core.clamp(Number(document.getElementById('f-duration').value) || 30, 10, 120);
+  const max = Math.floor(dur * 4.5);
+  const n = Math.round(Number(document.getElementById('f-target-chars').value) || 0);
+  const el = document.getElementById('targetchars-hint');
+  if (n > max) el.textContent = '目标 ' + n + ' 字，允许上下浮动 10%（' + Math.round(n * 0.9) + '-' + Math.round(n * 1.1) + ' 字）· 超过时长容量 ' + max + ' 字（时长 × 4.5 字/秒），口播可能念不完';
+  else if (n > 0) el.textContent = '目标 ' + n + ' 字，允许上下浮动 10%（' + Math.round(n * 0.9) + '-' + Math.round(n * 1.1) + ' 字）';
+  else el.textContent = '留空不限制，按目标时长自动控制 · 上限 ' + max + ' 字（时长 × 4.5 字/秒）';
+  el.classList.toggle('text-amber-600', n > max);
+  el.classList.toggle('text-slate-400', n <= max);
+}
+document.getElementById('f-duration').addEventListener('input', targetCharsHint);
+document.getElementById('f-target-chars').addEventListener('input', targetCharsHint);
 async function persist(goNext, targetHref) {
   try {
     /* 归档只读：查看/跳转不写库（点 tab 只是浏览，不该弹「已归档」错误）；仅主动存草稿时提示 */

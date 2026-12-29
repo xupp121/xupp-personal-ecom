@@ -717,11 +717,14 @@ const API = {
       throw e;
     }
   },
-  /* AI 输出 JSON 自动修复：字符串值内未转义的英文双引号 / 裸控制字符 / 尾逗号（模型常见瑕疵）。
-   * 仅在字符串内转义「非结构性」引号（其后跳过空白不是 , : } ] 的引号视为正文引号），尾逗号仅在字符串外移除，
+  /* AI 输出 JSON 自动修复：字符串值内未转义的英文双引号 / 裸控制字符 / 尾逗号 / 值内嵌套键（模型常见瑕疵）。
+   * 用容器栈区分键/值字符串：键字符串后跟冒号属正常收尾；值字符串后跟冒号是模型把正文写成了嵌套键
+   * （如 "details":"…；鞋子及配饰":"118"），遇 ":" 序列并入正文为中文冒号（→ …鞋子及配饰：118），信息不丢；
+   * 其余「非结构性」引号（其后跳过空白不是 , } ] 的）视为正文引号转义，尾逗号仅在字符串外移除，
    * 对合法 JSON 恒等返回，不会破坏正常内容 */
   repairJSON(s) {
-    let out = '', inStr = false;
+    let out = '', inStr = false, isKey = false, last = '';
+    const stack = []; // 容器栈：'{' 对象 / '[' 数组，用于判定当前字符串是键还是值
     for (let i = 0; i < s.length; i++) {
       const ch = s[i];
       if (inStr) {
@@ -729,18 +732,26 @@ const API = {
         if (ch === '"') {
           let j = i + 1; while (j < s.length && /\s/.test(s[j])) j++;
           const next = s[j];
-          if (next === undefined || ',:}]'.includes(next)) { out += ch; inStr = false; } // 真正的收尾引号
-          else out += '\\"'; // 正文内引号 → 转义
-          continue;
+          if (next === undefined || ',}]'.includes(next)) { out += ch; inStr = false; last = '"'; continue; } // 真正的收尾引号
+          if (next === ':' && isKey) { out += ch; inStr = false; last = '"'; continue; } // 键的正常收尾
+          if (next === ':') {
+            let k = j + 1; while (k < s.length && /\s/.test(s[k])) k++;
+            if (s[k] === '"') { out += '：'; i = k; continue; } // 值内嵌套键 X":"Y → 并入正文 X：Y
+            out += '\\"'; continue; // 值后孤立冒号：按正文引号转义
+          }
+          out += '\\"'; continue; // 正文内引号 → 转义
         }
         if (ch === '\n') { out += '\\n'; continue; }
         if (ch === '\r') { out += '\\r'; continue; }
         if (ch === '\t') { out += '\\t'; continue; }
         out += ch; continue;
       }
-      if (ch === ',') { let j = i + 1; while (j < s.length && /\s/.test(s[j])) j++; if (s[j] === '}' || s[j] === ']') continue; } // 去尾逗号
+      if (ch === ',') { let j = i + 1; while (j < s.length && /\s/.test(s[j])) j++; if (s[j] === '}' || s[j] === ']') continue; out += ch; last = ','; continue; } // 去尾逗号
+      if (ch === '{' || ch === '[') { stack.push(ch); out += ch; last = ch; continue; }
+      if (ch === '}' || ch === ']') { stack.pop(); out += ch; last = ch; continue; }
+      if (ch === '"') { inStr = true; isKey = stack[stack.length - 1] === '{' && (last === '{' || last === ','); out += ch; continue; }
       out += ch;
-      if (ch === '"') inStr = true;
+      if (!/\s/.test(ch)) last = ch;
     }
     return out;
   },
@@ -764,7 +775,7 @@ const API = {
     const m = s.match(/\[[\s\S]*\]/);
     if (m) {
       try { return JSON.parse(m[0]); } catch (e) { /* 解析失败先尝试自动修复 */ }
-      try { const obj = JSON.parse(this.repairJSON(m[0])); Core.logError('JSON解析', 'JSON 数组经自动修复后解析成功（修复未转义引号/控制字符/尾逗号）', m[0].slice(0, 200)); return obj; } catch (e) { /* 修复仍失败走截断抢救 */ }
+      try { const obj = JSON.parse(this.repairJSON(m[0])); Core.logError('JSON解析', 'JSON 数组经自动修复后解析成功（修复未转义引号/控制字符/尾逗号/值内嵌套键）', m[0].slice(0, 200)); return obj; } catch (e) { /* 修复仍失败走截断抢救 */ }
     }
     const salvaged = this.salvageJSONArray(s.slice(start));
     if (salvaged.length) {
@@ -884,18 +895,29 @@ ${voiceReq}voice 为 40-80 字音色明细（年龄段/音质/语速/语气/呼�
     }
     return out.slice(0, n);
   },
+  /* 文案字数目标（第 1 步项目基础「文案字数」，doc.basics.targetChars；旧数据 basics.minChars / script.minChars 自动兼容）：
+   * 0/留空不限制；不做拦截，目标超过时长容量也按用户目标生成，时长由用户自行把控 */
+  scriptTargetChars(doc) {
+    const b = doc.basics || {}, s = doc.script || {};
+    const raw = b.targetChars !== undefined ? b.targetChars : (b.minChars !== undefined ? b.minChars : s.minChars);
+    return Math.max(0, Math.round(Number(raw) || 0));
+  },
+  /* 字数要求（只算实际说出口的台词，不含（）舞台提示与说话人姓名）：填了目标 → 按目标 ±10% 浮动；留空 → 按时长上限（4.5 字/秒） */
+  scriptCharsReq(doc, maxChars, noun) {
+    const n = this.scriptTargetChars(doc);
+    if (!n) return `全文${noun}不超过 ${maxChars} 字（只统计实际说出口的台词正文：不含（）内舞台提示/动作描述、说话人姓名与标点，语速≤4.5字/秒）`;
+    const lo = Math.round(n * 0.9), hi = Math.round(n * 1.1);
+    return `全文${noun}以 ${n} 字为目标（只统计实际说出口的台词正文：不含（）内舞台提示/动作描述、说话人姓名与标点），允许上下浮动 10%（${lo}-${hi} 字），靠情节与内容细节自然达成，禁止注水重复`;
+  },
   /* 模块二：专业短视频剧本生成（资深编剧兼导演 skill）
-   * 口播正文进 script 字段供下游拆分/合规使用；其余设定进附录。人物数量由口播形式（单人/双人/三人）决定 */
+ * 口播正文进 script 字段供下游拆分/合规使用；其余设定进附录。主角人数由 AI 按剧情决定（人数不限，路人另计），下游按剧本说话人自动识别 */
   screenplayPrompt(doc) {
     if (Core.isProcess(doc)) return this.processScreenplayPrompt(doc);
     if (Core.isKnowledge(doc)) return this.knowledgeScreenplayPrompt(doc);
     const b = doc.basics;
     const idea = doc.idea;
-    const people = doc.script.format === 'duo' ? 2 : doc.script.format === 'trio' ? 3 : 1;
     const maxChars = Math.floor((b.durationTarget || 30) * 4.5);
-    const formReq = people > 1
-      ? `${people} 人对话，角色用 ${people === 2 ? '角色A、角色B' : '角色A、角色B、角色C'} 指代，每句台词前标注说话人（如「角色A：」），对话自然口语化、有来有回，共同推进剧情与卖点，不要写成独白。`
-      : '单人口播。';
+    const formReq = '主角人数由你按剧情需要决定（人数不限，路人另计），为每个角色随机生成一个真实自然的中文姓名（符合年龄身份，如「李秀兰」「陈国栋」，禁止用「角色A/角色B」这类代号），每句台词前标注「姓名：」，姓名与 characters 数组一致；多人对话自然口语化、有来有回，共同推进剧情与卖点，不要写成独白。';
     const ideaReq = idea
       ? `【已选定选题】「${idea.title}」。核心看点：${idea.highlight || '—'}；开场钩子：${idea.hook || '—'}；主要冲突：${idea.conflict || '—'}；结尾回报：${idea.ending || '—'}。剧本必须落实该选题的钩子、冲突与结尾设计。`
       : '';
@@ -906,7 +928,7 @@ ${voiceReq}voice 为 40-80 字音色明细（年龄段/音质/语速/语气/呼�
      * 事实与卖点为最高优先级，选题创意与事实冲突时改选题呈现、不改事实 */
     const factsReq = `【产品事实（最高优先级）】产品：${b.productName || doc.product.name || '待定'}；用户提供的事实与卖点：${b.sellingPoints || '未提供'}。产品的外观、质地、成分、工艺、用法与真假鉴别等一切事实性描述只能来自用户提供的事实与卖点，严禁编造产品知识或民间鉴别方法；未提供相关事实时，不得设计以产品真伪/优劣鉴别为核心冲突的剧情。选题创意与产品事实冲突时，以产品事实为准调整选题呈现（保留钩子与冲突结构，替换错误事实）。`;
     return `你现在是一名拥有丰富商业短片、电影短片和短剧经验的资深编剧兼导演。请根据以下信息创作一份完整的短视频剧本，保证剧本具有画面感，能够被导演直接理解，也能够被 AI 视频模型执行。
-【基本信息】题材：${b.topic || b.productName || '带货短视频'}；故事主题：${idea ? idea.title : (b.sellingPoints || b.productName || '待定')};视频时长：${b.durationTarget || 30} 秒；视频比例：${b.ratio}；视觉风格：${Core.stylePrompt(b.style)}；目标用户：${b.audience || '未提供'}；人物数量：${people} 人；故事场景：未限定，请合理设计。
+【基本信息】题材：${b.topic || b.productName || '带货短视频'}；故事主题：${idea ? idea.title : (b.sellingPoints || b.productName || '待定')};视频时长：${b.durationTarget || 30} 秒；视频比例：${b.ratio}；视觉风格：${Core.stylePrompt(b.style)}；目标用户：${b.audience || '未提供'}；人物数量：由你按剧情决定（人数不限，路人另计）；故事场景：未限定，请合理设计。
 ${ideaReq}
 ${factsReq}
 【剧本创作要求】
@@ -914,10 +936,11 @@ ${factsReq}
 二、中间发展：必须有明确的故事目标；人物必须有行动；必须出现矛盾或阻碍；冲突必须逐步升级；每一段都要推动故事发展。
 三、高潮设计：设计最重要的情绪爆发点，可使用反转、揭露真相、人物对抗或意外事件；高潮必须有前面的剧情铺垫。
 四、结尾设计：给观众明确的情绪回报；可以留下悬念或设置下一集的故事引子；不允许毫无意义地强行断尾。
+【剧本格式（严格遵守）】script 正文只由两种行组成：① 舞台提示行——场景/动作/表情描述用中文圆括号（）包裹、独立成行，不属于台词；② 台词行——「姓名：台词」，路人用「路人A：」「路人B：」「路人C：」。字数只统计台词行的台词正文。
 ${shortReq}
-口播形式：${formReq}${spokenDensityReq(b.durationTarget, '口播')}全文口播字数不超过 ${maxChars} 字（语速≤4.5字/秒）；避免广告法极限词与医疗功效宣称。
+口播形式：${formReq}${this.scriptTargetChars(doc) ? '' : spokenDensityReq(b.durationTarget, '口播')}${this.scriptCharsReq(doc, maxChars, '口播')}；避免广告法极限词与医疗功效宣称。
 【临时路人（可选）】剧情需要路人/顾客等次要人物开口时（如路人过来买东西、搭话），台词用「路人：」或「路人A：」「路人B：」标注，同一人全片用同一标识；路人不计入人物数量、不进 characters 数组（characters 只列主角），在 scenes 与动作提示里写明路人的性别、年龄段与外形要点；路人台词简短（每人不超过 2 句），不抢主角戏份。
-只输出 JSON 对象，格式 {"title":"剧本名称","theme":"故事核心主题","logline":"故事一句话简介","characters":[{"name":"角色名","desc":"人物设定"}],"scenes":["场景设定"],"script":"完整口播/对白正文，对话形式每句前标注说话人，只含可口播的台词与必要动作提示","actions":["关键动作"],"sound":["音效和背景音乐建议"],"endingHook":"结尾悬念或互动设计"}，${JSON_SAFE}不要其他文字。`;
+只输出 JSON 对象，格式 {"title":"剧本名称","theme":"故事核心主题","logline":"故事一句话简介","characters":[{"name":"角色名","desc":"人物设定"}],"scenes":["场景设定"],"script":"完整剧本正文：（）舞台提示独立成行＋「姓名：台词」行（路人用路人A/B/C），只含台词与必要舞台提示","actions":["关键动作"],"sound":["音效和背景音乐建议"],"endingHook":"结尾悬念或互动设计"}，${JSON_SAFE}不要其他文字。`;
   },
   /* 爆款复刻（独立入口）：拆用户提供的爆款原文结构（钩子/冲突/节奏/反转/句式），换产品事实与人设后全新重写。
    * 输出 JSON 结构与 screenplayPrompt 一致，合规扫描/附录/分镜/路人机制全部复用；原文存 doc.script.hitReference */
@@ -925,11 +948,12 @@ ${shortReq}
     const b = doc.basics;
     const process = Core.isProcess(doc);
     const knowledge = Core.isKnowledge(doc);
-    const people = doc.script.format === 'duo' ? 2 : doc.script.format === 'trio' ? 3 : 1;
     const maxChars = Math.floor((b.durationTarget || 30) * 4.5);
     const formReq = process ? '纯旁白（无人出镜，允许手部操作，无说话人标注），characters 必须为空数组。'
-      : people > 1 ? `${people} 人对话，角色用 ${people === 2 ? '角色A、角色B' : '角色A、角色B、角色C'} 指代，每句台词前标注说话人（如「角色A：」），对话自然口语化、有来有回，不要写成独白。`
-        : '单人口播。';
+      : '主角人数由你按剧情需要决定（人数不限，路人另计），为每个角色随机生成一个真实自然的中文姓名（符合年龄身份，如「李秀兰」「陈国栋」，禁止用「角色A/角色B」这类代号），每句台词前标注「姓名：」，姓名与 characters 数组一致；多人对话自然口语化、有来有回，不要写成独白。';
+    const fmtReq = process
+      ? '【剧本格式】script 为纯旁白正文，无说话人标注；动作/画面描述用中文圆括号（）包裹独立成行，字数只统计旁白正文。'
+      : '【剧本格式（严格遵守）】script 正文只由两种行组成：① 舞台提示行——场景/动作/表情描述用中文圆括号（）包裹、独立成行，不属于台词；② 台词行——「姓名：台词」，路人用「路人A：」「路人B：」「路人C：」。字数只统计台词行的台词正文。';
     const factsReq = knowledge
       ? `【知识事实（最高优先级）】科普主题：${b.topic || b.productName || '待定'}；核心知识点：${b.sellingPoints || '未提供，围绕主题合理设计'}。知识点必须真实可靠，严禁把爆款原文里的事实、数据、结论带入新剧本，不编造事实与数据，不加入带货话术与商品植入。`
       : `【产品事实（最高优先级）】产品：${b.productName || doc.product.name || '待定'}；用户提供的事实与卖点：${b.sellingPoints || '未提供'}。产品的外观、质地、成分、工艺、用法与真假鉴别等一切事实性描述只能来自这里，严禁编造产品知识，严禁把爆款原文里的产品事实/成分/功效/鉴别知识带入新剧本；原文冲突依赖特定产品事实时，用新产品真实卖点构造同构冲突。`;
@@ -939,11 +963,12 @@ ${shortReq}
 一、拆原文骨架：前 3 秒钩子类型、冲突/悬念机制、节奏与节拍密度、反转/高潮位置、情绪曲线、句式风格（反问/排比/口头禅/语气）、结尾互动设计。
 二、保骨架：新剧本逐项对应上述结构——钩子类型、冲突机制、反转位置、情绪曲线、句式风格与结尾设计必须与原文同构，节奏节拍对齐目标时长。
 三、换血肉：产品、事实、人设、场景与全部台词换成下方新项目内容；人物关系可同构但身份背景重新设计。
+${fmtReq}
 【防照抄红线】台词必须全部重写，严禁照搬原文：新剧本任何一句与原文连续相同不得超过 10 个字（产品名等专有名词除外）；只允许结构与风格同构，文字必须全新。
 ${factsReq}
-【基本信息】时长 ${b.durationTarget || 30} 秒；画幅 ${b.ratio}；视觉风格 ${Core.stylePrompt(b.style)}；目标用户 ${b.audience || '未提供'}；人物数量 ${process ? 0 : people} 人。
-口播形式：${formReq}${spokenDensityReq(b.durationTarget, process ? '旁白' : '口播')}全文口播字数不超过 ${maxChars} 字（语速≤4.5字/秒）；避免广告法极限词与医疗功效宣称。${tempReq}
-只输出 JSON 对象，格式 {"title":"剧本名称","theme":"故事核心主题","logline":"故事一句话简介","characters":[${process ? '' : '{"name":"角色名","desc":"人物设定"}'}],"scenes":["场景设定"],"script":"完整口播/对白正文，对话形式每句前标注说话人，只含可口播的台词与必要动作提示","actions":["关键动作"],"sound":["音效和背景音乐建议"],"endingHook":"结尾悬念或互动设计"}，${JSON_SAFE}不要其他文字。
+【基本信息】时长 ${b.durationTarget || 30} 秒；画幅 ${b.ratio}；视觉风格 ${Core.stylePrompt(b.style)}；目标用户 ${b.audience || '未提供'}；人物数量 ${process ? '0（纯旁白）' : '由你按剧情决定（人数不限，路人另计）'}。
+口播形式：${formReq}${this.scriptTargetChars(doc) ? '' : spokenDensityReq(b.durationTarget, process ? '旁白' : '口播')}${this.scriptCharsReq(doc, maxChars, process ? '旁白' : '口播')}；避免广告法极限词与医疗功效宣称。${tempReq}
+只输出 JSON 对象，格式 {"title":"剧本名称","theme":"故事核心主题","logline":"故事一句话简介","characters":[${process ? '' : '{"name":"角色名","desc":"人物设定"}'}],"scenes":["场景设定"],"script":"完整剧本正文：（）舞台提示独立成行＋「姓名：台词」行（路人用路人A/B/C），只含台词与必要舞台提示","actions":["关键动作"],"sound":["音效和背景音乐建议"],"endingHook":"结尾悬念或互动设计"}，${JSON_SAFE}不要其他文字。
 【爆款原文（只拆结构，禁止照抄）】：\n${String(doc.script.hitReference || '').trim().slice(0, 3000)}`;
   },
   /* 商品过程模式剧本（源头工厂 / 工艺揭秘 skill）：无人出镜、纯旁白，原材料→制作过程→成品全流程叙事
@@ -969,7 +994,7 @@ ${ideaReq}
 五、成品展示：成品外观与产品参考图一致，呼应核心卖点。
 六、结尾：情绪回报 + 行动引导（关注 / 评论 / 下单提示），可留系列悬念。
 ${shortReq}
-旁白要求：口语化、自然、像懂行的朋友在介绍，不是念广告；${spokenDensityReq(b.durationTarget, '旁白')}全文旁白字数不超过 ${maxChars} 字（语速≤4.5字/秒）；避免广告法极限词与医疗功效宣称。
+旁白要求：口语化、自然、像懂行的朋友在介绍，不是念广告；${this.scriptTargetChars(doc) ? '' : spokenDensityReq(b.durationTarget, '旁白')}${this.scriptCharsReq(doc, maxChars, '旁白')}；避免广告法极限词与医疗功效宣称。
 只输出 JSON 对象，格式 {"title":"剧本名称","theme":"核心主题","logline":"一句话简介","characters":[],"scenes":["原材料场景","制作过程场景","成品展示场景"],"script":"完整旁白正文（无说话人标注，只含旁白台词）","actions":["关键工艺动作"],"sound":["音效和背景音乐建议"],"endingHook":"结尾悬念或互动设计"}，characters 必须为空数组，${JSON_SAFE}不要其他文字。`;
   },
   /* 科普流量模式剧本（知识博主 / 科普讲解 skill）：角色出镜讲科普做流量，不卖货
@@ -977,11 +1002,8 @@ ${shortReq}
   knowledgeScreenplayPrompt(doc) {
     const b = doc.basics;
     const idea = doc.idea;
-    const people = doc.script.format === 'duo' ? 2 : doc.script.format === 'trio' ? 3 : 1;
     const maxChars = Math.floor((b.durationTarget || 30) * 4.5);
-    const formReq = people > 1
-      ? `${people} 人对话科普，角色用 ${people === 2 ? '角色A、角色B' : '角色A、角色B、角色C'} 指代，每句台词前标注说话人（如「角色A：」），一问一答自然口语化：一人提出误区或疑问、一人讲清原理，层层递进，不要写成独白。`
-      : '单人出镜口播科普，像懂行的朋友面对面讲解。';
+    const formReq = '主角人数由你按剧情需要决定（人数不限，路人另计），为每个角色随机生成一个真实自然的中文姓名（符合年龄身份，禁止用「角色A/角色B」这类代号），每句台词前标注「姓名：」，姓名与 characters 数组一致；多人时一问一答自然口语化：一人提出误区或疑问、一人讲清原理，层层递进，单人时像懂行的朋友面对面讲解。';
     const ideaReq = idea
       ? `【已选定选题】「${idea.title}」。核心看点：${idea.highlight || '—'}；开场钩子：${idea.hook || '—'}；主要冲突：${idea.conflict || '—'}；结尾回报：${idea.ending || '—'}。剧本必须落实该选题的钩子与结尾设计。`
       : '';
@@ -989,7 +1011,7 @@ ${shortReq}
       ? `时长仅 ${b.durationTarget || 30} 秒，只讲透 1 个核心知识点，最多 2 个支撑细节，避免塞入过多概念。`
       : '';
     return `你现在是一名资深科普短视频编剧兼导演，擅长把专业知识讲得通俗、有趣、有画面感。请围绕主题「${b.topic || '待定科普主题'}」创作一条角色出镜的科普剧本，目标是完播、互动与涨粉，不卖货、不植入商品卖点。
-【基本信息】科普主题：${b.topic || '待定'}；核心知识点：${b.sellingPoints || '未提供，请围绕主题合理设计'}；视频时长：${b.durationTarget || 30} 秒；视频比例：${b.ratio}；视觉风格：${Core.stylePrompt(b.style)}；目标用户：${b.audience || '大众科普受众'}；人物数量：${people} 人；投放平台：${b.platform}；故事场景：未限定，请设计便于讲解与演示的具体场景。
+【基本信息】科普主题：${b.topic || '待定'}；核心知识点：${b.sellingPoints || '未提供，请围绕主题合理设计'}；视频时长：${b.durationTarget || 30} 秒；视频比例：${b.ratio}；视觉风格：${Core.stylePrompt(b.style)}；目标用户：${b.audience || '大众科普受众'}；人物数量：由你按剧情决定（人数不限，路人另计）；投放平台：${b.platform}；故事场景：未限定，请设计便于讲解与演示的具体场景。
 ${ideaReq}
 【叙事结构（必须按此推进）】
 一、前 3 秒钩子：用常见误区 / 反常识事实 / 悬念提问抓住注意力（如「你一直以为的 XX 其实是错的」），禁止长篇背景介绍。
@@ -997,10 +1019,11 @@ ${ideaReq}
 三、知识点递进讲解：由浅入深讲清原理，每个抽象概念配一个可见画面演示、类比或对比实验，讲解人必须有具体动作与演示对象，不能干站着念稿。
 四、真相揭示 / 恍然大悟点：给出明确结论，呼应开场钩子，让观众获得「原来如此」的获得感。
 五、结尾：一句话总结记忆点 + 互动引导（评论提问 / 关注看下期），可留系列悬念。
+【剧本格式（严格遵守）】script 正文只由两种行组成：① 舞台提示行——场景/动作/表情描述用中文圆括号（）包裹、独立成行，不属于台词；② 台词行——「姓名：台词」，路人用「路人A：」「路人B：」「路人C：」。字数只统计台词行的台词正文。
 ${shortReq}
 【准确性红线】知识点必须真实可靠，不编造事实、数据、实验结果与出处；不确定的内容不写；避免广告法极限词与医疗功效宣称。
-口播形式：${formReq}全文口播字数不超过 ${maxChars} 字（语速≤4.5字/秒）。
-只输出 JSON 对象，格式 {"title":"剧本名称","theme":"核心知识点主题","logline":"一句话简介","characters":[{"name":"角色名","desc":"人物设定"}],"scenes":["场景设定"],"script":"完整口播/对白正文，对话形式每句前标注说话人，只含可口播的台词与必要动作提示","actions":["关键演示动作"],"sound":["音效和背景音乐建议"],"endingHook":"结尾悬念或互动设计"}，${JSON_SAFE}不要其他文字。`;
+口播形式：${formReq}${this.scriptCharsReq(doc, maxChars, '口播')}。
+只输出 JSON 对象，格式 {"title":"剧本名称","theme":"核心知识点主题","logline":"一句话简介","characters":[{"name":"角色名","desc":"人物设定"}],"scenes":["场景设定"],"script":"完整剧本正文：（）舞台提示独立成行＋「姓名：台词」行（路人用路人A/B/C），只含台词与必要舞台提示","actions":["关键演示动作"],"sound":["音效和背景音乐建议"],"endingHook":"结尾悬念或互动设计"}，${JSON_SAFE}不要其他文字。`;
   },
   /* 模块三：资深导演剧本优化（故事逻辑 / 人物 / 节奏 / 视觉表达 / 商业传播五维审查）
    * 优化稿保留原有核心设定；重大剧情修改单独列入 majorChanges 等待人工确认 */
@@ -1008,9 +1031,9 @@ ${shortReq}
     const b = doc.basics;
     const process = Core.isProcess(doc);
     const knowledge = Core.isKnowledge(doc);
-    const people = doc.script.format === 'duo' ? 2 : doc.script.format === 'trio' ? 3 : 1;
+    const people = Core.scriptPeople(doc);
     const maxChars = Math.floor((b.durationTarget || 30) * 4.5);
-    const formReq = process ? '纯旁白（无人出镜，允许手部操作，无说话人标注）' : people > 1 ? `${people} 人对话，每句台词前用「角色A：/角色B：${people === 3 ? '/角色C：' : ''}」标注说话人` : '单人口播';
+    const formReq = process ? '纯旁白（无人出镜，允许手部操作，无说话人标注）' : people > 1 ? `${people} 人对话，每句台词前用「角色姓名：」标注说话人（姓名与原剧本一致，不得改名）` : '单人口播（角色姓名与原剧本一致）';
     const dim2 = process
       ? '二、过程叙事：原材料→制作过程→成品链路完整/工艺动作具体可拍/质检信任细节充分/成品外观与产品参考一致。'
       : knowledge
@@ -1032,7 +1055,7 @@ ${shortReq}
 ${factsReq}
 【审查维度】一、故事逻辑：完整性/行为合理/因果成立/逻辑漏洞/反转铺垫。${dim2}三、节奏设计：开头吸引力/拖沓情节/无效对白/冲突升级/高潮突出。四、视觉表达：无法视觉化的文字/用动作代替对白/值得记忆的画面/适合AI视频制作。${dim5}
 【特别要求】${specialReq}
-优化后剧本要求：${formReq}；${knowledge ? '' : spokenDensityReq(b.durationTarget, process ? '旁白' : '口播')}全文口播字数不超过 ${maxChars} 字（语速≤4.5字/秒）；前3秒钩子、冲突升级、结尾情绪回报；避免广告法极限词与医疗功效宣称；只含可口播台词与必要动作提示。
+优化后剧本要求：${formReq}；${this.scriptTargetChars(doc) || knowledge ? '' : spokenDensityReq(b.durationTarget, process ? '旁白' : '口播')}${this.scriptCharsReq(doc, maxChars, process ? '旁白' : '口播')}；前3秒钩子、冲突升级、结尾情绪回报；避免广告法极限词与医疗功效宣称；保留原剧本（）舞台提示行与「姓名：台词」行格式，只含可口播台词与必要舞台提示。
 只输出 JSON 对象，格式 {"problems":[{"issue":"问题","reason":"原因","suggestion":"优化建议"}],"optimizedScript":"优化后的完整剧本正文","changes":["原版与优化版的主要差异"],"majorChanges":["重大剧情修改（无则空数组）"],"opinion":"导演最终审核意见"}，${JSON_SAFE}不要其他文字。
 原剧本：\n${doc.script.text}`;
   },
@@ -1290,13 +1313,13 @@ ${compactReq}
     return lines.join('\n');
   },
   /* AI 选角推荐（选角导演 + 角色概念设计师 skill）：基于已选选题 + 剧本人物设定 + 口播人数推荐角色阵容
-   * 推荐数量与剧本说话人数一致（solo 1 / duo 2 / trio 3）；角色A/B/C 按顺序映射为真实姓名；外貌按视觉风格适配 */
+   * 推荐数量与剧本说话人数一致（按剧本自动识别，不限 3 人）；按剧本说话人顺序映射，姓名与剧本一致；外貌按视觉风格适配 */
   characterRecommendPrompt(doc, excludeNames) {
     const b = doc.basics;
     const knowledge = Core.isKnowledge(doc);
     const style = b.style || '写实';
     const realistic = style === '写实';
-    const people = doc.script.format === 'duo' ? 2 : doc.script.format === 'trio' ? 3 : 1;
+    const people = Core.scriptPeople(doc);
     const idea = doc.idea;
     const brief = doc.script.brief;
     const parts = [];
@@ -1308,8 +1331,8 @@ ${compactReq}
     }
     const context = parts.length ? parts.join('\n') : '（未提供选题与人物设定，请根据产品、卖点与题材合理设计）';
     const mapReq = people > 1
-      ? `剧本用 ${people === 2 ? '角色A、角色B' : '角色A、角色B、角色C'} 标注说话人，请按 A/B${people === 3 ? '/C' : ''} 顺序输出对应角色，姓名必须是符合剧情的真实姓名（不要叫「角色A」）；若剧本人物设定已给出姓名，优先沿用。`
-      : `剧本为单人口播，只推荐 1 个出镜${knowledge ? '科普讲解人' : '主播'}角色。`;
+      ? `剧本已用真实姓名标注说话人，请按剧本说话人出场顺序输出对应角色，姓名必须与剧本一致（剧本人物设定已给出姓名时严格沿用，不得改名）；若剧本仍用 角色A/角色B 等旧字母标注，按 A/B/C… 字母顺序对应并取真实姓名。`
+      : `剧本为单人口播，只推荐 1 个出镜${knowledge ? '科普讲解人' : '主播'}角色，姓名与剧本一致。`;
     const styleReq = realistic
       ? '真人写实电影风格，真实人体比例，普通真实人物，避免夸张造型与奇装异服。'
       : Core.stylePrompt(style) + '角色设定，严格遵循该风格的设计语言（允许非人类角色），视觉识别特征鲜明。';
@@ -1333,8 +1356,8 @@ ${compactReq}
 【项目信息】${infoLine}；时长：${b.durationTarget || 30} 秒；视觉风格：${Core.stylePrompt(style)}。
 【剧情上下文】\n${context}
 【推荐要求】
-1. 推荐 ${people} 个角色。${mapReq}每个候选必须带 slot 字段：对应剧本说话人 角色A/角色B/角色C 的字母（A/B/C），单人口播固定 "A"；同一批内每个角色位各一个候选。
-2. 外貌必须具体、可视化、可稳定生成三视图：年龄段、发型发色、五官脸型、身高体型。details 必须按固定 7 项输出，中文分号分隔，顺序固定：身份：…；年龄：…岁；身高体型：…cm体型；发型：…；面部特征：…；服装：…；鞋子及配饰：…。每项 8-18 字抓重点（具体颜色/款式/材质），合计≤120 字，不写长篇小作文。示例：身份：美妆店店长；年龄：26岁；身高体型：165cm匀称；发型：棕色齐耳短发；面部特征：圆脸杏眼、肤色白皙；服装：亮黄色卫衣+白色T恤；鞋子及配饰：白色板鞋、圆框眼镜。
+1. 推荐 ${people} 个角色。${mapReq}每个候选必须带 slot 字段：对应剧本说话人出场顺序的字母（第1位=A、第2位=B，依此类推），单人口播固定 "A"；同一批内每个角色位各一个候选。
+2. 外貌必须具体、可视化、可稳定生成三视图：年龄段、发型发色、五官脸型、身高体型。details 必须按固定 7 项输出，中文分号分隔，顺序固定：身份：…；年龄：…岁；身高体型：…cm体型；发型：…；面部特征：…；服装：…；鞋子及配饰：…。每项 8-18 字抓重点（具体颜色/款式/材质），合计≤120 字，不写长篇小作文。details 是单个字符串值：7 项全部写在同一对英文双引号内，项名后只用中文冒号，字符串内严禁出现英文双引号或 "键":"值" 结构。示例：身份：美妆店店长；年龄：26岁；身高体型：165cm匀称；发型：棕色齐耳短发；面部特征：圆脸杏眼、肤色白皙；服装：亮黄色卫衣+白色T恤；鞋子及配饰：白色板鞋、圆框眼镜。
 3. ${styleReq}
 4. 多个角色之间外形差异明显（发型、服装颜色区分），避免同框混淆；性格气质与台词风格匹配。
 5. 每个角色说明推荐理由：为什么适合该选题、目标用户与${knowledge ? '科普讲解的可信度、专业感与亲和力' : '带货转化'}。

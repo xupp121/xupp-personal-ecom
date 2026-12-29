@@ -59,10 +59,10 @@
         <div id="reco-body" class="hidden min-w-0 border-t border-violet-100 px-4 pb-4 pt-3" data-name="reco-body">
           <div class="mb-1.5 flex flex-wrap items-center gap-1.5" data-name="reco-toolbar">
             <button id="btn-reco-regen" type="button" class="rounded-lg border border-violet-300 bg-violet-50 px-2.5 py-1 text-[11px] font-medium text-violet-700 hover:bg-violet-100" data-name="reco-regen-btn">再生成一批</button>
-            <button id="btn-reco-all" type="button" title="每个角色位（A/B/C）只采纳最新一批候选；已有采纳角色的位自动跳过" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] text-slate-600 hover:border-violet-300 hover:text-violet-700" data-name="reco-all-btn">按位添加</button>
+            <button id="btn-reco-all" type="button" title="每个角色位只采纳最新一批候选；已有采纳角色的位自动跳过" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] text-slate-600 hover:border-violet-300 hover:text-violet-700" data-name="reco-all-btn">按位添加</button>
             <button id="btn-reco-clear" type="button" class="rounded-lg px-2 py-1 text-[11px] text-slate-400 hover:text-rose-500" data-name="reco-clear-btn">清空</button>
           </div>
-          <p class="mb-2 text-[10px] leading-4 text-slate-400" data-name="reco-hint">按选题与剧本推荐，A/B/C 位对应剧本说话人；多次生成累积候选（同名以最新为准），「按位添加」每个角色位只取最新一批，同位旧候选标记为备选。</p>
+          <p class="mb-2 text-[10px] leading-4 text-slate-400" data-name="reco-hint">按选题与剧本推荐，角色位字母（A/B/C… 顺延）对应剧本说话人顺序；多次生成累积候选（同名以最新为准），「按位添加」每个角色位只取最新一批，同位旧候选标记为备选。</p>
           <div id="reco-list" class="flex flex-col gap-2" data-name="reco-list"></div>
         </div>
       </section>
@@ -176,8 +176,8 @@ function renderCharList() {
     const active = c.id === currentCharId;
     const imgOk = (c.refImages || []).some(i => /^https?:\/\//.test(i.url || ''));
     const badge = imgOk ? '<span class="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-700">就绪</span>' : '<span class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">缺定妆图</span>';
-    /* 角色位徽标：剧本说话人 角色A/B/C 按列表顺序对应（第 1 个 = 角色A），与第五步分镜清单顺序一致 */
-    const slot = ci < 3 ? '<span class="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600" title="按列表顺序对应剧本说话人：本角色 = 角色' + String.fromCharCode(65 + ci) + '">' + String.fromCharCode(65 + ci) + ' 位</span>' : '';
+    /* 角色位徽标：剧本说话人按列表顺序对应（第 1 个 = 第 1 位说话人），与第五步分镜清单顺序一致 */
+    const slot = ci < 26 ? '<span class="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600" title="按列表顺序对应剧本说话人：本角色 = 第' + (ci + 1) + '位说话人">' + String.fromCharCode(65 + ci) + ' 位</span>' : '';
     return '<div class="flex items-center gap-2 rounded-xl border px-3 py-2.5 ' + (active ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 bg-white') + '">' +
       '<button data-switch="' + c.id + '" class="flex-1 text-left"><div class="flex items-center gap-2">' + slot + badge + '<span class="text-sm font-medium text-slate-800 truncate">' + Core.esc(c.name || '未命名') + '</span>' +
       (c.locked ? '<span class="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-700">已锁定</span>' : '') + '</div>' +
@@ -404,8 +404,8 @@ document.getElementById('btn-add-char').onclick = () => {
   render(); UI.toast('已添加新角色', 'success');
 };
 
-/* ---------- 从角色库导入：角色位由用户显式选择（剧本说话人 角色A/B/C 按角色列表顺序对应） ---------- */
-function slotLetter(i) { return i < 3 ? String.fromCharCode(65 + i) : ''; }
+/* ---------- 从角色库导入：角色位由用户显式选择（剧本说话人按角色列表顺序对应） ---------- */
+function slotLetter(i) { return i < 26 ? String.fromCharCode(65 + i) : ''; }
 function isBlankChar(c) { return !!c && !c.name && !c.locked && !(c.refImages || []).length && !c.profile.appearance && !c.profile.personality && !(c.profile.details || ''); }
 function openImportLib() {
   flushSave();
@@ -414,11 +414,11 @@ function openImportLib() {
   const chars = doc.characters || [];
   const blank = chars.length === 1 && isBlankChar(chars[0]);
   const nextLetter = slotLetter(chars.length);
-  const opts = ['<option value="">' + (blank ? '填入空白角色卡（角色A 位）' : '追加为角色 ' + (chars.length + 1) + (nextLetter ? '（剧本 角色' + nextLetter + ' 说话人）' : '（无剧本说话人位，仅出镜）')) + '</option>']
-    .concat(chars.map((c, i) => '<option value="' + Core.esc(c.id) + '">替换 角色' + (i + 1) + '「' + Core.esc(c.name || '未命名') + '」' + (slotLetter(i) ? '（角色' + slotLetter(i) + ' 位' + (c.locked ? '，已锁定' : '') + '）' : '') + '</option>'));
+  const opts = ['<option value="">' + (blank ? '填入空白角色卡（A 位）' : '追加为角色 ' + (chars.length + 1) + (nextLetter ? '（剧本第 ' + (chars.length + 1) + ' 位说话人）' : '（无剧本说话人位，仅出镜）')) + '</option>']
+    .concat(chars.map((c, i) => '<option value="' + Core.esc(c.id) + '">替换 角色' + (i + 1) + '「' + Core.esc(c.name || '未命名') + '」' + (slotLetter(i) ? '（' + slotLetter(i) + ' 位' + (c.locked ? '，已锁定' : '') + '）' : '') + '</option>'));
   UI.modal(
     '<h3 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="imp-title"><i data-lucide="import" class="h-4 w-4 text-indigo-600" data-name="imp-title-icon"></i>从角色库导入</h3>' +
-    '<p class="mb-3 text-[11px] leading-4 text-slate-400" data-name="imp-hint">剧本用 角色A/B/C 标注说话人，<b>按角色列表顺序对应</b>（第 1 个 = 角色A，第 2 个 = 角色B…）。先选导入到哪个角色位，再点下方角色的「导入」；导入后是独立的项目副本，修改不影响库。替换会保留该角色的镜头引用，旧定妆图自动清理（库仍引用的不会删）。</p>' +
+    '<p class="mb-3 text-[11px] leading-4 text-slate-400" data-name="imp-hint">剧本说话人<b>按角色列表顺序对应</b>（第 1 个 = 第 1 位说话人，第 2 个 = 第 2 位…）。先选导入到哪个角色位，再点下方角色的「导入」；导入后是独立的项目副本，修改不影响库。替换会保留该角色的镜头引用，旧定妆图自动清理（库仍引用的不会删）。</p>' +
     '<div class="mb-3 flex flex-wrap items-center gap-2" data-name="imp-slot-row"><span class="shrink-0 text-xs font-medium text-slate-600" data-name="imp-slot-label">导入到</span><select id="imp-slot" class="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs focus:border-indigo-400 focus:outline-none" data-name="imp-slot-select">' + opts.join('') + '</select></div>' +
     '<input id="imp-kw" type="text" placeholder="搜索角色库：名称 / 定位 / 简介 / 外形关键词" class="mb-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:border-indigo-400 focus:outline-none" data-name="imp-kw-input">' +
     '<div id="imp-list" class="grid max-h-[46vh] gap-2 overflow-y-auto" data-name="imp-list"></div>'
@@ -480,7 +480,7 @@ document.getElementById('btn-save-lib').onclick = async () => {
 };
 
 /* ---------- AI 推荐角色（选角导演）：基于选题 + 剧本 + 人物设定 + 口播人数 ---------- */
-/* 按角色位分组（slot A/B/C）；旧数据无 slot 时按姓名各自成组，行为退化为逐个添加 */
+/* 按角色位分组（slot 字母 A–Z）；旧数据无 slot 时按姓名各自成组，行为退化为逐个添加 */
 function recoGroups() {
   const groups = new Map();
   (doc.charRecos || []).forEach(r => { const k = r.slot || ('n:' + (r.name || '').trim()); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); });
@@ -628,16 +628,16 @@ async function genRecos(btn) {
   if (!doc.script.text && !doc.idea) { UI.toast('请先在页面 1 选定选题，或在页面 2 生成 / 填写剧本，再推荐角色', 'error'); return; }
   try {
     UI.busy(btn, true, '选角导演推荐中…');
-    const want = doc.script.format === 'duo' ? 2 : doc.script.format === 'trio' ? 3 : 1;
+    const want = Core.scriptPeople(doc);
     /* 显式输出预算：多角色 JSON 较长，上游默认 max_tokens 不足会截断第 2/3 个对象（截断抢救只剩首个） */
     const raw = await API.aiChat([{ role: 'user', content: API.characterRecommendPrompt(doc, (doc.charRecos || []).map(r => r.name)) }], { maxTokens: 1000 + want * 800 });
     const arr = API.extractJSON(raw);
     const recos = (Array.isArray(arr) ? arr : []).map((r, i) => ({
       name: String(r.name || '').trim(), role: String(r.role || '').trim(),
-      slot: /^[ABC]$/.test(String(r.slot || '').trim().toUpperCase()) ? String(r.slot).trim().toUpperCase() : String.fromCharCode(65 + Math.min(i, 2)),
+      slot: /^[A-Z]$/.test(String(r.slot || '').trim().toUpperCase()) ? String(r.slot).trim().toUpperCase() : String.fromCharCode(65 + Math.min(i, 25)),
       appearance: String(r.appearance || '').trim(), personality: String(r.personality || '').trim(),
       details: normDetails(r.details), voiceType: String(r.voiceType || '').trim(), voice: String(r.voice || '').trim(), reason: String(r.reason || '').trim()
-    })).filter(r => r.name).slice(0, 6);
+    })).filter(r => r.name).slice(0, Math.max(6, want));
     if (!recos.length) throw new Error('AI 未返回有效角色推荐，请重试');
     const before = new Set((doc.charRecos || []).map(r => (r.name || '').trim()));
     const fresh = recos.filter(r => !before.has(r.name)).length;
@@ -753,11 +753,14 @@ async function genImage(btn, mode) {
 document.getElementById('btn-gen-sheet').onclick = (ev) => genImage(ev.currentTarget, 'sheet');
 document.getElementById('btn-gen-single').onclick = (ev) => genImage(ev.currentTarget, 'single');
 
-/* 剧本需要的说话人数：取口播形式与正文中实际出现的 角色A/B/C 标注的较大值 */
+/* 剧本需要的说话人数：取剧本说话人自动识别数（Core.scriptPeople）与正文行首标注数的较大值；路人/旁白不计 */
 function requiredSpeakers(d) {
-  const labels = new Set((String(d.script.text || '').match(/角色[ABC]\s*[:：]/g) || []).map(s => s.replace(/[^ABC]/g, '')));
-  const byFormat = d.script.format === 'duo' ? 2 : d.script.format === 'trio' ? 3 : 1;
-  return Math.max(byFormat, labels.size);
+  const labels = new Set();
+  String(d.script.text || '').split(/\r?\n/).forEach(line => {
+    const m = line.match(/^\s*([\u4e00-\u9fa5A-Za-z·]{1,8})\s*[：:]/);
+    if (m && !/^路人/.test(m[1]) && !/^(旁白|主播|解说|画外音)$/.test(m[1])) labels.add(m[1]);
+  });
+  return Math.max(Core.scriptPeople(d), labels.size);
 }
 
 document.getElementById('btn-lock').onclick = async () => {
