@@ -1271,6 +1271,9 @@ ${compactReq}
     const beats = Core.beatsOf(g);
     const beat = Core.keyBeat(g);
     const scene = String((beat && beat.scene) || g.scene || '').trim();
+    /* 关键拍画面常是人物/产品局部特写，会丢掉段级环境（摊位/木桌/桌布/道具），导致「摆摊」等场景特征不入画。
+     * 把段级 scene 作为「本段所处环境/道具」补回，要求画面体现该环境，景别仍按关键拍取景。 */
+    const segEnv = (beat && beat.scene && g.scene && String(beat.scene).trim() !== String(g.scene).trim()) ? String(g.scene).trim() : '';
     const dlg = String(g.dialogue || '').trim();
     /* 本段开口的临时路人：无定妆图，按画面描述即兴出镜，不算进建档角色出镜约束 */
     const segTemps = process ? [] : [...new Set(Core.parseDialogue(doc, dlg).filter(x => x.who && Core.isTempSpeaker(x.who)).map(x => x.who))];
@@ -1320,7 +1323,7 @@ ${compactReq}
       `${style}风格视频分镜构图参考图（单张静态画面，非连续叙事）：`,
       ...ctx,
       beat ? `定格时刻：本段 ${g.start}–${g.end} 秒的关键拍 ${beat.start}–${beat.end} 秒（第 ${beats.indexOf(beat) + 1}/${beats.length} 拍），只画这一拍的瞬间构图。` : '',
-      `本段剧情定格画面：${scene || dlg || shot.scene || shot.dialogue || '主体清晰、构图稳重的场景'}${emoVisible}。` + (dlgBrief ? `此刻台词要点（决定人物口型/表情/互动，画面不出现文字）：${dlgBrief}。` : '')
+      `本段剧情定格画面：${scene || dlg || shot.scene || shot.dialogue || '主体清晰、构图稳重的场景'}${emoVisible}。` + (segEnv ? `本段所处环境与道具（画面须体现该环境，景别仍按上方关键拍）：${segEnv}。` : '') + (dlgBrief ? `此刻台词要点（决定人物口型/表情/互动，画面不出现文字）：${dlgBrief}。` : '')
     ].filter(Boolean);
     if (framing) lines.push('【构图硬约束】' + framing + '。本图必须严格按此景别取景，画出动作进行中的瞬间（手部位置/视线方向/物体状态与画面描述一致），严禁退化成千篇一律的中景半身摆拍肖像。');
     lines.push('【剧情演进】这是全片第 ' + (sidx >= 0 ? sidx + 1 : 1) + ' 镜第 ' + (segIdx >= 0 ? segIdx + 1 : 1) + ' 段的定格画面，必须呈现本段独有的剧情瞬间：人物姿态/表情/视线/道具位置须体现相对上一段的推进变化（见叙事承接，同一镜头内地点/光线不变），与同镜头其它分镜图构图明显不同，严禁复用同一构图或画成静态摆拍。');
@@ -1353,15 +1356,12 @@ ${compactReq}
     if (missing.length && names.length !== 1) lines.push('本镜角色「' + missing.join('、') + '」尚未上传公网定妆图，请按角色档案外貌描述画出，并与已出镜角色明显区分；建议回第 3 步补齐定妆图。');
     if (process) lines.push('本镜无人出镜（允许手部与工具操作特写），画面主体为' + (Core.stageLabel(shot.stage) || '产品/工艺') + '画面。');
     if (needProduct && !knowledge && pname) lines.push('产品「' + pname + '」外观、包装、配色与产品参考图一致，产品中文字样清晰可辨。');
-    /* 特写主体判定：关键拍画面写的是人物（面部/手/神情）时，特写主体是人不是产品。
-     * 旧逻辑只要「特写 + 本段提到产品」就断言产品充满画面，与人物特写硬约束打架，
-     * 模型两头不讨好就退化成半身摆拍肖像。按关键拍画面内容区分人物特写 / 产品特写。 */
-    const personCU = /特写|CU|close-?up/i.test(beatSize) && /她|他|面部|脸|眼|眉|发|目光|眼神|神情|侧脸|指尖|手指|抬手|嘴角|表情|泪|微笑|低头|抬头/.test(scene);
-    if (needProduct) lines.push(/特写|CU|close-?up/i.test(beatSize) && !personCU
-      ? '本段为产品特写镜头，产品作为画面主体充满画面。'
-      : personCU
-        ? '本段特写主体是人物（面部/手部/神情），按关键拍画面取景，人物局部充满画面；产品只作为道具自然入画，不得抢占画面主体。'
-        : '产品按本段画面需要自然出镜即可，不强行作为画面主体，人物/动作才是本段视觉重点。');
+    /* 特写主体不靠关键词猜题材：交给关键拍画面描述决定（人物面部/手部/神情，或产品局部如标签/瓶口/质地）。
+     * 旧逻辑只要「特写 + 本段提到产品」就断言产品充满画面，人物特写时与构图硬约束打架，
+     * 模型两头不讨好退化成半身摆拍。改为中性指令：主体以画面描述为准、产品不强行抢主体，适配任意题材文案。 */
+    if (needProduct) lines.push(/特写|CU|close-?up/i.test(beatSize)
+      ? '本段为特写镜头：特写主体以关键拍画面描述为准（人物面部/手部/神情，或产品局部如标签/瓶口/质地），主体充满画面、背景大幅虚化；产品按画面描述自然出镜，不强行抢占主体。'
+      : '产品按本段画面需要自然出镜即可，不强行作为画面主体，人物/动作才是本段视觉重点。');
     else lines.push('本段为纯人物/场景画面，画面中不要出现任何产品、瓶子、罐子、包装或商品元素。');
     if (knowledge) lines.push('科普演示画面与讲解内容一致，不出现商品推销元素。');
     if (refCast.length || needProduct) lines.push('参考图仅用于锁定人物五官长相与产品外观包装，严禁复制参考图的构图、景别、机位、背景、姿势与光影；本图必须按本段景别与关键拍动作瞬间重新构图。');
