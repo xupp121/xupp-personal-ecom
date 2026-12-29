@@ -1110,7 +1110,7 @@ ${charReq}${appendixReq}
 【声音设计要求】每段有台词的分镜给出 emotion：从 愤怒/哭泣委屈/惊恐慌张/冷笑不屑/疲惫绝望/激昂热血 中选 1 个最贴合剧情的核心情绪，平静台词给空字符串，不要堆砌多个情绪；ambient 给贴合该段画面场景的环境音描述（如：厨房轻微烹饪与器物声、街道远处车流与风声、室内生活底噪），可留空由系统按画面自动匹配；画面动作与物体交互的同步音效由系统在【声音设计】统一要求，无需单独字段；情绪配乐由系统按体裁/情绪/对白密度自动注入【声音设计】（全片统一音色、纯器乐、对白避让），你只需在 scene/transition 标明情绪转折与反转爆点以便卡点，不要单独写音乐字段。
 【分段数量红线】每个镜头的 segments 数组长度必须在 ${Core.SEG_MIN}-${segMax} 之间，绝不超过 ${segMax} 段；长镜头宁可每段时长长一些，也不要多分超出上限的段。
 ${compactReq}
-只输出 JSON 数组，格式 [{"duration":镜头总秒数,"characters":["出场角色名"]${stageField},"tempVoices":[{"who":"路人标识","desc":"路人音色明细（有路人开口时才输出本字段）"}],"segments":[{"start":0,"end":10,"dialogue":"口播台词","scene":"${sceneDesc}","shotSize":"景别中文全名（英文缩写），如：中景（MS）","camera":"机位与运镜：中文名称（英文）+起幅→路径→落幅","lighting":"光影（真实光源/方向/色温/硬柔，灯位固定）","transition":"上一段末态→本段开场的承接与切点","emotion":"台词情绪","ambient":"环境音描述"}]}]，不要其他文字。剧本：\n${doc.script.text}`;
+只输出 JSON 数组，格式 [{"duration":镜头总秒数,"characters":["出场角色名"]${stageField},"tempVoices":[{"who":"路人标识","desc":"路人音色明细（有路人开口时才输出本字段）"}],"segments":[{"start":0,"end":10,"dialogue":"口播台词","scene":"${sceneDesc}","shotSize":"景别中文全名（英文缩写），如：中景（MS）","camera":"机位与运镜：中文名称（英文）+起幅→路径→落幅","lighting":"光影（真实光源/方向/色温/硬柔，灯位固定；须与场景室内/户外一致，户外用日光/天光/树影，严禁窗光/室内灯）","transition":"上一段末态→本段开场的承接与切点","emotion":"台词情绪","ambient":"环境音描述"}]}]，不要其他文字。剧本：\n${doc.script.text}`;
   },
   /* 两阶段拆分的第二阶段：单镜头逐段生成 1–2 秒画面节拍（输出画面/景别/机位运镜/关键帧/该拍台词；
    * 台词按拍归属，段级 dialogue 为各拍汇总；start/end 由 Core.splitBeats 按 1–2 秒自动分配，显著降低单次输出 token 与推理负担） */
@@ -1246,6 +1246,16 @@ ${compactReq}
       '输出高清、清晰、结构完整的人物标准三视图资产图。该图片将作为 ' + charId + ' 后续所有 AI 视频镜头的人物视觉参考基准。不得自行改变人物原始设定。'
     ].join('\n');
   },
+  /* 光影与场景环境一致性：户外场景（门口/街边/摊位/绿化/树影/阳光等）的光影描述里若混入
+   * 室内光源词（窗光/窗边/室内灯），出图模型会照「窗光」把户外戏画成室内家居。
+   * 仅把室内光源词替换为户外自然光，保留方向/色温/硬柔；室内场景不受影响。 */
+  lightForScene(light, sceneText) {
+    const l = String(light || '').trim();
+    if (!l) return '';
+    const outdoor = /户外|室外|门口|街头|街边|路边|地摊|摊位|摆摊|小区|绿化|树荫|树下|树叶|阳光|天空|广场|公园|田野|山间|院子|庭院/.test(String(sceneText || ''));
+    if (!outdoor || !/窗光|窗边|室内|台灯|吊灯|顶灯|日光灯/.test(l)) return l;
+    return l.replace(/窗边自然光|窗边光|窗光/g, '户外自然光').replace(/窗边/g, '户外').replace(/室内/g, '户外');
+  },
   /* 单段分镜图提示词（页面7按分镜编排逐段出图）：把该段的画面/景别/运镜起幅/光影转成一张静态构图参考图。
    * 只描述"这一段的定格画面"，不写整镜头连续叙事；带角色定妆图/产品主参考一致性约束（hasRefs 表示随图已下发）。
    * 无编排段时由调用方传镜头级字段伪装的单段，退化为兼容旧镜头的一张图。 */
@@ -1266,7 +1276,7 @@ ${compactReq}
     const segTemps = process ? [] : [...new Set(Core.parseDialogue(doc, dlg).filter(x => x.who && Core.isTempSpeaker(x.who)).map(x => x.who))];
     const beatSize = String((beat && beat.shotSize) || g.shotSize || '').trim();
     const beatCam = String((beat && beat.camera) || g.camera || '').trim();
-    const beatLight = String((beat && beat.lighting) || g.lighting || '').trim();
+    const beatLight = this.lightForScene((beat && beat.lighting) || g.lighting, [g.scene, beat && beat.scene, shot.scene].join(' '));
     /* 景别→取景硬约束：把抽象景别翻成"主体占画面多少"，防止模型无视景别一律画成中景半身摆拍 */
     const framingOf = sz => {
       const s = String(sz || '');
@@ -1343,7 +1353,15 @@ ${compactReq}
     if (missing.length && names.length !== 1) lines.push('本镜角色「' + missing.join('、') + '」尚未上传公网定妆图，请按角色档案外貌描述画出，并与已出镜角色明显区分；建议回第 3 步补齐定妆图。');
     if (process) lines.push('本镜无人出镜（允许手部与工具操作特写），画面主体为' + (Core.stageLabel(shot.stage) || '产品/工艺') + '画面。');
     if (needProduct && !knowledge && pname) lines.push('产品「' + pname + '」外观、包装、配色与产品参考图一致，产品中文字样清晰可辨。');
-    if (needProduct) lines.push(/特写|CU|close-?up/i.test(beatSize) ? '本段为产品特写镜头，产品作为画面主体充满画面。' : '产品按本段画面需要自然出镜即可，不强行作为画面主体，人物/动作才是本段视觉重点。');
+    /* 特写主体判定：关键拍画面写的是人物（面部/手/神情）时，特写主体是人不是产品。
+     * 旧逻辑只要「特写 + 本段提到产品」就断言产品充满画面，与人物特写硬约束打架，
+     * 模型两头不讨好就退化成半身摆拍肖像。按关键拍画面内容区分人物特写 / 产品特写。 */
+    const personCU = /特写|CU|close-?up/i.test(beatSize) && /她|他|面部|脸|眼|眉|发|目光|眼神|神情|侧脸|指尖|手指|抬手|嘴角|表情|泪|微笑|低头|抬头/.test(scene);
+    if (needProduct) lines.push(/特写|CU|close-?up/i.test(beatSize) && !personCU
+      ? '本段为产品特写镜头，产品作为画面主体充满画面。'
+      : personCU
+        ? '本段特写主体是人物（面部/手部/神情），按关键拍画面取景，人物局部充满画面；产品只作为道具自然入画，不得抢占画面主体。'
+        : '产品按本段画面需要自然出镜即可，不强行作为画面主体，人物/动作才是本段视觉重点。');
     else lines.push('本段为纯人物/场景画面，画面中不要出现任何产品、瓶子、罐子、包装或商品元素。');
     if (knowledge) lines.push('科普演示画面与讲解内容一致，不出现商品推销元素。');
     if (refCast.length || needProduct) lines.push('参考图仅用于锁定人物五官长相与产品外观包装，严禁复制参考图的构图、景别、机位、背景、姿势与光影；本图必须按本段景别与关键拍动作瞬间重新构图。');
@@ -1432,7 +1450,7 @@ ${compactReq}
     const dir = [];
     if (g.shotSize) dir.push('段总览景别：' + g.shotSize);
     if (g.camera) dir.push('段总览运镜：' + g.camera);
-    if (g.lighting) dir.push('光影：' + g.lighting);
+    if (g.lighting) dir.push('光影：' + this.lightForScene(g.lighting, [g.scene, shot.scene].join(' ')));
     const dirTxt = dir.length ? dir.join('；') : '中景平视，镜头稳定';
     const emo = g.emotion ? '；台词情绪：' + g.emotion : '';
     const amb = g.ambient ? '；环境音：' + g.ambient + '（音量低于人声）' : '';
@@ -1456,7 +1474,7 @@ ${compactReq}
       const parts = [];
       if (b.shotSize) parts.push('景别：' + b.shotSize);
       if (b.camera) parts.push('机位/运镜：' + b.camera);
-      if (b.lighting) parts.push('光影：' + b.lighting);
+      if (b.lighting) parts.push('光影：' + this.lightForScene(b.lighting, [b.scene, g.scene, shot.scene].join(' ')));
       return `· ${b.start}–${b.end}秒：${String(b.scene || '').trim() || '—'}` + beatDlg(b) + (parts.length ? '｜' + parts.join('；') : '') + (b.key ? '（关键帧）' : '');
     }).join('\n');
     return `第${(Number(idx) || 0) + 1}段（${g.start}–${g.end}秒，共 ${beats.length} 个 1–2 秒画面节拍）：${String(g.scene || '').trim() || '—'}。${dirTxt}。\n段台词：${speak}${castLine}${emo}${amb}${trans}。\n画面节拍（每拍 1–2 秒，台词按拍归属，连续推进不硬切）：\n${beatLines}`;
