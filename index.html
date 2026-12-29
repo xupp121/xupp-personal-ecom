@@ -108,7 +108,7 @@
   .range { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #5f7d95; flex-wrap: wrap; }
   .range input[type=date] { padding: 6px 8px; border: 1px solid #c9dcea; border-radius: 8px; background: #fff; color: #33566e; font-size: 13px; }
   .presets { display: flex; gap: 6px; }
-  .metric-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; }
+  .metric-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 14px; }
   .metric { background: linear-gradient(160deg, #ffffff 55%, var(--tint)); border: 1px solid var(--bd); border-radius: 12px; padding: 12px 14px; }
   .m-blue { --ac: #3b82f6; --tint: #eaf2fe; --bd: #cfe0fa; }
   .m-green { --ac: #22c55e; --tint: #e9f9ef; --bd: #c8ecd4; }
@@ -116,6 +116,7 @@
   .m-indigo { --ac: #6366f1; --tint: #eef0fe; --bd: #d8dcfa; }
   .m-cyan { --ac: #0ea5e9; --tint: #e6f6fd; --bd: #c6e8f8; }
   .m-violet { --ac: #a855f7; --tint: #f6edfe; --bd: #e6d2fa; }
+  .m-rose { --ac: #f43f5e; --tint: #fdeef1; --bd: #f6cdd6; }
   .m-top { display: flex; justify-content: space-between; align-items: center; gap: 2px 6px; font-size: 12px; flex-wrap: wrap; }
   .m-name { color: #33566e; display: inline-flex; align-items: center; gap: 5px; font-weight: 600; flex: none; }
   .m-sub { color: var(--ac); font-size: 12px; white-space: nowrap; }
@@ -199,6 +200,8 @@
   .opt-chip button { border: none; background: none; color: #dc2626; font-size: 13px; cursor: pointer; padding: 0 2px; line-height: 1; }
   .opt-chip .ren-btn { color: #2f86d6; }
   .opt-empty { font-size: 12px; color: #93a9bd; }
+  .opt-chip .rate-input { width: 44px; border: 1px solid #cfe0fa; border-radius: 6px; padding: 1px 4px; font-size: 12px; color: #33566e; background: #fff; text-align: right; }
+  .opt-chip .rate-pct { color: #8aa2b8; font-size: 11px; }
   .dual-bar { display: flex; gap: 8px; margin: 6px 0 8px; }
   .line-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #c9dcea; background: #fff; color: #8aa2b8; border-radius: 14px; padding: 3px 12px; font-size: 12px; cursor: pointer; }
   .line-chip.active { color: #33566e; border-color: #9fc3dd; background: #f2f9fd; }
@@ -546,7 +549,12 @@
       <div class="metric m-indigo">
         <div class="m-top"><span class="m-name"><i class="dot"></i>预计佣金</span><span class="m-sub" id="mCommSub"></span></div>
         <div class="m-val" id="mComm"></div>
-        <div class="m-foot">订单数据 · 佣金字段</div>
+        <div class="m-foot">成交佣金 − 预计退货扣佣</div>
+      </div>
+      <div class="metric m-rose">
+        <div class="m-top"><span class="m-name"><i class="dot"></i>预计退货扣佣</span><span class="m-sub" id="mReturnSub"></span></div>
+        <div class="m-val" id="mReturn"></div>
+        <div class="m-foot">按选品退货率预估</div>
       </div>
       <div class="metric m-cyan">
         <div class="m-top"><span class="m-name"><i class="dot"></i>投资回报比</span><span class="m-sub"></span></div>
@@ -691,7 +699,7 @@
           <div class="field"><label>默认佣金率 %</label><input type="number" id="setRate" step="1" min="0" max="100" required></div>
           <div class="field"><label>归因窗口（天）</label><input type="number" id="setWindow" step="1" min="1" max="90" required></div>
           <div class="field"><label>内容 / 视频选项（✎ 重命名 · × 删除，下方每行一个新增）</label><div class="opt-chips" id="contentChips"></div><textarea id="setContentOpts" rows="3" placeholder="每行一个，保存后出现在录入下拉中"></textarea></div>
-          <div class="field"><label>选品选项（✎ 重命名 · × 删除，下方每行一个新增）</label><div class="opt-chips" id="productChips"></div><textarea id="setProductOpts" rows="3" placeholder="每行一个，历史已用标签会自动并入下拉"></textarea></div>
+          <div class="field"><label>选品选项（✎ 重命名 · × 删除 · 退货率%，下方每行一个新增）</label><div class="opt-chips" id="productChips"></div><textarea id="setProductOpts" rows="3" placeholder="每行一个，历史已用标签会自动并入下拉"></textarea></div>
           <div class="field"><label>当前视频号名称</label><input type="text" id="setAccount" maxlength="30" required></div>
           <div class="field check-field"><label><input type="checkbox" id="setRoles"> 显示角色视图（计划 / 巡检 / 复盘 / 发布看板）</label></div>
           <div><button class="btn primary" type="submit">保存设置</button></div>
@@ -890,9 +898,12 @@ const WB = (function () {
     const refund = sum(refunds, o => o.amount);
     const commission = sum(settled, o => Number(o.commission) || 0);
     const refundCommission = sum(refunds, o => Number(o.commission) || 0);
-    const roi = spend > 0 ? commission / spend : null;
-    const profit = r2(commission - spend - refundCommission);
-    return { spend, spendCount: spends.length, gmv, settledCount: sum(settled, unitsOf), totalCount: sum(orders, unitsOf), refund, refundCount: sum(refunds, unitsOf), refundRate: (gmv + refund) > 0 ? refund / (gmv + refund) : null, commission, refundCommission, roi, profit };
+    const rates = data.settings.productReturnRates || {};
+    const returnDeduction = r2(sum(settled, o => { const rt = Math.min(100, Math.max(0, Number(rates[String(o.product || '').trim()]) || 0)); return (Number(o.commission) || 0) * rt / 100; }));
+    const netCommission = r2(commission - returnDeduction);
+    const roi = spend > 0 ? netCommission / spend : null;
+    const profit = r2(netCommission - spend - refundCommission);
+    return { spend, spendCount: spends.length, gmv, settledCount: sum(settled, unitsOf), totalCount: sum(orders, unitsOf), refund, refundCount: sum(refunds, unitsOf), refundRate: (gmv + refund) > 0 ? refund / (gmv + refund) : null, commission, returnDeduction, netCommission, refundCommission, roi, profit };
   }
 
   function computeTrendSeries(data, s, e) {
@@ -990,10 +1001,10 @@ const WB = (function () {
     tasks.push({ id: nid('t'), date: dayC, type: 'check', status: 'todo', createdAt: seq });
     tasks.push({ id: nid('t'), date: dayC, type: 'review', status: 'todo', createdAt: seq });
     tasks.push({ id: nid('t'), date: dayC, type: 'publish', status: 'todo', createdAt: seq });
-    return { settings: { annualTarget: 120000, dailyTarget: 400, commissionRate: 50, attributionDays: 7, showRoles: false, contentOptions: [CA, CB, CC], productOptions: ['精华', '面膜', '口红'], accountName: '我的视频号' }, orders, spends, tasks };
+    return { settings: { annualTarget: 120000, dailyTarget: 400, commissionRate: 50, attributionDays: 7, showRoles: false, contentOptions: [CA, CB, CC], productOptions: ['精华', '面膜', '口红'], productReturnRates: {}, accountName: '我的视频号' }, orders, spends, tasks };
   }
 
-  function emptyData(name) { return { settings: { annualTarget: 120000, dailyTarget: 400, commissionRate: 50, attributionDays: 7, showRoles: false, contentOptions: [], productOptions: [], accountName: name || '我的视频号' }, orders: [], spends: [], tasks: [] }; }
+  function emptyData(name) { return { settings: { annualTarget: 120000, dailyTarget: 400, commissionRate: 50, attributionDays: 7, showRoles: false, contentOptions: [], productOptions: [], productReturnRates: {}, accountName: name || '我的视频号' }, orders: [], spends: [], tasks: [] }; }
 
   return { r2, dateKey, parseKey, addDays, todayKey, monthEndKey, fmtMoney, fmtMoneyTrim, fmtWan, fmtCompact, sum, inRange, rangeDays, monthMatrix, gmvByDay, spendByDay, commissionByDay, refundCommissionByDay, unitsOf, computeOverall, yearPace, computeAdView, computeTrendSeries, computeRanking, computeRoleBoard, tagOptions, buildAggregate, seedData, emptyData };
 })();
@@ -1160,8 +1171,10 @@ const WB = (function () {
     $('mGmvSub').textContent = '订单量:' + a.settledCount + '/' + a.totalCount;
     $('mRefund').textContent = WB.fmtMoney(a.refund);
     $('mRefundSub').textContent = '退款订单量 ' + a.refundCount + ' · 退款率 ' + (a.refundRate == null ? '—' : (a.refundRate * 100).toFixed(1) + '%') + (a.refundCommission > 0 ? ' · 扣佣 ' + WB.fmtMoneyTrim(a.refundCommission) : '');
-    $('mComm').textContent = WB.fmtMoney(a.commission);
+    $('mComm').textContent = WB.fmtMoney(a.netCommission);
     $('mCommSub').textContent = '实际成交订单量 ' + a.settledCount;
+    $('mReturn').textContent = WB.fmtMoney(a.returnDeduction);
+    $('mReturnSub').textContent = a.returnDeduction > 0 ? '毛佣金 ' + WB.fmtMoneyTrim(a.commission) : '暂无退货率扣减';
     $('mRoi').textContent = a.roi == null ? '—' : a.roi.toFixed(2) + 'x';
     const p = $('mProfit');
     p.textContent = (a.profit >= 0 ? '+' : '-') + WB.fmtMoney(Math.abs(a.profit));
@@ -1223,10 +1236,14 @@ const WB = (function () {
   }
 
   function renderOptChips() {
+    const rates = state.data.settings.productReturnRates || {};
     for (const [id, dim] of [['contentChips', 'content'], ['productChips', 'product']]) {
       const opts = WB.tagOptions(state.data, dim);
       $(id).innerHTML = opts.length
-        ? opts.map(t => '<span class="opt-chip">' + esc(t) + '<button type="button" class="ren-btn" data-opt-ren="' + dim + '" data-name="' + esc(t) + '" title="重命名">✎</button><button type="button" data-opt-del="' + dim + '" data-name="' + esc(t) + '" title="删除选项">×</button></span>').join('')
+        ? opts.map(t => {
+            const rate = dim === 'product' ? '<input type="number" class="rate-input" min="0" max="100" step="0.1" data-rate-name="' + esc(t) + '" value="' + (Number(rates[t]) || 0) + '" title="退货率 %"><span class="rate-pct">%</span>' : '';
+            return '<span class="opt-chip">' + esc(t) + rate + '<button type="button" class="ren-btn" data-opt-ren="' + dim + '" data-name="' + esc(t) + '" title="重命名">✎</button><button type="button" data-opt-del="' + dim + '" data-name="' + esc(t) + '" title="删除选项">×</button></span>';
+          }).join('')
         : '<span class="opt-empty">暂无选项，在下方每行一个输入后点「保存设置」</span>';
     }
   }
@@ -1517,6 +1534,11 @@ const WB = (function () {
       mutate(d => {
         if (Array.isArray(d.settings[key])) d.settings[key] = d.settings[key].map(x => String(x).trim() === name ? newName : String(x).trim()).filter((x, i, arr) => x && arr.indexOf(x) === i);
         for (const r of d.orders.concat(d.spends)) { if (String(r[dim] || '').trim() === name) r[dim] = newName; }
+        if (dim === 'product') {
+          const rr = d.settings.productReturnRates || {};
+          if (Object.prototype.hasOwnProperty.call(rr, name)) { if (!Object.prototype.hasOwnProperty.call(rr, newName)) rr[newName] = rr[name]; delete rr[name]; }
+          d.settings.productReturnRates = rr;
+        }
       });
       sids.forEach(sid => { $(sid).value = newName; });
       const ta = dim === 'content' ? $('setContentOpts') : $('setProductOpts');
@@ -1533,11 +1555,20 @@ const WB = (function () {
     mutate(d => {
       if (Array.isArray(d.settings[key])) d.settings[key] = d.settings[key].filter(x => String(x).trim() !== name);
       if (used) for (const r of d.orders.concat(d.spends)) { if (String(r[dim] || '').trim() === name) r[dim] = ''; }
+      if (dim === 'product' && d.settings.productReturnRates) delete d.settings.productReturnRates[name];
     });
     const ta = dim === 'content' ? $('setContentOpts') : $('setProductOpts');
     ta.value = parseOpts(ta.value).filter(x => x !== name).join('\n');
     toast('已删除选项「' + name + '」' + (used ? '，' + used + ' 条记录已改为未关联' : ''), 'ok');
   }));
+
+  $('productChips').addEventListener('change', e => {
+    const inp = e.target.closest('[data-rate-name]'); if (!inp) return;
+    const name = inp.dataset.rateName;
+    let v = Number(inp.value); if (!isFinite(v)) v = 0;
+    v = Math.min(100, Math.max(0, Math.round(v * 10) / 10));
+    mutate(d => { const rr = d.settings.productReturnRates || (d.settings.productReturnRates = {}); if (v > 0) rr[name] = v; else delete rr[name]; });
+  });
 
   $('quickForm').addEventListener('submit', e => {
     e.preventDefault();
@@ -1603,7 +1634,19 @@ const WB = (function () {
   });
   $('settingsForm').addEventListener('submit', e => {
     e.preventDefault();
-    mutate(d => { d.settings.annualTarget = Number($('setAnnual').value) || 0; d.settings.dailyTarget = Number($('setDaily').value) || 0; d.settings.commissionRate = Number($('setRate').value) || 0; d.settings.attributionDays = Math.max(1, Math.round(Number($('setWindow').value) || 7)); d.settings.contentOptions = parseOpts($('setContentOpts').value); d.settings.productOptions = parseOpts($('setProductOpts').value); d.settings.showRoles = $('setRoles').checked; d.settings.accountName = $('setAccount').value.trim() || '我的视频号'; });
+    mutate(d => {
+      d.settings.annualTarget = Number($('setAnnual').value) || 0;
+      d.settings.dailyTarget = Number($('setDaily').value) || 0;
+      d.settings.commissionRate = Number($('setRate').value) || 0;
+      d.settings.attributionDays = Math.max(1, Math.round(Number($('setWindow').value) || 7));
+      d.settings.contentOptions = parseOpts($('setContentOpts').value);
+      d.settings.productOptions = parseOpts($('setProductOpts').value);
+      const validProducts = new Set(WB.tagOptions(d, 'product'));
+      const rr = d.settings.productReturnRates || {};
+      d.settings.productReturnRates = Object.fromEntries(Object.keys(rr).filter(k => validProducts.has(k)).map(k => [k, rr[k]]));
+      d.settings.showRoles = $('setRoles').checked;
+      d.settings.accountName = $('setAccount').value.trim() || '我的视频号';
+    });
     const a = state.accounts.find(x => x.id === state.accountId);
     if (a && a.name !== state.data.settings.accountName) { a.name = state.data.settings.accountName; persistAccounts(); }
     toast('设置已保存', 'ok');
