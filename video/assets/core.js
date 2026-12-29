@@ -1583,7 +1583,7 @@ const Core = {
     return Object.assign({
       id: 'S' + String(seq).padStart(2, '0'), seq, duration: 5, dialogue: '', scene: '', note: '',
       shotSize: '', camera: '', lighting: '', transition: '',
-      characterIds: [], speaker: '', emotion: '', ambient: '', stage: '',
+      characterIds: [], emotion: '', ambient: '', stage: '',
       segments: [],
       prompt: { text: '', status: 'draft', snapshots: [], segs: [] },  // segs: 按分镜编排段逐条存提示词；每项 { segId, text, status, snapshots }；text 为聚合视图兼容旧链路
       storyboards: [],  // 按分镜编排段逐张存图；每项 { segId, status, url, attempts, confirmed, transferred, srcUrl, prevUrl }
@@ -1594,8 +1594,9 @@ const Core = {
   },
   /* ---------- 段内 1–2 秒画面节拍（beats） ----------
    * 三层结构：镜头（1 次视频生成）→ 分镜编排段（叙事节拍，最多 segMax 段）→ 画面节拍（每段按 1–2 秒细分）。
-   * 每个节拍带相对本镜头的时间轴 start/end、画面描述、景别、机位/运镜、光影与关键帧标记；口播台词统一在分镜编排段级维护；
-   * 旧项目无 beats 时由 normalizeBeats 基于段级字段生成 1–2 秒骨架，提示词与 UI 统一按微节拍展开。 */
+   * 每个节拍带相对本镜头的时间轴 start/end、画面描述、景别、机位/运镜、光影、关键帧标记与该拍台词；
+   * 台词按 1–2 秒节拍归属（含路人），段级 dialogue 为各拍汇总（供下游配音/语速口径）；
+   * 旧项目无 beats 时由 normalizeBeats 基于段级字段生成 1–2 秒骨架并把段级台词按拍分配，提示词与 UI 统一按微节拍展开。 */
   BEAT_DUR_MIN: 1,
   BEAT_DUR_MAX: 2,
   /* 把 [start,end) 均分为若干 1–2 秒节拍边界，尽量每拍 2 秒、末拍 1–2 秒（例：7 秒 → 0-2/2-4/4-6/6-7） */
@@ -1625,6 +1626,37 @@ const Core = {
       dialogue: '', key: i === 0
     }));
   },
+  /* 把段级台词按各拍时长占比分配到 beats（骨架兜底用，AI 逐拍会再精细归属）：
+   * 按句子切分（保留标点与「角色名：」标注），以句子中点落在哪拍的时长区间归属该拍，整句不拆散。 */
+  spreadDialogue(beats, dialogue) {
+    const dlg = String(dialogue || '').trim();
+    if (!dlg || !Array.isArray(beats) || !beats.length) return beats;
+    const sentences = (dlg.match(/[^。！？!?；;\n]+[。！？!?；;]?/g) || [dlg]).map(s => s.trim()).filter(Boolean);
+    const weight = s => s.replace(/\s/g, '').length;
+    const total = sentences.reduce((a, s) => a + weight(s), 0) || 1;
+    const span = (beats[beats.length - 1].end - beats[0].start) || 1;
+    const buckets = beats.map(() => []);
+    let cum = 0;
+    sentences.forEach(s => {
+      const w = weight(s), mid = cum + w / 2;
+      let target = beats.length - 1, run = 0;
+      for (let i = 0; i < beats.length; i++) {
+        const bw = total * ((beats[i].end - beats[i].start) / span);
+        if (mid <= run + bw) { target = i; break; }
+        run += bw;
+      }
+      buckets[target].push(s);
+      cum += w;
+    });
+    beats.forEach((b, i) => { b.dialogue = buckets[i].join(''); });
+    return beats;
+  },
+  /* 段级口播＝各拍台词汇总（台词按拍维护，段级只做总览与下游配音/语速口径） */
+  syncSegDialogue(seg) {
+    if (!seg) return seg;
+    seg.dialogue = this.beatsOf(seg).map(b => String(b.dialogue || '').trim()).filter(Boolean).join(' ');
+    return seg;
+  },
   /* 段级时间轴或字段变化后对齐节拍：保留已有拍内容、按位置重设 start/end，新增拍继承段级/前拍导演字段 */
   normalizeBeats(seg) {
     if (!seg) return seg;
@@ -1634,7 +1666,7 @@ const Core = {
     const times = this.beatTimes(start, end);
     const prev = Array.isArray(seg.beats) ? seg.beats.filter(b => b && typeof b === 'object') : [];
     const tpl = { scene: seg.scene, shotSize: seg.shotSize, camera: seg.camera, lighting: seg.lighting };
-    if (!prev.length) { seg.beats = this.splitBeats(start, end, tpl); return seg; }
+    if (!prev.length) { seg.beats = this.splitBeats(start, end, tpl); this.spreadDialogue(seg.beats, seg.dialogue); return seg; }
     seg.beats = times.slice(0, -1).map((s, i) => {
       const old = prev[i] || {};
       const fallback = prev[prev.length - 1] || {};
@@ -1646,13 +1678,15 @@ const Core = {
         key: !!old.key
       });
     });
+    if (String(seg.dialogue || '').trim() && !seg.beats.some(b => String(b.dialogue || '').trim())) this.spreadDialogue(seg.beats, seg.dialogue);
     if (!seg.beats.some(b => b.key)) seg.beats[0].key = true;
     return seg;
   },
-  /* 用户手动「按 1–2 秒重拆」：用该段当前字段重建节拍骨架 */
+  /* 用户手动「按 1–2 秒重拆」：用该段当前字段重建节拍骨架，台词按拍重新分配 */
   rebuildBeats(seg) {
     if (!seg) return seg;
     seg.beats = this.splitBeats(seg.start, seg.end, seg);
+    this.spreadDialogue(seg.beats, seg.dialogue);
     return seg;
   },
   beatsOf(seg) {
@@ -1662,8 +1696,8 @@ const Core = {
     const list = this.beatsOf(seg);
     return list.find(b => b.key) || list[0] || null;
   },
-  /* 分镜编排（镜头内分段）：带时间轴 start/end（相对本镜头 0 起），台词/画面/导演字段落在分段上；
-   * 段内 beats[] 再按 1–2 秒拆成逐拍画面描述 / 景别 / 机位运镜；
+  /* 分镜编排（镜头内分段）：带时间轴 start/end（相对本镜头 0 起），画面/导演字段落在分段上，台词按段内 1–2 秒节拍归属、段级 dialogue 为汇总；
+   * 段内 beats[] 再按 1–2 秒拆成逐拍画面描述 / 景别 / 机位运镜 / 台词；
    * 出场角色 / 说话人 / 阶段沿用镜头层，保证同一视频片段内人物与产品一致 */
   newSegment(seq, fields) {
     const seg = Object.assign({
@@ -1963,7 +1997,6 @@ const Core = {
     if (d.product && Array.isArray(d.product.assets)) d.product.assets.forEach(a => { a.stage = PRODUCT_STAGES.some(s => s.key === a.stage) ? a.stage : 'product'; });
     (d.shots || []).forEach(s => {
       if (!Array.isArray(s.characterIds)) s.characterIds = allIds.slice();
-      if (s.speaker == null) s.speaker = '';
       s.shotSize = s.shotSize || ''; s.camera = s.camera || ''; s.lighting = s.lighting || ''; s.transition = s.transition || '';
       s.emotion = s.emotion || ''; s.ambient = s.ambient || '';
       s.stage = PRODUCT_STAGES.some(x => x.key === s.stage) ? s.stage : '';
@@ -2102,14 +2135,14 @@ const Core = {
   /* 角色全就绪后的落点状态：科普流量无产品资产环节，直接就绪进入分镜 */
   charReadyState(doc) { return this.isKnowledge(doc) ? 'asset_ready' : 'character_ready'; },
   stageLabel(key) { const s = PRODUCT_STAGES.find(x => x.key === key); return s ? s.label : ''; },
-  /* 切换模式：切到过程展示清空出场角色 / 说话人（台词转旁白）；提示词结构变化，已有下游产出全部失效 */
+  /* 切换模式：切到过程展示清空出场角色（台词转旁白）；提示词结构变化，已有下游产出全部失效 */
   setVideoMode(doc, mode) {
     const m = ['process', 'knowledge'].includes(mode) ? mode : 'character';
     if (doc.basics.videoMode === m) return doc;
     const prev = doc.basics.videoMode;
     doc.basics.videoMode = m;
     if (m === 'process') {
-      (doc.shots || []).forEach(s => { s.characterIds = []; s.speaker = ''; });
+      (doc.shots || []).forEach(s => { s.characterIds = []; });
       if (doc.script) doc.script.format = 'solo';
     }
     if (m === 'knowledge' && doc.status === 'character_ready') doc.status = 'asset_ready'; // 科普流量无产品确认环节
@@ -2537,10 +2570,9 @@ const Core = {
     const gone = doc.characters.find(x => x.id === charId);
     const goneUrls = gone ? [...(gone.refImages || []), ...(gone.refUploads || [])].map(i => i.url) : [];
     doc.characters = doc.characters.filter(x => x.id !== charId);
-    // 清理镜头里的出场角色 / 说话人引用
+    // 清理镜头里的出场角色引用
     (doc.shots || []).forEach(s => {
       if (Array.isArray(s.characterIds)) s.characterIds = s.characterIds.filter(id => id !== charId);
-      if (s.speaker === charId) s.speaker = '';
     });
     // 角色数量变化会改变 @图片N 编号，已有分镜图 / 视频全部失效，提示词降为草稿
     if (doc.shots.some(s => s.storyboard.url || s.video.url)) this.invalidateAll(doc);
@@ -2706,8 +2738,8 @@ const Core = {
     return out.length ? out : [{ who: '', text: clean(raw) }];
   },
   /* 本镜实际说话人清单（按台词标注出现顺序去重），供多人对白声线绑定使用。
-   * 台词里的「角色名：」/「角色名说…」是唯一发声依据：显式 speaker 只在台词完全没有标注时兜底。
-   * 否则 speaker 停在 A、台词却全改成 B 说时，A 也会被算作说话人并下发 A 的音色样本 → 串音 / 年龄对不上。 */
+   * 台词里的「角色名：」/「角色名说…」是唯一发声依据；无标注时返回空清单，
+   * 由上层按「唯一出场角色 / 未指定」兜底，绝不凭镜头级指定猜说话人。 */
   shotSpeakers(doc, shot) {
     const chars = doc.characters || [];
     const seen = new Set(), out = [];
@@ -2724,10 +2756,6 @@ const Core = {
       ...((shot && Array.isArray(shot.segments)) ? shot.segments.map(g => String((g && g.dialogue) || '')) : [])
     ];
     texts.forEach(t => this.dialogueMarks(doc, t).forEach(x => push(x.who)));
-    if (!out.length && shot && shot.speaker) {
-      const sp = chars.find(c => c.id === shot.speaker);
-      if (sp) push(sp.name);
-    }
     return out;
   },
   /* 页面展示用说话人标签：多人轮流对白时列出全部说话人，避免只显示其中一人造成误解 */
@@ -2737,8 +2765,8 @@ const Core = {
     if (list.length > 1) return list.map(c => c.name || '角色').join('、') + '（轮流对白）';
     return this.speakerName(doc, s);
   },
-  /* 本镜主说话人判定：台词/段台词中的标注优先（与 shotSpeakers 同一口径），都没标注才用显式 speaker；
-   * 都不命中返回 null，绝不默认取首位出场角色（多角色时极易拿错声线年龄）。临时路人按标注同样可判定。 */
+  /* 本镜主说话人判定：只认台词/段台词中的「角色名：」标注（与 shotSpeakers 同一口径）；
+   * 无标注返回 null，绝不默认取首位出场角色（多角色时极易拿错声线年龄）。临时路人按标注同样可判定。 */
   resolveSpeaker(doc, shot) {
     const chars = doc.characters || [];
     const byName = nm => chars.find(c => c.name === nm) || (this.isTempSpeaker(nm) ? this.tempSpeaker(doc, shot, nm) : null);
@@ -2754,7 +2782,6 @@ const Core = {
       const mark = this.dialogueMarks(doc, t)[0];
       if (mark) return byName(mark.who);
     }
-    if (shot && shot.speaker) return chars.find(c => c.id === shot.speaker) || null;
     return null;
   },
   speakerName(doc, s) {
@@ -2776,7 +2803,7 @@ const Core = {
     const hit = AMBIENT_DEFAULTS.find(a => a.match.test(scene));
     return hit ? hit.desc : AMBIENT_FALLBACK;
   },
-  /* 本镜音色锚点：显式 speaker → 台词识别的说话人 → 单人出场镜头唯一角色；
+  /* 本镜音色锚点：台词识别的说话人 → 单人出场镜头唯一角色；
    * 多角色且未指明说话人时返回 kind:'unknown'（无音色样本、通用自然人声），避免张冠李戴；
    * 过程展示模式与未建角色的项目用旁白音色；都未设置时退化为通用自然人声，不阻塞生成 */
   shotVoiceAnchor(doc, shot) {
@@ -2945,8 +2972,6 @@ const Core = {
     if (i < 0) return doc;
     const old = doc.shots[i];
     const ids = Array.isArray(shot.characterIds) ? shot.characterIds.slice() : (old.characterIds || []).slice();
-    const speaker = shot.speaker != null ? shot.speaker : (old.speaker || '');
-    if (speaker && !ids.includes(speaker)) ids.push(speaker); // 说话人必须出镜
     const stage = shot.stage != null ? (PRODUCT_STAGES.some(x => x.key === shot.stage) ? shot.stage : '') : (old.stage || '');
     // 分镜编排（镜头内分段）：传入则替换，否则沿用；镜头层台词/画面由分段派生
     const hasSeg = Array.isArray(shot.segments);
@@ -2956,7 +2981,7 @@ const Core = {
     const segChanged = hasSeg && JSON.stringify(old.segments || []) !== JSON.stringify(segments);
     const durChanged = old.duration !== shot.duration;
     const changed = durChanged || segChanged || old.note !== shot.note
-      || JSON.stringify(old.characterIds || []) !== JSON.stringify(ids) || (old.speaker || '') !== speaker || (old.stage || '') !== stage;
+      || JSON.stringify(old.characterIds || []) !== JSON.stringify(ids) || (old.stage || '') !== stage;
     if (changed && (old.storyboard.url || old.video.url)) {
       this.invalidateShot(old);
       /* 失效传播到项目状态：第 5 步编辑走 saveShot（setShots 另有回退），
@@ -2969,7 +2994,7 @@ const Core = {
       const keepIds = new Set(segments.map(g => g.id));
       old.storyboards.forEach(sb => { if (sb && sb.url && !keepIds.has(sb.segId)) { removedSbUrls.push(sb.url); if (sb.prevUrl) removedSbUrls.push(sb.prevUrl); } });
     }
-    Object.assign(old, { duration: shot.duration, note: shot.note, characterIds: ids, speaker, stage, segments });
+    Object.assign(old, { duration: shot.duration, note: shot.note, characterIds: ids, stage, segments });
     if (durChanged || segChanged) this.normalizeSegmentTimes(old); // 时长微调 / 分段变化后归一化时间轴到镜头时长
     this.syncShotFromSegments(old); // 派生镜头层台词/画面，重新编号 Gxx
     if (segChanged) { this.alignStoryboards(old); this.alignPrompts(old); } // 段变化：分镜图与提示词都按新段对齐（按位置保留，新段补空）

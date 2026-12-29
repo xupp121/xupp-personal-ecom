@@ -1067,9 +1067,9 @@ ${factsReq}
     const chars = (doc.characters || []).filter(c => c.name);
     const roster = chars.map((c, i) => `${i + 1}. ${c.name}${c.profile && c.profile.appearance ? '（' + c.profile.appearance.slice(0, 40) + '）' : ''}`).join('；');
     const charReq = process
-      ? '本视频为过程展示模式，无人出镜（允许手部操作特写，禁止完整人脸）：characters 一律给空数组 []，speaker 一律给空字符串 ""，所有 dialogue 均为旁白。每个镜头必须给出 stage：从 material（原材料）/ process（制作过程）/ product（成品展示）中选 1 个；镜头顺序必须覆盖原材料→制作过程→成品的全流程，开场钩子可用原材料反差，结尾必须是成品展示。'
+      ? '本视频为过程展示模式，无人出镜（允许手部操作特写，禁止完整人脸）：characters 一律给空数组 []，所有 dialogue 均为旁白。每个镜头必须给出 stage：从 material（原材料）/ process（制作过程）/ product（成品展示）中选 1 个；镜头顺序必须覆盖原材料→制作过程→成品的全流程，开场钩子可用原材料反差，结尾必须是成品展示。'
       : roster
-        ? `角色清单（按顺序）：${roster}。每个镜头必须给出 characters（本镜出场角色名数组，只能从清单中选，单人镜头不要拉入其他角色，${knowledge ? '科普主体/演示画面空镜' : '纯产品空镜'}给空数组）与 speaker（本镜说话人角色名，旁白或无口播时给空字符串）。脚本中若用 角色A/角色B/角色C 标注说话人，按清单顺序对应到真实角色名。多人对白且同一镜头内两人以上轮流开口时，段 dialogue 必须逐句保留「真实角色名：」标注，不得合并成无归属的一段台词或删掉说话人名字；speaker 填本镜第一位开口的角色。【临时路人】剧本出现「路人：/路人A：/路人B：」等路人台词时：原样保留路人标注，路人不是建档角色——不进 characters、speaker 不填路人；在该镜头输出 tempVoices:[{"who":"路人标识","desc":"按你给路人的人物设定写的音色明细：性别/年龄段/音质/语速/语气，≤60字"}]（每个开口路人一条，同一标识全片同一人设同一声线）；路人绝不使用任何建档角色的音色；scene 里写明路人的性别、年龄段与外形要点，路人台词照抄剧本不增删。无路人开口时省略 tempVoices 字段。`
+        ? `角色清单（按顺序）：${roster}。每个镜头必须给出 characters（本镜出场角色名数组，只能从清单中选，单人镜头不要拉入其他角色，${knowledge ? '科普主体/演示画面空镜' : '纯产品空镜'}给空数组）。脚本中若用 角色A/角色B/角色C 标注说话人，按清单顺序对应到真实角色名。台词必须逐句保留「真实角色名：」标注：多人对白不得合并成无归属的一段台词或删掉说话人名字，单人口播也带上角色名标注（说话人只以台词标注为准）。【临时路人】剧本出现「路人：/路人A：/路人B：」等路人台词时：原样保留路人标注，路人不是建档角色——不进 characters；在该镜头输出 tempVoices:[{"who":"路人标识","desc":"按你给路人的人物设定写的音色明细：性别/年龄段/音质/语速/语气，≤60字"}]（每个开口路人一条，同一标识全片同一人设同一声线）；路人绝不使用任何建档角色的音色；scene 里写明路人的性别、年龄段与外形要点，路人台词照抄剧本不增删。无路人开口时省略 tempVoices 字段。`
         : '';
     const t = Number(doc.basics.durationTarget) || 30;
     const r = Core.shotCountRange();
@@ -1110,20 +1110,20 @@ ${charReq}${appendixReq}
 【声音设计要求】每段有台词的分镜给出 emotion：从 愤怒/哭泣委屈/惊恐慌张/冷笑不屑/疲惫绝望/激昂热血 中选 1 个最贴合剧情的核心情绪，平静台词给空字符串，不要堆砌多个情绪；ambient 给贴合该段画面场景的环境音描述（如：厨房轻微烹饪与器物声、街道远处车流与风声、室内生活底噪），可留空由系统按画面自动匹配；画面动作与物体交互的同步音效由系统在【声音设计】统一要求，无需单独字段；情绪配乐由系统按体裁/情绪/对白密度自动注入【声音设计】（全片统一音色、纯器乐、对白避让），你只需在 scene/transition 标明情绪转折与反转爆点以便卡点，不要单独写音乐字段。
 【分段数量红线】每个镜头的 segments 数组长度必须在 ${Core.SEG_MIN}-${segMax} 之间，绝不超过 ${segMax} 段；长镜头宁可每段时长长一些，也不要多分超出上限的段。
 ${compactReq}
-只输出 JSON 数组，格式 [{"duration":镜头总秒数,"characters":["出场角色名"],"speaker":"说话人角色名"${stageField},"tempVoices":[{"who":"路人标识","desc":"路人音色明细（有路人开口时才输出本字段）"}],"segments":[{"start":0,"end":10,"dialogue":"口播台词","scene":"${sceneDesc}","shotSize":"景别中文全名（英文缩写），如：中景（MS）","camera":"机位与运镜：中文名称（英文）+起幅→路径→落幅","lighting":"光影（真实光源/方向/色温/硬柔，灯位固定）","transition":"上一段末态→本段开场的承接与切点","emotion":"台词情绪","ambient":"环境音描述"}]}]，不要其他文字。剧本：\n${doc.script.text}`;
+只输出 JSON 数组，格式 [{"duration":镜头总秒数,"characters":["出场角色名"]${stageField},"tempVoices":[{"who":"路人标识","desc":"路人音色明细（有路人开口时才输出本字段）"}],"segments":[{"start":0,"end":10,"dialogue":"口播台词","scene":"${sceneDesc}","shotSize":"景别中文全名（英文缩写），如：中景（MS）","camera":"机位与运镜：中文名称（英文）+起幅→路径→落幅","lighting":"光影（真实光源/方向/色温/硬柔，灯位固定）","transition":"上一段末态→本段开场的承接与切点","emotion":"台词情绪","ambient":"环境音描述"}]}]，不要其他文字。剧本：\n${doc.script.text}`;
   },
-  /* 两阶段拆分的第二阶段：单镜头逐段生成 1–2 秒画面节拍（只输出画面/景别/机位运镜/关键帧，台词只在段级维护；
-   * start/end 由 Core.splitBeats 按 1–2 秒自动分配，显著降低单次输出 token 与推理负担） */
+  /* 两阶段拆分的第二阶段：单镜头逐段生成 1–2 秒画面节拍（输出画面/景别/机位运镜/关键帧/该拍台词；
+   * 台词按拍归属，段级 dialogue 为各拍汇总；start/end 由 Core.splitBeats 按 1–2 秒自动分配，显著降低单次输出 token 与推理负担） */
   beatsPrompt(doc, shot) {
     const segs = (shot && Array.isArray(shot.segments) ? shot.segments : []).filter(g => g);
     const list = segs.map(g => ({ id: g.id, start: g.start, end: g.end, dialogue: String(g.dialogue || '').trim(), scene: String(g.scene || '').trim(), shotSize: String(g.shotSize || '').trim(), camera: String(g.camera || '').trim(), lighting: String(g.lighting || '').trim() }));
     return `你是分镜师。请把镜头 ${shot.id}（${shot.duration} 秒）的每段分镜编排细化为 1–2 秒一拍的画面节拍。
 【硬规则】
 1. 每段 beats 拍数按段时长定：2 秒 1 拍、3 秒 2 拍（2+1）、4 秒 2 拍、5 秒 3 拍（2+2+1）、7 秒 4 拍（2+2+2+1），以此类推，每拍 1–2 秒；只需按顺序列出各拍，不要输出 start/end（系统自动分配 1–2 秒时间轴）。
-2. 每拍字段只写 4 项：scene（该 1–2 秒的具体画面：主体动作起点→过程→落点，≤30 字，禁止笼统复述整段）、shotSize（景别中文全名+英文缩写，如：特写（CU））、camera（机位与运镜：中文名称（英文）+起幅→路径→落幅，固定镜头写观察对象与目的，≤25 字）、key（该段选 1 拍标 true 作为第七步分镜图定格关键帧，其余 false）。
-3. 不要输出 dialogue 字段，也不要拆分台词：口播/旁白已在分镜编排段级填好并随本提示词提供，仅作为画面语义参考；光影沿用段级，无需每拍重复写。
+2. 每拍画面字段写 4 项：scene（该 1–2 秒的具体画面：主体动作起点→过程→落点，≤30 字，禁止笼统复述整段）、shotSize（景别中文全名+英文缩写，如：特写（CU））、camera（机位与运镜：中文名称（英文）+起幅→路径→落幅，固定镜头写观察对象与目的，≤25 字）、key（该段选 1 拍标 true 作为第七步分镜图定格关键帧，其余 false）。
+3. 台词按拍归属（dialogue 字段）：把段级台词按时间顺序分配到各拍——该拍时间窗内要说的话写进该拍 dialogue，说话人标注「角色名：」/「路人A：」原样保留；一句台词跨多拍时按说话进度拆到各拍，每拍开头都带上该说话人标注；无台词的拍 dialogue 给空字符串 ""。整段台词必须全部分配完，不重复、不遗漏、不改写；旁白同样按拍归属。光影沿用段级，无需每拍重复写。
 4. 拍间动作/视线/机位/道具位置连续承接，不硬切、不复位起手；景别机位按叙事有动机地变化，不整段一个景别到底，也不为凑技法每拍乱换。
-5. 只输出 JSON 数组，格式 [{"segId":"G01","beats":[{"scene":"该拍画面","shotSize":"特写（CU）","camera":"机位与运镜","key":true}]}]，不要其他文字。
+5. 只输出 JSON 数组，格式 [{"segId":"G01","beats":[{"scene":"该拍画面","shotSize":"特写（CU）","camera":"机位与运镜","key":true,"dialogue":"该拍台词（无则空字符串）"}]}]，不要其他文字。
 镜头段信息：\n${JSON.stringify(list)}`;
   },
   characterPrompt(doc, char, hasRefs) {
@@ -1366,32 +1366,31 @@ ${compactReq}
 剧本正文：\n${(doc.script.text || '（暂无剧本正文，按选题与项目信息设计）').slice(0, 2000)}`;
   },
   /* 第六步：单段视频叙事提示词（与第五步分镜编排段 / 第七步分镜图一一对应）
-   * 口播/旁白台词只在分镜编排段级写一次；段内按 1–2 秒画面节拍逐拍展开，每拍只写时间轴、画面描述、景别、机位/运镜、光影；
-   * 由第六步逐段编辑，聚合时作为【分镜序列】注入 shotVideoPrompt；无 beats 的旧段回退段级总览格式。 */
+   * 口播/旁白台词按 1–2 秒画面节拍逐拍归属（段级 dialogue 为各拍汇总）；每拍写时间轴、画面描述、该拍台词、景别、机位/运镜、光影；
+   * 由第六步逐段编辑，聚合时作为【分镜序列】注入 shotVideoPrompt；台词只随逐拍下发，段级行只点名说话人。 */
   segmentVideoPrompt(doc, shot, seg, idx) {
     const g = seg || {};
     const cast = Core.shotCast(doc, shot);
     const charVoice = !Core.isProcess(doc) && (doc.characters || []).length > 0;
     const dlg = String(g.dialogue || '').trim();
+    const beats = Core.beatsOf(g);
     const lines = Core.parseDialogue(doc, dlg);
     const marked = lines.filter(x => x.who);
-    const multiSpeaker = marked.length > 1;
+    const speakers = [...new Set(marked.map(x => x.who))];
+    const multiSpeaker = speakers.length > 1;
     /* 本段开口的临时路人（不建档）：入镜与声线都单独说明，不并入建档角色 */
     const segTemps = [...new Set(marked.filter(x => Core.isTempSpeaker(x.who)).map(x => x.who))];
-    /* 段级说话人：本段台词明确标了「角色名：」时只归属该角色；未标注才退到镜头显式 speaker /
+    /* 段级说话人：本段台词明确标了「角色名：」时只归属该角色；未标注才退到
      * 唯一出场角色 / 镜头主说话人，避免写出「台词由『妈妈』说出：女儿：真香！」这类自相矛盾提示词。 */
-    const explicit = shot && shot.speaker ? (doc.characters || []).find(c => c.id === shot.speaker) : null;
-    const segSpeakerNm = marked.length === 1 ? marked[0].who
-      : explicit && explicit.name ? String(explicit.name).trim()
-        : cast.length === 1 ? String(cast[0].name || '角色').trim()
-          : Core.speakerName(doc, shot);
+    const segSpeakerNm = speakers.length === 1 ? speakers[0]
+      : cast.length === 1 ? String(cast[0].name || '角色').trim()
+        : Core.speakerName(doc, shot);
+    /* 台词只按 1–2 秒节拍逐拍下发：段级行只点名说话人，不写整段正文，避免与逐拍台词重复 */
     let speak;
     if (!dlg) speak = '无口播';
-    else if (!charVoice) speak = '旁白：' + lines.map(x => x.text).join('\n');
-    else if (multiSpeaker) {
-      speak = lines.map(x => x.who ? '「' + x.who + '」说：' + x.text : x.text).join('\n')
-        + '\n（多人轮流对白：各角色按各自年龄与声线分别开口，切换说话人时声线同步切换，非当前说话人只做聆听与反应、不张嘴）';
-    } else speak = `台词由「${segSpeakerNm}」${cast.length || segTemps.length ? '说出' : '画外说出（本镜不出镜）'}：${lines.map(x => x.text).join('\n')}`;
+    else if (!charVoice) speak = '旁白台词按下方画面节拍逐拍给出';
+    else if (multiSpeaker) speak = '本段多人轮流对白：' + speakers.join('、') + '，台词按下方画面节拍逐拍给出（切换说话人时声线同步切换，非当前说话人只做聆听与反应、不张嘴）';
+    else speak = '台词由「' + segSpeakerNm + '」' + (cast.length || segTemps.length ? '说出' : '画外说出（本镜不出镜）') + '，按下方画面节拍逐拍给出';
     const dir = [];
     if (g.shotSize) dir.push('段总览景别：' + g.shotSize);
     if (g.camera) dir.push('段总览运镜：' + g.camera);
@@ -1408,18 +1407,21 @@ ${compactReq}
     const castLine = Core.isProcess(doc) ? ''
       : (segCast.length ? '；本段仅出镜：' + segCast.map(c => c.name || '角色').join('、') + '，其他' + (segTemps.length ? '建档' : '') + '角色不要入画'
         : segTemps.length ? '；本段无建档角色出镜' : '；本段无人出镜') + tempNote;
-    const beats = Core.beatsOf(g);
-    if (beats.length) {
-      const beatLines = beats.map(b => {
-        const parts = [];
-        if (b.shotSize) parts.push('景别：' + b.shotSize);
-        if (b.camera) parts.push('机位/运镜：' + b.camera);
-        if (b.lighting) parts.push('光影：' + b.lighting);
-        return `· ${b.start}–${b.end}秒：${String(b.scene || '').trim() || '—'}` + (parts.length ? '｜' + parts.join('；') : '') + (b.key ? '（关键帧）' : '');
-      }).join('\n');
-      return `第${(Number(idx) || 0) + 1}段（${g.start}–${g.end}秒，共 ${beats.length} 个 1–2 秒画面节拍）：${String(g.scene || '').trim() || '—'}。${dirTxt}。\n段台词：${speak}${castLine}${emo}${amb}${trans}。\n画面节拍（每拍 1–2 秒，连续推进不硬切）：\n${beatLines}`;
-    }
-    return `第${(Number(idx) || 0) + 1}段（${g.start}–${g.end}秒）：${String(g.scene || '').trim() || dlg || '—'}。${speak}${castLine}。${dirTxt}${emo}${amb}${trans}。`;
+    /* 逐拍台词：「角色名：」标注随拍下发，模型按时间窗知道哪一秒谁说什么；无台词的拍不写 */
+    const beatDlg = b => {
+      const d = String(b.dialogue || '').trim();
+      if (!d) return '';
+      if (!charVoice) return '｜旁白：' + d;
+      return Core.parseDialogue(doc, d).map(x => '｜「' + (x.who || segSpeakerNm) + '」台词：' + x.text).join('');
+    };
+    const beatLines = beats.map(b => {
+      const parts = [];
+      if (b.shotSize) parts.push('景别：' + b.shotSize);
+      if (b.camera) parts.push('机位/运镜：' + b.camera);
+      if (b.lighting) parts.push('光影：' + b.lighting);
+      return `· ${b.start}–${b.end}秒：${String(b.scene || '').trim() || '—'}` + beatDlg(b) + (parts.length ? '｜' + parts.join('；') : '') + (b.key ? '（关键帧）' : '');
+    }).join('\n');
+    return `第${(Number(idx) || 0) + 1}段（${g.start}–${g.end}秒，共 ${beats.length} 个 1–2 秒画面节拍）：${String(g.scene || '').trim() || '—'}。${dirTxt}。\n段台词：${speak}${castLine}${emo}${amb}${trans}。\n画面节拍（每拍 1–2 秒，台词按拍归属，连续推进不硬切）：\n${beatLines}`;
   },
   /* 聚合视图：按段提示词组装为完整镜头提示词（视频生成仍 1 镜头 1 条）。无段或段为空时回退到模板自动生成。 */
   assembleShotPrompt(doc, shot, useAtRefs) {
@@ -1579,11 +1581,8 @@ ${base}`;
       ? `台词原文与说话人不得增删改写；台词 ${chars} 字按≤4.5字/秒含停顿至少需 ${(chars / 4.5).toFixed(1)} 秒，本段 ${dur} 秒，动作与运镜安排在剩余时间内，不为凑时长快放。`
       : `本段无口播，动作与运镜在 ${dur} 秒内完成，节奏稳。`;
     const beats = Core.beatsOf(g);
-    const times = Core.beatTimes(g.start, g.end);
-    const beatLineReq = beats.length
-      ? `本段已拆成 ${beats.length} 个 1–2 秒画面节拍（${beats.map(b => b.start + '–' + b.end + '秒').join('、')}），必须逐拍保留「· x–y秒：」时间标记、画面描述、景别、机位/运镜与光影，逐拍细化动作起点→过程→落幅与拍间承接；严禁把多个节拍合并成一句整段画面描述。`
-      : `本段 ${dur} 秒必须按 1–2 秒拆成 ${times.length - 1} 个连续画面节拍（${times.slice(0, -1).map((s, i) => s + '–' + times[i + 1] + '秒').join('、')}），每拍以「· x–y秒：」开头并写明画面描述、景别、机位/运镜（起幅→路径→落幅），拍间连续不硬切。`;
-    const dlgLock = '口播/旁白台词只在段级「段台词：」行保留原文，不得拆分或复制到逐拍画面行。';
+    const beatLineReq = `本段已拆成 ${beats.length} 个 1–2 秒画面节拍（${beats.map(b => b.start + '–' + b.end + '秒').join('、')}），必须逐拍保留「· x–y秒：」时间标记、画面描述、该拍台词、景别、机位/运镜与光影，逐拍细化动作起点→过程→落幅与拍间承接；严禁把多个节拍合并成一句整段画面描述。`;
+    const dlgLock = '台词已按拍归属：逐拍保留「｜「角色名」台词：…」/「｜旁白：…」的台词原文与说话人标注，不得增删改写、合并或挪拍；段级「段台词：」行只点名说话人，不要回填整段台词。';
     return `你是顶级AI视频提示词架构师。请优化以下短视频"单段"叙事提示词，使其更适合AI视频生成。
 要求：
 1. 严格保留开头"第${Number(idx || 0) + 1}段（${g.start}–${g.end}秒"的段号与时间轴标记，以及每条「· x–y秒：」的拍点时间轴，不要改动时间数字。

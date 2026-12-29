@@ -12,7 +12,7 @@
 <style>body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif; } /* UnoCSS runtime 将 flex/inline-flex 注册在 hidden 之后，同用时 hidden 会被覆盖；与首页一致强制 hidden 优先 */ .hidden { display: none !important; }</style>
 </head>
 <body class="min-h-screen bg-gradient-to-b from-sky-50 via-slate-50 to-sky-50 text-slate-700" data-name="settings-body">
-<div class="mx-auto max-w-[1440px] px-6 py-6" data-name="settings-page">
+<div class="mx-auto max-w-[1440px] px-3 py-4 sm:px-6 sm:py-6" data-name="settings-page">
 <header id="app-header" data-name="page-header"></header>
 <main data-name="settings-main">
   <div class="mb-4 flex flex-wrap items-center gap-3" data-name="title-row">
@@ -21,16 +21,16 @@
     <p class="text-xs text-slate-500" data-name="page-goal">登录驾驶舱后自动连接云端</p>
   </div>
   <div class="mb-4 flex flex-wrap items-center gap-2" data-name="settings-tabs">
-    <button id="tab-services" type="button" class="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-medium text-white shadow" data-name="tab-services-btn"><i data-lucide="settings" class="h-4 w-4" data-name="tab-services-icon"></i>配置管理<span id="tab-services-badge" class="hidden rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700" data-name="tab-services-badge">0 项未配置</span></button>
-    <button id="tab-models" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:border-sky-300" data-name="tab-models-btn"><i data-lucide="clapperboard" class="h-4 w-4" data-name="tab-models-icon"></i>模型管理</button>
-    <button id="tab-voices" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:border-sky-300" data-name="tab-voices-btn"><i data-lucide="audio-lines" class="h-4 w-4" data-name="tab-voices-icon"></i>音色管理</button>
-    <button id="tab-characters" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:border-sky-300" data-name="tab-characters-btn"><i data-lucide="users" class="h-4 w-4" data-name="tab-characters-icon"></i>角色管理</button>
-    <button id="tab-prefs" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:border-sky-300" data-name="tab-prefs-btn"><i data-lucide="palette" class="h-4 w-4" data-name="tab-prefs-icon"></i>风格管理</button>
-    <button id="tab-data" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:border-sky-300" data-name="tab-data-btn"><i data-lucide="hard-drive" class="h-4 w-4" data-name="tab-data-icon"></i>数据管理<span id="tab-data-badge" class="hidden rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-600" data-name="tab-data-badge">0 条错误</span></button>
+    <button id="tab-services" type="button" class="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-3 py-2 text-xs font-medium text-white shadow sm:px-4 sm:py-2.5 sm:text-sm" data-name="tab-services-btn"><i data-lucide="settings" class="h-4 w-4" data-name="tab-services-icon"></i>配置管理<span id="tab-services-badge" class="hidden rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700" data-name="tab-services-badge">0 项未配置</span></button>
+    <button id="tab-models" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:border-sky-300 sm:px-4 sm:py-2.5 sm:text-sm" data-name="tab-models-btn"><i data-lucide="clapperboard" class="h-4 w-4" data-name="tab-models-icon"></i>模型管理</button>
+    <button id="tab-voices" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:border-sky-300 sm:px-4 sm:py-2.5 sm:text-sm" data-name="tab-voices-btn"><i data-lucide="audio-lines" class="h-4 w-4" data-name="tab-voices-icon"></i>音色管理</button>
+    <button id="tab-characters" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:border-sky-300 sm:px-4 sm:py-2.5 sm:text-sm" data-name="tab-characters-btn"><i data-lucide="users" class="h-4 w-4" data-name="tab-characters-icon"></i>角色管理</button>
+    <button id="tab-prefs" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:border-sky-300 sm:px-4 sm:py-2.5 sm:text-sm" data-name="tab-prefs-btn"><i data-lucide="palette" class="h-4 w-4" data-name="tab-prefs-icon"></i>风格管理</button>
+    <button id="tab-data" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:border-sky-300 sm:px-4 sm:py-2.5 sm:text-sm" data-name="tab-data-btn"><i data-lucide="hard-drive" class="h-4 w-4" data-name="tab-data-icon"></i>数据管理<span id="tab-data-badge" class="hidden rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-600" data-name="tab-data-badge">0 条错误</span></button>
   </div>
   <div id="panel-services" class="space-y-4" data-name="panel-services">
     <p class="text-xs text-slate-400" data-name="services-intro">按创作流程配置：AI 脚本 → 图片生成，同一时间仅一个配置生效；视频厂商与模型在「模型管理」标签页分层维护，多厂商全部同时可用。</p>
-    <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="ai-card">
+    <section class="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm sm:p-6" data-name="ai-card">
       <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="ai-card-title"><i data-lucide="sparkles" class="h-4 w-4 text-violet-600" data-name="ai-title-icon"></i>脚本生成</h2>
       <p class="mb-4 text-xs text-slate-400" data-name="ai-card-sub">供「脚本」页 AI 生成使用。可保存多个配置，随时切换，只有一个生效；请求地址填完整 URL，填什么就请求什么</p>
       <div id="ai-profile-list" class="mb-4 grid gap-2" data-name="ai-profile-list"></div>
@@ -51,7 +51,7 @@
         </div>
       </div>
     </section>
-    <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="img-card">
+    <section class="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm sm:p-6" data-name="img-card">
       <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="img-card-title"><i data-lucide="image" class="h-4 w-4 text-sky-600" data-name="img-title-icon"></i>图片生成</h2>
       <p class="mb-4 text-xs text-slate-400" data-name="img-card-sub">供定妆图 / 产品图 / 分镜图生成使用。请求地址填完整 URL，填什么就请求什么，不自动拼接</p>
       <div id="img-profile-list" class="mb-4 grid gap-2" data-name="img-profile-list"></div>
@@ -76,7 +76,7 @@
     </section>
   </div>
   <div id="panel-models" class="hidden space-y-4" data-name="panel-models">
-    <section id="model-card" class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="model-card">
+    <section id="model-card" class="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm sm:p-6" data-name="model-card">
       <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="model-card-title"><i data-lucide="clapperboard" class="h-4 w-4 text-indigo-600" data-name="model-title-icon"></i>视频厂商与模型</h2>
 <p class="mb-4 text-xs text-slate-400" data-name="model-card-sub">厂商与模型分层管理：先添加厂商，模型挂在厂商下，生成时按模型所属厂商自动路由，多厂商全部同时可用。单价用于费用预估，时长 / 参考图 / 音频上限用于生成校验（音频 0 = 不支持）。模型 ID 须与 API 一致。</p>
       <input id="model-search" type="text" placeholder="搜索：厂商名称 / 模型 ID / 备注" class="mb-3 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="model-search-input">
@@ -128,7 +128,7 @@
     </section>
   </div>
   <div id="panel-voices" class="hidden space-y-4" data-name="panel-voices">
-    <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="voice-card">
+    <section class="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm sm:p-6" data-name="voice-card">
       <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="voice-card-title"><i data-lucide="audio-lines" class="h-4 w-4 text-indigo-600" data-name="voice-title-icon"></i>音色库</h2>
 <p class="mb-4 text-xs text-slate-400" data-name="voice-card-sub">角色「声音设定」与「旁白音色」的共用候选；明细自动注入视频提示词【声音设计】段。MP3 样本供试听，模型音频上限 &gt;0 时随提示词作为音色参考下发。置顶音色排最前（可多个），角色 / 旁白下拉同序。</p>
       <input id="voice-search" type="text" placeholder="搜索：名称 / 性别 / 年龄 / 定位 / 简介 / 关键词" class="mb-3 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="voice-search-input">
@@ -240,7 +240,7 @@
     </section>
   </div>
   <div id="panel-characters" class="hidden space-y-4" data-name="panel-characters">
-    <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="char-card">
+    <section class="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm sm:p-6" data-name="char-card">
       <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="char-card-title"><i data-lucide="users" class="h-4 w-4 text-indigo-600" data-name="char-title-icon"></i>角色库</h2>
       <p class="mb-4 text-xs text-slate-400" data-name="char-card-sub">跨项目复用的角色模板：档案 + 音色 + 参考图，随设置存你的 D1，参考图转存 R2 只存 URL。置顶排最前（可多个）。项目内角色为独立副本，删库条目不影响已创建项目。</p>
       <input id="char-search" type="text" placeholder="搜索：名称 / 定位 / 简介 / 外形关键词" class="mb-3 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="char-search-input">
@@ -307,7 +307,7 @@
   </div>
   <div id="panel-prefs" class="hidden space-y-4" data-name="panel-prefs">
     <p class="text-xs text-slate-400" data-name="prefs-intro">风格管理影响新项目的风格措辞与下拉候选；已创建的项目不受影响。</p>
-    <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="style-card">
+    <section class="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm sm:p-6" data-name="style-card">
       <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="style-card-title"><i data-lucide="palette" class="h-4 w-4 text-amber-500" data-name="style-title-icon"></i>视觉风格</h2>
       <p class="mb-4 text-xs text-slate-400" data-name="style-card-sub">名称用于项目基础页下拉；明细提示词会注入选题、脚本、定妆图、三视图、产品图、分镜与视频等全部 AI 提示词，统一整条链路的画面语言。只填名称时 AI 仅按名称自由理解，效果不稳定。</p>
       <input id="style-search" type="text" placeholder="搜索：风格名称 / 明细提示词" class="mb-3 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="style-search-input">
@@ -335,7 +335,7 @@
   </div>
   <div id="panel-data" class="hidden space-y-4" data-name="panel-data">
     <p class="text-xs text-slate-400" data-name="data-intro">登录驾驶舱后自动连接同源云端 D1，业务数据实时读写、浏览器不留存；本机仅保留登录态与诊断日志，接口报错会自动记入错误日志，便于排查与反馈。</p>
-    <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="cloud-card">
+    <section class="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm sm:p-6" data-name="cloud-card">
       <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="cloud-card-title"><i data-lucide="cloud" class="h-4 w-4 text-sky-600" data-name="cloud-title-icon"></i>云端存储<span id="cloud-state" class="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-normal text-emerald-600" data-name="cloud-state-chip">自动同步</span></h2>
       <p class="text-xs leading-5 text-slate-400" data-name="cloud-card-sub">登录驾驶舱后自动连接云端：启动时拉取最新数据，所有修改实时写入云端 D1，换设备 / 换浏览器打开同一网址即可继续创作。浏览器不保存业务数据，断网时修改无法落库，请检查网络或重新登录。无需在此配置。</p>
       <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4" data-name="cloud-action-row">
@@ -346,7 +346,7 @@
         <span id="cloud-sync-info" class="text-xs text-slate-400" data-name="cloud-sync-info"></span>
       </div>
     </section>
-    <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="media-card">
+    <section class="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm sm:p-6" data-name="media-card">
       <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="media-card-title"><i data-lucide="images" class="h-4 w-4 text-violet-600" data-name="media-title-icon"></i>媒体存储<span id="media-state" class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-normal text-slate-400" data-name="media-state-chip">未启用</span></h2>
       <p class="mb-4 text-xs text-slate-400" data-name="media-card-sub">图片 / 视频生成成功后自动转存到你自己的 R2 桶（video-studio），D1 只存永久 URL，不再受生成接口临时链接过期影响。需先登录驾驶舱连接云端；转存失败会保留原链接并记入错误日志，可在此一键补转存。</p>
       <div class="flex flex-wrap items-center gap-3" data-name="media-row">
@@ -367,7 +367,7 @@
       </div>
       <p class="mt-3 text-[11px] leading-4 text-slate-400" data-name="media-note">历史项目的旧链接若未过期也可补转存救回；已过期的链接无法恢复，需重新生成。本机上传的产品图在连接云端后也会自动上传 R2，变为可参与生成的公网图。重新生成 / 删除图片 / 删除项目时旧 R2 文件自动物理删除（被复制项目共享的文件除外），删除失败会留待清理队列下次启动重试。「清理异常文件」可删除 R2 中已不被任何云端记录引用的残留文件：先扫描预览数量与体积、确认后删除，上传未满 24 小时的新文件自动跳过。R2 免费额度：10GB 存储 / 月，出口流量永久免费。</p>
     </section>
-    <section class="rounded-2xl border border-rose-200 bg-white p-6 shadow-sm" data-name="storage-card">
+    <section class="rounded-2xl border border-rose-200 bg-white p-4 shadow-sm sm:p-6" data-name="storage-card">
       <h2 class="mb-3 flex items-center gap-2 text-sm font-bold text-rose-700" data-name="storage-card-title"><i data-lucide="database" class="h-4 w-4 text-rose-600" data-name="storage-title-icon"></i>云端数据（D1）· 危险操作</h2>
       <div class="flex flex-wrap items-center gap-3" data-name="storage-row">
         <span id="storage-usage" class="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs text-emerald-700" data-name="storage-usage-chip">云端占用 — KB</span>
@@ -375,7 +375,7 @@
         <p class="text-xs text-rose-600" data-name="storage-note">云端 D1 是全部项目与设置的唯一数据源，浏览器不保存业务数据。点击「清空云端全部数据」会<b>永久删除云端所有项目、角色、设置与 API Key，不可恢复，所有设备同步生效</b>，需输入登录口令确认；建议先「导出备份」。图片/视频自动转存 R2 后为公网链接，产品图必须使用公网 URL 才能被生成接口引用。</p>
       </div>
     </section>
-    <section class="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm" data-name="errlog-card">
+    <section class="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm sm:p-6" data-name="errlog-card">
       <div class="mb-3 flex flex-wrap items-center gap-2" data-name="errlog-toolbar">
         <h2 class="flex items-center gap-2 text-sm font-bold text-slate-800" data-name="errlog-title"><i data-lucide="bug" class="h-4 w-4 text-rose-500" data-name="errlog-title-icon"></i>错误日志</h2>
         <span id="errlog-count" class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500" data-name="errlog-count">0 条</span>
@@ -474,12 +474,12 @@ function renderList(containerId, profiles, activeId, opts) {
   list.innerHTML = profiles.map(p => {
     const active = p.id === activeId;
     const sub = opts.subFn(p);
-    return '<div class="flex items-center gap-3 rounded-xl border px-4 py-3 ' + (active ? opts.activeClass : 'border-slate-200 bg-white') + '">' +
-      '<div class="flex-1 min-w-0"><div class="flex items-center gap-2"><span class="text-sm font-medium text-slate-800 truncate">' + Core.esc(p.name) + '</span>' +
+    return '<div class="flex flex-col gap-2 rounded-xl border px-4 py-3 sm:flex-row sm:items-center sm:gap-3 ' + (active ? opts.activeClass : 'border-slate-200 bg-white') + '">' +
+      '<div class="flex-1 min-w-0"><div class="flex flex-wrap items-center gap-2"><span class="text-sm font-medium text-slate-800 truncate">' + Core.esc(p.name) + '</span>' +
       (active ? '<span class="rounded-full px-2 py-0.5 text-[10px] font-bold text-white ' + opts.badgeClass + '">生效中</span>' : '') +
       statusBadge(p.id) + '</div>' +
       '<div class="mt-0.5 text-xs text-slate-400 truncate">' + Core.esc(sub) + '</div></div>' +
-      '<div class="flex shrink-0 gap-1.5">' +
+      '<div class="flex flex-wrap gap-1.5 sm:shrink-0">' +
       (!active ? '<button data-activate="' + p.id + '" class="rounded-lg border px-2.5 py-1.5 text-xs ' + opts.activateClass + '">启用</button>' : '') +
       '<button data-test="' + p.id + '" class="rounded-lg border border-emerald-200 px-2.5 py-1.5 text-xs text-emerald-600 hover:bg-emerald-50">测试</button>' +
       '<button data-edit="' + p.id + '" class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-500 hover:border-sky-300">编辑</button>' +
@@ -597,12 +597,12 @@ function renderModels() {
     ];
     if (m.apiKey) facts.push('独立 Key');
     const editing = formOpen && modelEditId === m.id;
-    return '<div class="flex items-center gap-2 rounded-lg border px-3 py-2 ' + (editing ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 bg-white') + '" data-name="model-row" data-mrow="' + Core.esc(m.id) + '"' + (m.note ? ' title="' + Core.esc(m.note) + '"' : '') + '>' +
+    return '<div class="flex flex-col gap-2 rounded-lg border px-3 py-2 sm:flex-row sm:items-center ' + (editing ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 bg-white') + '" data-name="model-row" data-mrow="' + Core.esc(m.id) + '"' + (m.note ? ' title="' + Core.esc(m.note) + '"' : '') + '>' +
       '<div class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2">' +
       '<span class="text-[13px] font-medium text-slate-800 break-all">' + Core.esc(m.id) + '</span>' +
       '<span class="text-[11px] text-slate-500">' + Core.esc(facts.filter(Boolean).join(' · ')) + '</span>' +
       '</div>' +
-      '<div class="flex shrink-0 gap-1">' +
+      '<div class="flex flex-wrap gap-1 sm:shrink-0">' +
       '<button data-medit="' + Core.esc(m.id) + '" class="rounded-md border border-slate-200 px-2 py-1 text-[11px] text-slate-500 hover:border-indigo-300" data-name="model-edit-btn">编辑</button>' +
       '<button data-mdel="' + Core.esc(m.id) + '" class="rounded-md border border-rose-200 px-2 py-1 text-[11px] text-rose-500 hover:bg-rose-50" data-name="model-del-btn">删除</button>' +
       '</div></div>';
@@ -624,7 +624,7 @@ function renderModels() {
       statusBadge(p.id) +
       '<span class="text-[11px] text-slate-400">' + mine.length + ' 个模型</span>' +
       '<span class="min-w-0 flex-1 truncate text-[11px] text-slate-400" title="' + Core.esc(p.baseUrl) + '">' + Core.esc(p.baseUrl) + '</span>' +
-      '<div class="flex shrink-0 gap-1">' +
+      '<div class="flex flex-wrap gap-1 sm:shrink-0">' +
       btn('data-vtoggle', p.id, collapsed ? '▸ 展开' : '▾ 收起', 'border-slate-200 text-slate-500 hover:border-indigo-300') +
       btn('data-vadd', p.id, '添加模型', 'border-indigo-200 text-indigo-600 hover:bg-indigo-50') +
       btn('data-vtest', p.id, '测试', 'border-emerald-200 text-emerald-600 hover:bg-emerald-50') +
@@ -1392,13 +1392,13 @@ function renderStyles() {
     return;
   }
   el.innerHTML = list.map(s => {
-    return '<div class="flex items-start gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3" data-name="style-row">' +
+    return '<div class="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 sm:flex-row sm:items-start sm:gap-3" data-name="style-row">' +
       '<div class="flex-1 min-w-0">' +
       '<div class="flex flex-wrap items-center gap-2"><span class="text-sm font-medium text-slate-800">' + Core.esc(s.name) + '</span>' +
       (s.desc ? '' : '<span class="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] text-rose-500">未填明细</span>') + '</div>' +
       '<p class="mt-0.5 text-xs leading-5 text-slate-500" data-name="style-desc-preview">' + (s.desc ? Core.esc(s.desc) : '生成时仅按名称自由理解，建议补充明细提示词') + '</p>' +
       '</div>' +
-      '<div class="flex shrink-0 gap-1.5">' +
+      '<div class="flex flex-wrap gap-1.5 sm:shrink-0">' +
       '<button data-editstyle="' + Core.esc(s.name) + '" class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-500 hover:border-amber-300" data-name="style-edit-btn">编辑</button>' +
       '<button data-delstyle="' + Core.esc(s.name) + '" class="rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs text-rose-500 hover:bg-rose-50" data-name="style-del-btn">删除</button>' +
       '</div></div>';
