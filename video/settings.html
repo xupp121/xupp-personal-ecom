@@ -29,10 +29,9 @@
     <button id="tab-data" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:border-sky-300 sm:px-4 sm:py-2.5 sm:text-sm" data-name="tab-data-btn"><i data-lucide="hard-drive" class="h-4 w-4" data-name="tab-data-icon"></i>数据管理<span id="tab-data-badge" class="hidden rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-600" data-name="tab-data-badge">0 条错误</span></button>
   </div>
   <div id="panel-services" class="space-y-4" data-name="panel-services">
-    <p class="text-xs text-slate-400" data-name="services-intro">按创作流程配置：AI 脚本 → 图片生成，同一时间仅一个配置生效；视频厂商与模型在「模型管理」标签页分层维护，多厂商全部同时可用。</p>
     <section class="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm sm:p-6" data-name="ai-card">
       <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="ai-card-title"><i data-lucide="sparkles" class="h-4 w-4 text-violet-600" data-name="ai-title-icon"></i>脚本生成</h2>
-      <p class="mb-4 text-xs text-slate-400" data-name="ai-card-sub">供「脚本」页 AI 生成使用。可保存多个配置，随时切换，只有一个生效；请求地址填完整 URL，填什么就请求什么</p>
+      <p class="mb-4 text-xs text-slate-400" data-name="ai-card-sub">供脚本页 AI 生成使用。可存多个配置，仅一个生效；请求地址填完整 URL。</p>
       <div id="ai-profile-list" class="mb-4 grid grid-cols-[minmax(0,1fr)] gap-2" data-name="ai-profile-list"></div>
       <button id="btn-add-profile" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-violet-400 hover:text-violet-600" data-name="add-profile-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-profile-icon"></i>添加配置</button>
       <div id="ai-profile-form" class="mt-4 hidden min-w-0 rounded-xl border border-violet-200 bg-violet-50 p-4" data-name="ai-profile-form">
@@ -53,7 +52,7 @@
     </section>
     <section class="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm sm:p-6" data-name="img-card">
       <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="img-card-title"><i data-lucide="image" class="h-4 w-4 text-sky-600" data-name="img-title-icon"></i>图片生成</h2>
-      <p class="mb-4 text-xs text-slate-400" data-name="img-card-sub">供定妆图 / 产品图 / 分镜图生成使用。请求地址填完整 URL，填什么就请求什么，不自动拼接</p>
+      <p class="mb-4 text-xs text-slate-400" data-name="img-card-sub">供定妆图 / 产品图 / 分镜图生成使用。请求地址填完整 URL，不自动拼接。</p>
       <div id="img-profile-list" class="mb-4 grid grid-cols-[minmax(0,1fr)] gap-2" data-name="img-profile-list"></div>
       <button id="btn-add-img" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-sky-400 hover:text-sky-600" data-name="add-img-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-img-icon"></i>添加图片配置</button>
       <div id="img-profile-form" class="mt-4 hidden min-w-0 rounded-xl border border-sky-200 bg-sky-50 p-4" data-name="img-profile-form">
@@ -78,7 +77,7 @@
   <div id="panel-models" class="hidden space-y-4" data-name="panel-models">
     <section id="model-card" class="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm sm:p-6" data-name="model-card">
       <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="model-card-title"><i data-lucide="clapperboard" class="h-4 w-4 text-indigo-600" data-name="model-title-icon"></i>视频厂商与模型</h2>
-<p class="mb-4 text-xs text-slate-400" data-name="model-card-sub">厂商与模型分层管理：先添加厂商，模型挂在厂商下，生成时按模型所属厂商自动路由，多厂商全部同时可用。单价用于费用预估，时长 / 参考图 / 音频上限用于生成校验（音频 0 = 不支持）。模型 ID 须与 API 一致。</p>
+<p class="mb-4 text-xs text-slate-400" data-name="model-card-sub">先加厂商，模型挂在厂商下，多厂商同时可用。单价用于费用预估；时长 / 参考图 / 音频上限用于生成校验（音频 0 = 不支持）；模型 ID 须与 API 一致。</p>
       <input id="model-search" type="text" placeholder="搜索：厂商名称 / 模型 ID / 备注" class="mb-3 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="model-search-input">
       <div id="model-list" class="mb-4 grid grid-cols-[minmax(0,1fr)] gap-3" data-name="model-list"></div>
       <div class="flex flex-wrap gap-2" data-name="model-btn-row">
@@ -124,13 +123,13 @@
         </div>
       <p class="mt-2 text-[11px] leading-4 text-slate-400" data-name="model-form-note">修改模型 ID 相当于删旧建新：已选旧 ID 的项目会恢复「未指定」，生成前需重新选择模型。</p>
       </div>
-      <p class="mt-3 text-[11px] leading-4 text-slate-400" data-name="model-note">时长上限影响「目标镜头数量」默认值与镜头时长钳制；删除模型后，已选该模型的项目恢复「未指定」，生成前需重新选择，已生成的视频不受影响。</p>
+      <p class="mt-3 text-[11px] leading-4 text-slate-400" data-name="model-note">时长上限决定镜头时长与目标镜头数默认值。删除模型后，相关项目需重新选择模型，已生成的视频不受影响。</p>
     </section>
   </div>
   <div id="panel-voices" class="hidden space-y-4" data-name="panel-voices">
     <section class="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm sm:p-6" data-name="voice-card">
       <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="voice-card-title"><i data-lucide="audio-lines" class="h-4 w-4 text-indigo-600" data-name="voice-title-icon"></i>音色库</h2>
-<p class="mb-4 text-xs text-slate-400" data-name="voice-card-sub">角色「声音设定」与「旁白音色」的共用候选；明细自动注入视频提示词【声音设计】段。MP3 样本供试听，模型音频上限 &gt;0 时随提示词作为音色参考下发。置顶音色排最前（可多个），角色 / 旁白下拉同序。</p>
+<p class="mb-4 text-xs text-slate-400" data-name="voice-card-sub">角色与旁白共用候选，明细自动注入视频提示词。样本供试听，模型支持音频时作为音色参考下发。置顶排最前（可多个）。</p>
       <input id="voice-search" type="text" placeholder="搜索：名称 / 性别 / 年龄 / 定位 / 简介 / 关键词" class="mb-3 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="voice-search-input">
       <div id="voice-list" class="mb-4 grid grid-cols-[minmax(0,1fr)] gap-2" data-name="voice-list"></div>
       <div id="voice-pager" class="mb-3" data-name="voice-pager"></div>
@@ -238,13 +237,12 @@
           <span class="text-[11px] text-slate-400" data-name="vf-save-note">保存即写入你的 D1；改名 / 改明细会同步更新所有项目里未手动改过的引用。</span>
         </div>
       </div>
-      <p class="mt-3 text-[11px] leading-4 text-slate-400" data-name="voice-note">删除音色不影响已创建项目：项目保留当时复制的明细提示词；下拉候选即时更新。首次使用已把原内置 8 音色迁入本库，可自由增删改。</p>
     </section>
   </div>
   <div id="panel-characters" class="hidden space-y-4" data-name="panel-characters">
     <section class="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm sm:p-6" data-name="char-card">
       <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="char-card-title"><i data-lucide="users" class="h-4 w-4 text-indigo-600" data-name="char-title-icon"></i>角色库</h2>
-      <p class="mb-4 text-xs text-slate-400" data-name="char-card-sub">跨项目复用的角色模板：档案 + 音色 + 参考图，随设置存你的 D1，参考图转存 R2 只存 URL。置顶排最前（可多个）。项目内角色为独立副本，删库条目不影响已创建项目。</p>
+      <p class="mb-4 text-xs text-slate-400" data-name="char-card-sub">跨项目复用的角色模板：档案 + 音色 + 参考图，置顶排最前。项目内角色为独立副本，删库条目不影响已创建项目。</p>
       <input id="char-search" type="text" placeholder="搜索：名称 / 定位 / 简介 / 外形关键词" class="mb-3 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="char-search-input">
       <div id="char-list" class="mb-4 grid grid-cols-[minmax(0,1fr)] gap-2" data-name="char-list"></div>
       <div class="flex flex-wrap gap-2" data-name="char-btn-row">
@@ -308,10 +306,9 @@
     </section>
   </div>
   <div id="panel-prefs" class="hidden space-y-4" data-name="panel-prefs">
-    <p class="text-xs text-slate-400" data-name="prefs-intro">风格管理影响新项目的风格措辞与下拉候选；已创建的项目不受影响。</p>
     <section class="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm sm:p-6" data-name="style-card">
       <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="style-card-title"><i data-lucide="palette" class="h-4 w-4 text-amber-500" data-name="style-title-icon"></i>视觉风格</h2>
-      <p class="mb-4 text-xs text-slate-400" data-name="style-card-sub">名称用于项目基础页下拉；明细提示词会注入选题、脚本、定妆图、三视图、产品图、分镜与视频等全部 AI 提示词，统一整条链路的画面语言。只填名称时 AI 仅按名称自由理解，效果不稳定。</p>
+      <p class="mb-4 text-xs text-slate-400" data-name="style-card-sub">名称用于项目下拉；明细提示词注入全部 AI 生成环节，统一画面风格。建议填写明细，只填名称效果不稳定。</p>
       <input id="style-search" type="text" placeholder="搜索：风格名称 / 明细提示词" class="mb-3 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="style-search-input">
       <div id="style-list" class="mb-4 grid grid-cols-[minmax(0,1fr)] gap-2" data-name="style-list"></div>
       <div class="flex flex-wrap gap-2" data-name="style-add-row">
@@ -336,10 +333,9 @@
     </section>
   </div>
   <div id="panel-data" class="hidden space-y-4" data-name="panel-data">
-    <p class="text-xs text-slate-400" data-name="data-intro">登录驾驶舱后自动连接同源云端 D1，业务数据实时读写、浏览器不留存；本机仅保留登录态与诊断日志，接口报错会自动记入错误日志，便于排查与反馈。</p>
     <section class="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm sm:p-6" data-name="cloud-card">
       <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="cloud-card-title"><i data-lucide="cloud" class="h-4 w-4 text-sky-600" data-name="cloud-title-icon"></i>云端存储<span id="cloud-state" class="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-normal text-emerald-600" data-name="cloud-state-chip">自动同步</span></h2>
-      <p class="text-xs leading-5 text-slate-400" data-name="cloud-card-sub">登录驾驶舱后自动连接云端：启动时拉取最新数据，所有修改实时写入云端 D1，换设备 / 换浏览器打开同一网址即可继续创作。浏览器不保存业务数据，断网时修改无法落库，请检查网络或重新登录。无需在此配置。</p>
+      <p class="text-xs leading-5 text-slate-400" data-name="cloud-card-sub">登录后自动连接云端，修改实时同步，换设备打开同一网址即可继续。断网时无法保存，请检查网络。无需在此配置。</p>
       <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4" data-name="cloud-action-row">
         <button id="btn-cloud-pull" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-white px-4 py-2 text-xs text-sky-600 hover:bg-sky-50" data-name="cloud-pull-btn"><i data-lucide="refresh-cw" class="h-4 w-4" data-name="cloud-pull-icon"></i>立即重新拉取</button>
         <button id="btn-cloud-dump" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="cloud-dump-btn"><i data-lucide="download" class="h-3.5 w-3.5" data-name="cloud-dump-icon"></i>导出备份</button>
@@ -350,7 +346,7 @@
     </section>
     <section class="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm sm:p-6" data-name="media-card">
       <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="media-card-title"><i data-lucide="images" class="h-4 w-4 text-violet-600" data-name="media-title-icon"></i>媒体存储<span id="media-state" class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-normal text-slate-400" data-name="media-state-chip">未启用</span></h2>
-      <p class="mb-4 text-xs text-slate-400" data-name="media-card-sub">图片 / 视频生成成功后自动转存到你自己的 R2 桶（video-studio），D1 只存永久 URL，不再受生成接口临时链接过期影响。需先登录驾驶舱连接云端；转存失败会保留原链接并记入错误日志，可在此一键补转存。</p>
+      <p class="mb-4 text-xs text-slate-400" data-name="media-card-sub">图片 / 视频生成后自动转存为永久链接，避免临时链接过期。转存失败可在此一键补转存。</p>
       <div class="flex flex-wrap items-center gap-3" data-name="media-row">
         <span id="media-stats" class="inline-flex items-center gap-1.5 rounded-full border border-violet-200 bg-violet-50 px-3 py-1 text-xs text-violet-700" data-name="media-stats-chip">已转存 — · 待转存 —</span>
         <button id="btn-media-retry" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-4 py-2 text-xs font-medium text-white hover:bg-violet-700" data-name="media-retry-btn"><i data-lucide="cloud-upload" class="h-4 w-4" data-name="media-retry-icon"></i>一键补转存</button>
@@ -367,14 +363,14 @@
         </div>
         <p id="media-usage-detail" class="mt-2 text-[11px] leading-4 text-slate-400" data-name="media-usage-detail">免费额度 10GB / 月 · 用量为桶内全部文件（图片 + 视频）实时汇总，走 Worker 绑定统计，无需创建 Cloudflare API 密钥。</p>
       </div>
-      <p class="mt-3 text-[11px] leading-4 text-slate-400" data-name="media-note">历史项目的旧链接若未过期也可补转存救回；已过期的链接无法恢复，需重新生成。本机上传的产品图在连接云端后也会自动上传 R2，变为可参与生成的公网图。重新生成 / 删除图片 / 删除项目时旧 R2 文件自动物理删除（被复制项目共享的文件除外），删除失败会留待清理队列下次启动重试。「清理异常文件」可删除 R2 中已不被任何云端记录引用的残留文件：先扫描预览数量与体积、确认后删除，上传未满 24 小时的新文件自动跳过。R2 免费额度：10GB 存储 / 月，出口流量永久免费。</p>
+      <p class="mt-3 text-[11px] leading-4 text-slate-400" data-name="media-note">未过期的旧链接可补转存救回，已过期需重新生成。删除 / 重新生成时旧文件自动清理。「清理异常文件」可清除无引用的残留文件（先预览再确认，新文件自动跳过）。</p>
     </section>
     <section class="rounded-2xl border border-rose-200 bg-white p-4 shadow-sm sm:p-6" data-name="storage-card">
       <h2 class="mb-3 flex items-center gap-2 text-sm font-bold text-rose-700" data-name="storage-card-title"><i data-lucide="database" class="h-4 w-4 text-rose-600" data-name="storage-title-icon"></i>云端数据（D1）· 危险操作</h2>
       <div class="flex flex-wrap items-center gap-3" data-name="storage-row">
         <span id="storage-usage" class="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs text-emerald-700" data-name="storage-usage-chip">云端占用 — KB</span>
         <button id="btn-clear" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-rose-600 bg-rose-600 px-3 py-2 text-xs font-medium text-white hover:bg-rose-700" data-name="clear-btn"><i data-lucide="trash-2" class="h-4 w-4" data-name="clear-icon"></i>清空云端全部数据</button>
-        <p class="text-xs text-rose-600" data-name="storage-note">云端 D1 是全部项目与设置的唯一数据源，浏览器不保存业务数据。点击「清空云端全部数据」会<b>永久删除云端所有项目、角色、设置与 API Key，不可恢复，所有设备同步生效</b>，需输入登录口令确认；建议先「导出备份」。图片/视频自动转存 R2 后为公网链接，产品图必须使用公网 URL 才能被生成接口引用。</p>
+        <p class="text-xs text-rose-600" data-name="storage-note">「清空云端全部数据」会<b>永久删除所有项目、角色、设置与 API Key，不可恢复，所有设备同步生效</b>，需输入口令确认，建议先「导出备份」。</p>
       </div>
     </section>
     <section class="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm sm:p-6" data-name="errlog-card">
@@ -383,7 +379,7 @@
         <span id="errlog-count" class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500" data-name="errlog-count">0 条</span>
         <button id="btn-errlog-copy" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-600 hover:border-sky-300" data-name="errlog-copy-btn"><i data-lucide="copy" class="h-3.5 w-3.5" data-name="errlog-copy-icon"></i>复制日志</button>
         <button id="btn-errlog-clear" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs text-rose-600 hover:bg-rose-50" data-name="errlog-clear-btn"><i data-lucide="trash-2" class="h-3.5 w-3.5" data-name="errlog-clear-icon"></i>清空</button>
-        <p class="w-full text-xs text-slate-400" data-name="errlog-note">AI / 图片 / 视频接口报错会自动记录在这里（仅存本机浏览器，最多 50 条），便于排查与反馈；页面只显示最新 20 条。</p>
+        <p class="w-full text-xs text-slate-400" data-name="errlog-note">接口报错自动记录于此（仅存本机，最多 50 条），便于排查；页面显示最新 20 条。</p>
       </div>
 <div id="errlog-list" class="grid grid-cols-[minmax(0,1fr)] gap-2" data-name="errlog-list"></div>
       <p id="errlog-empty" class="rounded-xl bg-slate-50 px-4 py-6 text-center text-xs text-slate-400" data-name="errlog-empty">暂无错误记录</p>
@@ -391,7 +387,6 @@
   </div>
   <footer class="mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-sky-100 bg-white px-5 py-4 shadow-sm" data-name="action-bar">
     <a href="list.html" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm text-slate-600 hover:border-sky-300" data-name="back-link"><i data-lucide="arrow-left" class="h-4 w-4" data-name="back-icon"></i>返回我的项目</a>
-    <p class="ml-auto inline-flex items-center gap-1.5 text-xs text-slate-400" data-name="autosave-note"><i data-lucide="check-circle-2" class="h-4 w-4 text-emerald-500" data-name="autosave-icon"></i>所有修改即时自动保存并同步到云端 D1，无需手动保存</p>
   </footer>
 </main>
 <p class="mt-6 text-center text-xs text-slate-400" data-name="boundary-footnote">本系统只产出分镜视频片段素材包 · 成片合成 / 配音 / 字幕请在剪映完成 · 登录后数据自动同步至云端 D1</p>
