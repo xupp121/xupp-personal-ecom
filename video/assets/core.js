@@ -1376,6 +1376,21 @@ const Core = {
     const text = String((doc.script && doc.script.text) || '');
     const out = { issues: [], mismatch: false, stale: [], scriptNames: [], castNames: [] };
     if (!text.trim()) return out;
+    /* 台词/旁白夹英文体检：模型偶尔吐出 pantry、mini 这类英文词，口播与字幕都不成立（品牌名/型号除外） */
+    const allow = new Set();
+    [doc.product && doc.product.name, doc.basics && doc.basics.productName, doc.basics && doc.basics.sellingPoints, doc.basics && doc.basics.topic].forEach(v => {
+      String(v || '').toLowerCase().split(/[^a-z0-9]+/).forEach(w => { if (w.length > 1) allow.add(w); });
+    });
+    const UNITS = new Set(['ml', 'kg', 'cm', 'mm', 'km', 'mb', 'gb', 'tb', 'mah', 'tv', 'pc', 'led', 'lcd', 'usb', 'hdmi', 'wifi', 'app', 'ok', 'pro', 'max', 'plus', 'ultra']);
+    const latin = [];
+    /* 只抓全小写的普通英文单词（pantry / snack / mini）；iPhone、Type-C、USB、Pro 这类品牌名与型号写法放行，避免误报 */
+    text.split(/\r?\n/).forEach(l => {
+      (l.match(/[A-Za-z][A-Za-z'&.-]*/g) || []).forEach(w => {
+        if (!/^[a-z][a-z'-]{2,}$/.test(w)) return;
+        if (!allow.has(w) && !UNITS.has(w) && latin.indexOf(w) < 0) latin.push(w);
+      });
+    });
+    if (latin.length) out.issues.push('台词含英文 ' + latin.length + ' 处（' + latin.slice(0, 5).join('、') + '）：口播必须是纯中文口语，请改成中文说法（品牌名、型号除外）');
     const speakers = [];
     text.split(/\r?\n/).forEach(l => {
       const m = l.match(/^\s*([一-龥A-Za-z·]{1,8})\s*[：:]/);
@@ -1387,6 +1402,24 @@ const Core = {
       if (speakers[i] === speakers[i - 1]) { dup++; run++; maxRun = Math.max(maxRun, run); } else run = 1;
     }
     if (dup) out.issues.push('相邻台词同一说话人 ' + dup + ' 处' + (maxRun >= 3 ? '（最长连续 ' + maxRun + ' 行独白）' : '') + '：对话应有来有回，同一人长段须拆短句由他人插话隔开，建议重新生成或手动调整');
+    /* 立场矛盾体检：卖方/推荐人设的角色说出质疑、贬低自家产品的台词——AI 常把开场钩子错标给主角，
+     * 造成「卖家自己质疑自己卖的货」。仅在有 brief.desc 时判定，只提醒不拦截。 */
+    const descOf = {};
+    ((doc.script && doc.script.brief && Array.isArray(doc.script.brief.characters) ? doc.script.brief.characters : [])).forEach(ch => {
+      const k = String((ch && ch.name) || '').trim();
+      if (k) descOf[k] = String((ch && ch.desc) || '') + String((ch && ch.role) || '');
+    });
+    if (Object.keys(descOf).length) {
+      const sellerRe = /卖方|卖家|店主|店长|老板|经销商|代理商|经销|厂家|主播|带货|推荐人|主理人|创始人|讲解人|主讲|品牌方/;
+      const doubtRe = /也敢卖|这也敢|那也敢|敢卖|别买|不买|谁买|不要买|别上当|骗人|假货|假的吧|劣质|坑人|智商税|贵得离谱|这么贵|这价格|也敢吃|也敢用/;
+      const offend = new Set();
+      text.split(/\r?\n/).forEach(l => {
+        const m = l.match(/^\s*([一-龥A-Za-z·]{1,8})\s*[：:]\s*(.*)$/);
+        if (!m || /^(旁白|主播|解说|画外音)$/.test(m[1])) return;
+        if (sellerRe.test(descOf[m[1]] || '') && doubtRe.test(m[2])) offend.add(m[1]);
+      });
+      if (offend.size) out.issues.push('台词立场矛盾：' + Array.from(offend).join('、') + ' 是卖方/推荐人设，却说出质疑或贬低自家产品的台词——质疑型开场钩子应由买方/质疑方（配角）说出，卖方只负责回应，建议重新生成或手动改判说话人');
+    }
     const uniq = this.scriptSpeakerNames(doc);
     out.scriptNames = uniq;
     const brief = (doc.script && doc.script.brief && Array.isArray(doc.script.brief.characters)) ? doc.script.brief.characters.map(c => String((c && c.name) || '').trim()).filter(Boolean) : [];
