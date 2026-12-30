@@ -333,6 +333,7 @@ function renderIdeas() {
 }
 /* 保存选题文案修改：写回列表并落盘；若改的是已选用选题则同步 doc.idea（驱动第二步剧本） */
 function saveIdeaEdit(i) {
+  if (doc && doc.archived) { UI.toast('项目已归档（只读）：如需修改请先在列表取消归档', 'error'); return; } // 归档只读：选题仅可查看
   const t = ideas[i]; if (!t) { editingIdea = -1; renderIdeas(); return; }
   const card = document.querySelector('#idea-list [data-editcard]');
   if (!card) return;
@@ -352,6 +353,7 @@ function saveIdeaEdit(i) {
 }
 async function useIdea(i) {
   const t = ideas[i]; if (!t) return;
+  if (doc && doc.archived) { UI.toast('项目已归档（只读）：如需修改请先在列表取消归档', 'error'); return; } // 归档只读：选题仅可查看
   if (!document.getElementById('f-name').value.trim()) document.getElementById('f-name').value = t.title;
   await persist(false); // 先落盘项目（含策划字段与模式切换确认）；persist 内部已 catch
   if (!doc) return;
@@ -406,7 +408,7 @@ document.getElementById('btn-points-ai').onclick = async (ev) => {
 };
 document.getElementById('btn-idea-open').onclick = () => { renderIdeas(); document.getElementById('idea-panel').classList.remove('hidden'); };
 document.getElementById('btn-idea-close').onclick = () => document.getElementById('idea-panel').classList.add('hidden');
-document.getElementById('btn-idea-clear').onclick = () => { if (!doc) return; doc = Core.setIdea(doc, null); renderIdeaSelected(); UI.toast('已清除选题', 'success'); };
+document.getElementById('btn-idea-clear').onclick = () => { if (!doc) return; if (doc.archived) { UI.toast('项目已归档（只读）：如需修改请先在列表取消归档', 'error'); return; } doc = Core.setIdea(doc, null); renderIdeaSelected(); UI.toast('已清除选题', 'success'); };
 document.getElementById('btn-draft').onclick = () => persist(false);
 document.getElementById('btn-next').onclick = () => persist(true);
 /* 步骤条跳转也先走保存流程（含模式切换确认）：避免改了视频模式后点步骤条直接跳走，选择被静默丢弃 */

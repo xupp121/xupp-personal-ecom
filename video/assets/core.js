@@ -2029,7 +2029,7 @@ const Core = {
   save(doc, force) {
     // 归档项目只读：禁止任何写入（含查看时的离页自动保存），避免「只是点开看看」却改动数据 / 失效已有视频；
     // 归档 / 取消归档开关本身用 force 放行。
-    if (doc.archived && !force) throw new Error('项目已归档（只读）：如需修改请先在列表取消归档');
+    if (doc.archived && !force) { const err = new Error('项目已归档（只读）：如需修改请先在列表取消归档'); err.code = 'ARCHIVED_READONLY'; throw err; } // 带错误码：未被页面接住时由 UI 全局兜底转友好提示
     // 点击立即返回、后台落库（乐观写入）：先更新页内缓存并入队，SaveQ 异步提交 D1，不阻塞 UI。
     // 跨页陈旧写回守卫仍由 Worker 条件写入执行（提交时带 expectUpdatedAt/guard，陈旧回 409）。
     // 失败分级：瞬时故障自动重试；409 冲突本页刷新前拒绝再写；其他 4xx 明确报错；关页 keepalive 兜底补传。
