@@ -321,7 +321,6 @@
           <div class="flex flex-wrap items-center gap-2">
             <button id="btn-ai-style" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-white px-3 py-2 text-xs text-violet-600 hover:bg-violet-50" data-name="ai-style-btn"><i data-lucide="wand-2" class="h-4 w-4" data-name="ai-style-icon"></i>AI 生成明细</button>
             <button id="btn-ai-style-img" type="button" class="hidden inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-white px-3 py-2 text-xs text-violet-600 hover:bg-violet-50" data-name="ai-style-img-btn"><i data-lucide="image" class="h-4 w-4" data-name="ai-style-img-icon"></i>AI生成画面</button>
-            <span class="text-[11px] text-slate-400" data-name="ai-style-hint">按风格名称自动扩写画面规范，使用「配置管理」中生效的 AI 配置；生成后可手动修改再保存</span>
           </div>
         </div>
         <div class="mt-3 flex gap-2">
@@ -1529,11 +1528,20 @@ document.getElementById('stylef-save').onclick = () => {
   const name = document.getElementById('style-name').value.trim();
   const desc = document.getElementById('style-desc').value.trim();
   try {
+    if (!name) throw new Error('请输入风格名称');
     if (styleEditName) {
-      if (name !== styleEditName) {
+      const list = Core.styleList();
+      const oldExists = list.some(x => x.name === styleEditName);
+      if (name !== styleEditName && oldExists) {
         const r = Core.renameStyle(styleEditName, name, desc);
         UI.toast('风格已改名保存' + (r.migrated ? '，' + r.migrated + ' 个引用项目已同步更新' : '') + '，后续生成即时生效', 'success');
-      } else { Core.updateStyleDesc(styleEditName, desc); UI.toast('风格明细已更新，后续生成即时生效', 'success'); }
+      } else if (list.some(x => x.name === name)) {
+        /* 容错：旧名此前已改过（如上次生成画面时已自动改名落库），按当前名称直接保存，不再按旧名改名 */
+        Core.updateStyleDesc(name, desc);
+        UI.toast(oldExists ? '风格明细已更新，后续生成即时生效' : '该风格此前已改名，已按当前名称保存', 'success');
+      } else {
+        throw new Error('风格「' + styleEditName + '」已被删除，请重新添加');
+      }
     }
     else { Core.addStyle(name, desc); UI.toast('风格已添加', 'success'); }
     closeStyleForm(); fill();
