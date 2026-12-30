@@ -166,7 +166,7 @@ function renderBrief() {
   const b = doc && doc.script.brief;
   if (!b) { wrap.classList.add('hidden'); box.innerHTML = ''; return; }
   const row = (label, val) => val ? '<p><b class="text-slate-700">' + label + '：</b>' + val + '</p>' : '';
-  const chars = (b.characters || []).map(c => Core.esc(c.name || '') + (c.desc ? '（' + Core.esc(c.desc) + '）' : '')).join('；');
+  const chars = (b.characters || []).map(c => (c.role ? '【' + Core.esc(c.role) + '】' : '') + Core.esc(c.name || '') + (c.desc ? '（' + Core.esc(c.desc) + '）' : '')).join('；');
   const list = arr => (arr || []).map(x => Core.esc(String(x))).join('；');
   box.innerHTML =
     row('剧本名称', Core.esc(b.title || '')) +
