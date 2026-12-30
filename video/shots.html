@@ -534,6 +534,7 @@ document.getElementById('btn-split').onclick = async (ev) => {
   } catch (e) { UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
 };
 document.getElementById('btn-next').onclick = () => {
+  if (doc.archived) { location.href = 'prompt.html?id=' + encodeURIComponent(doc.id) + (doc.shots.length ? '&shot=' + doc.shots[0].id : ''); return; } // 归档只读：纯浏览跳转，不写库
   if (!doc.shots.length) { UI.toast('请先添加镜头', 'error'); return; }
   try { collectRows(true).forEach(r => { doc = Core.saveShot(doc, r); }); } catch (e) { UI.toast(e.message, 'error'); return; }
   location.href = 'prompt.html?id=' + encodeURIComponent(doc.id) + '&shot=' + doc.shots[0].id;

@@ -290,7 +290,7 @@ function fillEmptyPrompts() {
 }
 function goStoryboard(e) {
   if (e && e.preventDefault) e.preventDefault();
-  try { fillEmptyPrompts(); } catch (err) { UI.toast(err.message, 'error'); }
+  if (!doc.archived) { try { fillEmptyPrompts(); } catch (err) { UI.toast(err.message, 'error'); } } // 归档只读：跳转不补全不写库
   location.href = 'storyboard.html?id=' + encodeURIComponent(doc.id);
 }
 document.getElementById('link-storyboard').onclick = goStoryboard;

@@ -293,6 +293,8 @@ document.getElementById('btn-director-apply').onclick = async () => {
   } catch (e) { UI.toast(e.message, 'error'); }
 };
 document.getElementById('btn-confirm').onclick = async () => {
+  /* 归档只读：「下一步」只是浏览跳转，不写库不校验（与 setup 页同口径） */
+  if (doc.archived) { location.href = (Core.isProcess(doc) ? 'product.html' : 'character.html') + '?id=' + encodeURIComponent(doc.id); return; }
   try {
     const c = saveScan();
     if (c.result !== 'pass' && c.result !== 'released') { UI.toast('存在高危词：请修改脚本，或留痕放行后再确认', 'error'); return; }

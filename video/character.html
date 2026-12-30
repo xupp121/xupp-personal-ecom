@@ -766,6 +766,7 @@ function requiredSpeakers(d) {
 document.getElementById('btn-lock').onclick = async () => {
   try {
     if (Core.isProcess(doc)) { location.href = 'product.html?id=' + encodeURIComponent(doc.id); return; } // 商品过程模式跳过角色档案
+    if (doc.archived) { location.href = (Core.isKnowledge(doc) ? 'shots.html' : 'product.html') + '?id=' + encodeURIComponent(doc.id); return; } // 归档只读：锁定按钮降级为纯浏览跳转
     flushSave();
     const chars = doc.characters || [];
     const unlocked = chars.filter(c => !c.name || !(c.refImages || []).some(i => /^https?:\/\//.test(i.url || '')));

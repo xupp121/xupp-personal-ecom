@@ -226,6 +226,7 @@ document.getElementById('btn-gen-product').onclick = async (ev) => {
   } finally { UI.busy(btn, false); }
 };
 document.getElementById('btn-confirm').onclick = async () => {
+  if (doc.archived) { location.href = 'shots.html?id=' + encodeURIComponent(doc.id); return; } // 归档只读：纯浏览跳转，不写库
   try {
     doc.product.name = document.getElementById('f-pname').value.trim();
     Core.save(doc);
