@@ -33,9 +33,9 @@
     <section class="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm sm:p-6" data-name="ai-card">
       <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="ai-card-title"><i data-lucide="sparkles" class="h-4 w-4 text-violet-600" data-name="ai-title-icon"></i>脚本生成</h2>
       <p class="mb-4 text-xs text-slate-400" data-name="ai-card-sub">供「脚本」页 AI 生成使用。可保存多个配置，随时切换，只有一个生效；请求地址填完整 URL，填什么就请求什么</p>
-      <div id="ai-profile-list" class="mb-4 grid gap-2" data-name="ai-profile-list"></div>
+      <div id="ai-profile-list" class="mb-4 grid grid-cols-[minmax(0,1fr)] gap-2" data-name="ai-profile-list"></div>
       <button id="btn-add-profile" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-violet-400 hover:text-violet-600" data-name="add-profile-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-profile-icon"></i>添加配置</button>
-      <div id="ai-profile-form" class="mt-4 hidden rounded-xl border border-violet-200 bg-violet-50 p-4" data-name="ai-profile-form">
+      <div id="ai-profile-form" class="mt-4 hidden min-w-0 rounded-xl border border-violet-200 bg-violet-50 p-4" data-name="ai-profile-form">
         <h3 class="mb-3 text-xs font-bold text-violet-700" data-name="form-title">新建 / 编辑配置</h3>
         <div class="grid gap-3 sm:grid-cols-2" data-name="form-fields">
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">厂商名称 *</span><input id="pf-name" type="text" placeholder="如：某某厂商" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-400 focus:outline-none"></label>
@@ -54,9 +54,9 @@
     <section class="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm sm:p-6" data-name="img-card">
       <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="img-card-title"><i data-lucide="image" class="h-4 w-4 text-sky-600" data-name="img-title-icon"></i>图片生成</h2>
       <p class="mb-4 text-xs text-slate-400" data-name="img-card-sub">供定妆图 / 产品图 / 分镜图生成使用。请求地址填完整 URL，填什么就请求什么，不自动拼接</p>
-      <div id="img-profile-list" class="mb-4 grid gap-2" data-name="img-profile-list"></div>
+      <div id="img-profile-list" class="mb-4 grid grid-cols-[minmax(0,1fr)] gap-2" data-name="img-profile-list"></div>
       <button id="btn-add-img" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-sky-400 hover:text-sky-600" data-name="add-img-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-img-icon"></i>添加图片配置</button>
-      <div id="img-profile-form" class="mt-4 hidden rounded-xl border border-sky-200 bg-sky-50 p-4" data-name="img-profile-form">
+      <div id="img-profile-form" class="mt-4 hidden min-w-0 rounded-xl border border-sky-200 bg-sky-50 p-4" data-name="img-profile-form">
         <h3 class="mb-3 text-xs font-bold text-sky-700">新建 / 编辑图片配置</h3>
         <div class="grid gap-3 sm:grid-cols-2">
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">厂商名称 *</span><input id="imgf-name" type="text" placeholder="如：某某厂商" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none"></label>
@@ -80,12 +80,12 @@
       <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="model-card-title"><i data-lucide="clapperboard" class="h-4 w-4 text-indigo-600" data-name="model-title-icon"></i>视频厂商与模型</h2>
 <p class="mb-4 text-xs text-slate-400" data-name="model-card-sub">厂商与模型分层管理：先添加厂商，模型挂在厂商下，生成时按模型所属厂商自动路由，多厂商全部同时可用。单价用于费用预估，时长 / 参考图 / 音频上限用于生成校验（音频 0 = 不支持）。模型 ID 须与 API 一致。</p>
       <input id="model-search" type="text" placeholder="搜索：厂商名称 / 模型 ID / 备注" class="mb-3 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="model-search-input">
-      <div id="model-list" class="mb-4 grid gap-3" data-name="model-list"></div>
+      <div id="model-list" class="mb-4 grid grid-cols-[minmax(0,1fr)] gap-3" data-name="model-list"></div>
       <div class="flex flex-wrap gap-2" data-name="model-btn-row">
         <button id="btn-add-video" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-indigo-300 bg-white px-3 py-2 text-xs text-indigo-600 hover:border-indigo-400 hover:bg-indigo-50" data-name="add-video-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-video-icon"></i>添加厂商</button>
         <button id="btn-add-model" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-indigo-400 hover:text-indigo-600" data-name="add-model-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-model-icon"></i>添加模型</button>
       </div>
-      <div id="video-profile-form" class="mt-4 hidden rounded-xl border border-indigo-200 bg-indigo-50 p-4" data-name="video-profile-form">
+      <div id="video-profile-form" class="mt-4 hidden min-w-0 rounded-xl border border-indigo-200 bg-indigo-50 p-4" data-name="video-profile-form">
         <h3 class="mb-3 text-xs font-bold text-indigo-700" data-name="video-form-title">新建 / 编辑厂商</h3>
         <div class="grid gap-3 sm:grid-cols-2">
           <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">厂商名称 *</span><input id="vidf-name" type="text" placeholder="如：某某厂商" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"></label>
@@ -98,7 +98,7 @@
           <button id="vidf-cancel" type="button" class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600">取消</button>
         </div>
       </div>
-      <div id="model-form" class="mt-4 hidden rounded-xl border border-indigo-200 bg-indigo-50 p-4" data-name="model-form">
+      <div id="model-form" class="mt-4 hidden min-w-0 rounded-xl border border-indigo-200 bg-indigo-50 p-4" data-name="model-form">
         <h3 class="mb-3 text-xs font-bold text-indigo-700" data-name="model-form-title">新建 / 编辑模型</h3>
         <div class="grid gap-3 sm:grid-cols-2" data-name="model-form-fields">
           <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">模型 ID *（与 API 模型名完全一致）</span><input id="mf-id" type="text" placeholder="如：grok_video_1.5-720p-fast-15s" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="mf-id-input"></label>
@@ -139,7 +139,7 @@
         <input id="voice-import-file" type="file" accept=".json,application/json" class="hidden" data-name="voice-import-file">
       </div>
       <audio id="voice-list-audio" class="hidden" data-name="voice-list-audio"></audio>
-      <div id="voice-form" class="mt-4 hidden rounded-xl border border-indigo-200 bg-indigo-50 p-4" data-name="voice-form">
+      <div id="voice-form" class="mt-4 hidden min-w-0 rounded-xl border border-indigo-200 bg-indigo-50 p-4" data-name="voice-form">
         <h3 id="voice-form-title" class="mb-3 text-xs font-bold text-indigo-700" data-name="voice-form-title">新建 / 编辑音色</h3>
         <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-name="vf-basic-fields">
           <label class="block" data-name="vf-name-label"><span class="mb-1 block text-xs font-medium text-slate-600">音色名称 *</span><input id="vf-name" type="text" placeholder="如：程砚 / 沉稳男声" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="vf-name-input"></label>
@@ -248,7 +248,7 @@
       <div class="flex flex-wrap gap-2" data-name="char-btn-row">
         <button id="btn-add-char" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-indigo-400 hover:text-indigo-600" data-name="add-char-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-char-icon"></i>添加角色</button>
       </div>
-      <div id="char-form" class="mt-4 hidden rounded-xl border border-indigo-200 bg-indigo-50 p-4" data-name="char-form">
+      <div id="char-form" class="mt-4 hidden min-w-0 rounded-xl border border-indigo-200 bg-indigo-50 p-4" data-name="char-form">
         <h3 id="char-form-title" class="mb-3 text-xs font-bold text-indigo-700" data-name="char-form-title">新建 / 编辑角色</h3>
         <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-name="cf-basic-fields">
           <label class="block" data-name="cf-name-label"><span class="mb-1 block text-xs font-medium text-slate-600">角色名称 *</span><input id="cf-name" type="text" placeholder="如：小美店长" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="cf-name-input"></label>
@@ -311,11 +311,11 @@
       <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="style-card-title"><i data-lucide="palette" class="h-4 w-4 text-amber-500" data-name="style-title-icon"></i>视觉风格</h2>
       <p class="mb-4 text-xs text-slate-400" data-name="style-card-sub">名称用于项目基础页下拉；明细提示词会注入选题、脚本、定妆图、三视图、产品图、分镜与视频等全部 AI 提示词，统一整条链路的画面语言。只填名称时 AI 仅按名称自由理解，效果不稳定。</p>
       <input id="style-search" type="text" placeholder="搜索：风格名称 / 明细提示词" class="mb-3 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="style-search-input">
-      <div id="style-list" class="mb-4 grid gap-2" data-name="style-list"></div>
+      <div id="style-list" class="mb-4 grid grid-cols-[minmax(0,1fr)] gap-2" data-name="style-list"></div>
       <div class="flex flex-wrap gap-2" data-name="style-add-row">
         <button id="btn-add-style" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-amber-400 hover:text-amber-600" data-name="add-style-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-style-icon"></i>添加风格</button>
       </div>
-      <div id="style-form" class="mt-4 hidden rounded-xl border border-amber-200 bg-amber-50 p-4" data-name="style-form">
+      <div id="style-form" class="mt-4 hidden min-w-0 rounded-xl border border-amber-200 bg-amber-50 p-4" data-name="style-form">
         <h3 id="style-form-title" class="mb-3 text-xs font-bold text-amber-700" data-name="style-form-title">新建风格</h3>
         <div class="grid gap-3">
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">风格名称 *（≤12 字，可改名；改名后引用该风格的项目自动同步）</span><input id="style-name" type="text" maxlength="12" placeholder="如：国风 / 复古胶片 / 像素风" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-amber-400 focus:outline-none" data-name="style-name-input"></label>
@@ -383,7 +383,7 @@
         <button id="btn-errlog-clear" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs text-rose-600 hover:bg-rose-50" data-name="errlog-clear-btn"><i data-lucide="trash-2" class="h-3.5 w-3.5" data-name="errlog-clear-icon"></i>清空</button>
         <p class="w-full text-xs text-slate-400" data-name="errlog-note">AI / 图片 / 视频接口报错会自动记录在这里（仅存本机浏览器，最多 50 条），便于排查与反馈；页面只显示最新 20 条。</p>
       </div>
-      <div id="errlog-list" class="grid gap-2" data-name="errlog-list"></div>
+<div id="errlog-list" class="grid grid-cols-[minmax(0,1fr)] gap-2" data-name="errlog-list"></div>
       <p id="errlog-empty" class="rounded-xl bg-slate-50 px-4 py-6 text-center text-xs text-slate-400" data-name="errlog-empty">暂无错误记录</p>
     </section>
   </div>
@@ -474,8 +474,8 @@ function renderList(containerId, profiles, activeId, opts) {
   list.innerHTML = profiles.map(p => {
     const active = p.id === activeId;
     const sub = opts.subFn(p);
-    return '<div class="flex flex-col gap-2 rounded-xl border px-4 py-3 sm:flex-row sm:items-center sm:gap-3 ' + (active ? opts.activeClass : 'border-slate-200 bg-white') + '">' +
-      '<div class="flex-1 min-w-0"><div class="flex flex-wrap items-center gap-2"><span class="text-sm font-medium text-slate-800 truncate">' + Core.esc(p.name) + '</span>' +
+    return '<div class="min-w-0 flex flex-col gap-2 rounded-xl border px-4 py-3 sm:flex-row sm:items-center sm:gap-3 ' + (active ? opts.activeClass : 'border-slate-200 bg-white') + '">' +
+      '<div class="flex-1 min-w-0"><div class="flex flex-wrap items-center gap-2"><span class="min-w-0 truncate text-sm font-medium text-slate-800">' + Core.esc(p.name) + '</span>' +
       (active ? '<span class="rounded-full px-2 py-0.5 text-[10px] font-bold text-white ' + opts.badgeClass + '">生效中</span>' : '') +
       statusBadge(p.id) + '</div>' +
       '<div class="mt-0.5 text-xs text-slate-400 truncate">' + Core.esc(sub) + '</div></div>' +
@@ -597,7 +597,7 @@ function renderModels() {
     ];
     if (m.apiKey) facts.push('独立 Key');
     const editing = formOpen && modelEditId === m.id;
-    return '<div class="flex flex-col gap-2 rounded-lg border px-3 py-2 sm:flex-row sm:items-center ' + (editing ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 bg-white') + '" data-name="model-row" data-mrow="' + Core.esc(m.id) + '"' + (m.note ? ' title="' + Core.esc(m.note) + '"' : '') + '>' +
+    return '<div class="min-w-0 flex flex-col gap-2 rounded-lg border px-3 py-2 sm:flex-row sm:items-center ' + (editing ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 bg-white') + '" data-name="model-row" data-mrow="' + Core.esc(m.id) + '"' + (m.note ? ' title="' + Core.esc(m.note) + '"' : '') + '>' +
       '<div class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2">' +
       '<span class="text-[13px] font-medium text-slate-800 break-all">' + Core.esc(m.id) + '</span>' +
       '<span class="text-[11px] text-slate-500">' + Core.esc(facts.filter(Boolean).join(' · ')) + '</span>' +
@@ -617,7 +617,7 @@ function renderModels() {
     /* 收起状态：默认收起；搜索时全部展开；正在编辑的模型所在分组强制展开，避免表单被藏进收起区 */
     const collapsed = !kw && !expandedVendors.has(p.id) && !(formOpen && modelEditId && mine.some(m => m.id === modelEditId));
     const vEditing = vformOpen && vidEditId === p.id;
-    html += '<div class="rounded-xl border ' + (vEditing ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 bg-white') + '" data-name="vendor-group" data-vgroup="' + Core.esc(p.id) + '">' +
+    html += '<div class="min-w-0 rounded-xl border ' + (vEditing ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 bg-white') + '" data-name="vendor-group" data-vgroup="' + Core.esc(p.id) + '">' +
       '<div class="flex flex-wrap items-center gap-2 border-b border-slate-100 px-3 py-2">' +
       '<span class="text-[13px] font-bold text-slate-800">' + Core.esc(p.name) + '</span>' +
       '<span class="rounded-full border border-indigo-100 bg-indigo-50 px-2 py-0.5 text-[10px] text-indigo-600">' + Core.esc(VID_PROTOCOL_LABEL[p.protocol || 'mixed-array'] || p.protocol) + '</span>' +
@@ -631,7 +631,7 @@ function renderModels() {
       btn('data-vedit', p.id, '编辑', 'border-slate-200 text-slate-500 hover:border-indigo-300') +
       btn('data-vdel', p.id, '删除', 'border-rose-200 text-rose-500 hover:bg-rose-50') +
       '</div></div>' +
-      '<div class="grid gap-1.5 p-2' + (collapsed ? ' hidden' : '') + '">' +
+      '<div class="grid grid-cols-[minmax(0,1fr)] gap-1.5 p-2' + (collapsed ? ' hidden' : '') + '">' +
       (shown.length ? shown.map(rowHtml).join('') : '<p class="px-1 py-1 text-[11px] text-slate-400">该厂商下暂无模型，点右上「添加模型」新建。</p>') +
       '</div></div>';
   });
@@ -639,13 +639,13 @@ function renderModels() {
   const shownOrph = kw ? orphans.filter(hit) : orphans;
   if (shownOrph.length) {
     const oCollapsed = !kw && !expandedVendors.has('__orphan__') && !(formOpen && modelEditId && orphans.some(m => m.id === modelEditId));
-    html += '<div class="rounded-xl border border-amber-200 bg-amber-50" data-name="vendor-group-orphan">' +
+    html += '<div class="min-w-0 rounded-xl border border-amber-200 bg-amber-50" data-name="vendor-group-orphan">' +
       '<div class="flex flex-wrap items-center gap-2 border-b border-amber-100 px-3 py-2">' +
       '<span class="text-[12px] font-bold text-amber-700">未绑定厂商（' + shownOrph.length + ' 个模型，逐个编辑选择厂商后才能生成）</span>' +
       '<span class="min-w-0 flex-1"></span>' +
       btn('data-vtoggle', '__orphan__', oCollapsed ? '▸ 展开' : '▾ 收起', 'border-amber-200 text-amber-700 hover:bg-amber-100') +
       '</div>' +
-      '<div class="grid gap-1.5 p-2' + (oCollapsed ? ' hidden' : '') + '">' + shownOrph.map(rowHtml).join('') + '</div></div>';
+      '<div class="grid grid-cols-[minmax(0,1fr)] gap-1.5 p-2' + (oCollapsed ? ' hidden' : '') + '">' + shownOrph.map(rowHtml).join('') + '</div></div>';
   }
   if (!profs.length && !all.length) html = '<p class="text-xs text-slate-400 py-2">暂无厂商：先点下方「添加厂商」，再在厂商下添加模型。</p>';
   else if (kw && !html) html = '<p class="text-xs text-slate-400 py-2">没有匹配「' + Core.esc(modelSearchKw.trim()) + '」的厂商或模型，换个关键词试试。</p>';
@@ -798,7 +798,7 @@ function renderVoices() {
       const editing = formOpen && voiceEditId === v.id;
       const meta = [v.gender, v.age, v.role].filter(Boolean).join(' · ');
       const kws = v.keywords.slice(0, 6).map(k => '<span class="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] text-indigo-600">' + Core.esc(k) + '</span>').join('');
-      return '<div class="rounded-lg border px-3 py-2 ' + (editing ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 bg-white') + '" data-name="voice-row" data-vrow="' + Core.esc(v.id) + '">' +
+      return '<div class="min-w-0 rounded-lg border px-3 py-2 ' + (editing ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 bg-white') + '" data-name="voice-row" data-vrow="' + Core.esc(v.id) + '">' +
         '<div class="flex flex-col gap-2 sm:flex-row sm:items-center">' +
         '<div class="min-w-0 flex-1">' +
         '<div class="flex flex-wrap items-center gap-2"><span class="text-[13px] font-medium text-slate-800">' + Core.esc(v.name) + '</span>' +
@@ -1127,7 +1127,7 @@ function renderCharacters() {
       const meta = [c.gender, c.age, c.role].filter(Boolean).join(' · ');
       const thumbs = c.refImages.slice(0, 4).map(im => '<img src="' + Core.esc(im.url) + '" alt="" class="h-9 w-9 rounded-md border border-slate-200 object-cover" loading="lazy">').join('');
       const sub = [c.intro, c.profile.appearance].filter(Boolean).join(' ｜ ');
-      return '<div class="rounded-lg border px-3 py-2 ' + (editing ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 bg-white') + '" data-name="char-row" data-crow="' + Core.esc(c.id) + '">' +
+      return '<div class="min-w-0 rounded-lg border px-3 py-2 ' + (editing ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 bg-white') + '" data-name="char-row" data-crow="' + Core.esc(c.id) + '">' +
         '<div class="flex flex-col gap-2 sm:flex-row sm:items-center">' +
         (thumbs ? '<div class="flex shrink-0 gap-1">' + thumbs + (c.refImages.length > 4 ? '<span class="flex h-9 w-9 items-center justify-center rounded-md bg-slate-100 text-[10px] text-slate-500">+' + (c.refImages.length - 4) + '</span>' : '') + '</div>' : '') +
         '<div class="min-w-0 flex-1">' +
@@ -1392,7 +1392,7 @@ function renderStyles() {
     return;
   }
   el.innerHTML = list.map(s => {
-    return '<div class="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 sm:flex-row sm:items-start sm:gap-3" data-name="style-row">' +
+    return '<div class="min-w-0 flex flex-col gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 sm:flex-row sm:items-start sm:gap-3" data-name="style-row">' +
       '<div class="flex-1 min-w-0">' +
       '<div class="flex flex-wrap items-center gap-2"><span class="text-sm font-medium text-slate-800">' + Core.esc(s.name) + '</span>' +
       (s.desc ? '' : '<span class="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] text-rose-500">未填明细</span>') + '</div>' +
@@ -1625,7 +1625,7 @@ function renderErrLogs() {
   document.getElementById('errlog-count').textContent = logs.length + ' 条';
   document.getElementById('errlog-empty').classList.toggle('hidden', logs.length > 0);
   document.getElementById('errlog-list').innerHTML = logs.slice(0, 20).map(l =>
-    '<div class="rounded-xl border border-rose-100 bg-rose-50/40 px-3 py-2">' +
+    '<div class="min-w-0 rounded-xl border border-rose-100 bg-rose-50/40 px-3 py-2">' +
     '<div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-400"><span>' + Core.fmt(l.at) + '</span>' +
     (l.page ? '<span class="rounded bg-slate-100 px-1.5 py-0.5">' + Core.esc(l.page) + '</span>' : '') +
     '<span class="rounded bg-rose-100 px-1.5 py-0.5 text-rose-600">' + Core.esc(l.scope || '') + '</span></div>' +
