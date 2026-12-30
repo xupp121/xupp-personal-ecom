@@ -33,6 +33,10 @@
     <button id="btn-split" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-medium text-white hover:bg-violet-700" data-name="split-btn"><i data-lucide="sparkles" class="h-4 w-4" data-name="split-btn-icon"></i>AI 导演分镜</button>
     <button id="btn-add" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="add-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-btn-icon"></i>手动加镜头</button>
   </div>
+  <div id="cast-mismatch" class="mb-4 hidden items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3" data-name="cast-mismatch-banner">
+    <i data-lucide="alert-triangle" class="mt-0.5 h-4 w-4 shrink-0 text-rose-600" data-name="cast-mismatch-icon"></i>
+    <p id="cast-mismatch-text" class="min-w-0 flex-1 text-xs leading-5 text-rose-700" data-name="cast-mismatch-text"></p>
+  </div>
   <section class="mb-4 flex flex-wrap items-center gap-4 rounded-2xl border border-sky-100 bg-white px-5 py-3 shadow-sm" data-name="summary-bar">
     <span id="sum-duration" class="text-xs text-slate-600" data-name="sum-duration"></span>
     <span id="sum-speech" class="text-xs" data-name="sum-speech"></span>
@@ -220,8 +224,18 @@ function renderSummary() {
     }
   }
 }
+/* 剧本人物与角色档案脱节提醒：分镜按剧本说话人拆，但缺档角色没有定妆图/音色，提示回第 3 步重建 */
+function renderCastWarn() {
+  const el = document.getElementById('cast-mismatch');
+  const r = Core.scriptCastCheck(doc);
+  const show = r.mismatch && !Core.isProcess(doc);
+  el.classList.toggle('hidden', !show);
+  el.classList.toggle('flex', show);
+  if (show) document.getElementById('cast-mismatch-text').textContent = '剧本人物与角色档案不一致（档案：' + (r.castNames.join('、') || '空') + '；剧本：' + r.scriptNames.join('、') + '）。分镜会按剧本说话人拆分，但请回第 3 步重新「AI 推荐」并采纳新角色，否则对应角色缺少定妆图与音色。';
+}
 function render() {
   document.getElementById('proj-chip').textContent = doc.name + '（' + doc.id + '）';
+  renderCastWarn();
   const list = document.getElementById('shot-list');
   document.getElementById('shot-empty').classList.toggle('hidden', doc.shots.length > 0);
   list.innerHTML = doc.shots.map(rowHtml).join('');

@@ -22,6 +22,10 @@
     <span id="proj-chip" class="text-xs text-slate-500" data-name="project-chip"></span>
     <span id="lock-chip" data-name="lock-chip"></span>
   </div>
+  <div id="cast-mismatch" class="mb-4 hidden items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3" data-name="cast-mismatch-banner">
+    <i data-lucide="alert-triangle" class="mt-0.5 h-4 w-4 shrink-0 text-rose-600" data-name="cast-mismatch-icon"></i>
+    <p id="cast-mismatch-text" class="min-w-0 flex-1 text-xs leading-5 text-rose-700" data-name="cast-mismatch-text"></p>
+  </div>
   <div id="process-banner" class="mb-4 hidden flex items-start gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3" data-name="process-banner">
     <i data-lucide="factory" class="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" data-name="process-banner-icon"></i>
     <div class="min-w-0 flex-1" data-name="process-banner-text">
@@ -284,8 +288,27 @@ function renderRefUploads() {
 }
 
 /* render 全量渲染（切换角色时重填表单）；refresh 不重填表单，避免打断正在输入的内容 */
-function render() { renderMeta(); renderCharList(); renderRecos(); fillProfile(); renderImages(); renderRefUploads(); UI.icons(); }
-function refresh() { renderMeta(); renderCharList(); renderRecos(); renderImages(); renderRefUploads(); UI.icons(); }
+/* 剧本人物与角色档案一致性：① 说话人缺档（红色，必须重建）；② 全部建档后残留的旧剧本无台词角色（琥珀，提示可清理） */
+function renderCastWarn() {
+  const el = document.getElementById('cast-mismatch');
+  const txt = document.getElementById('cast-mismatch-text');
+  const r = Core.scriptCastCheck(doc);
+  const urgent = r.mismatch && !Core.isProcess(doc);
+  const stale = !urgent && r.stale.length && !Core.isProcess(doc);
+  const show = urgent || stale;
+  el.classList.toggle('hidden', !show);
+  el.classList.toggle('flex', show);
+  el.classList.toggle('border-rose-200', urgent);
+  el.classList.toggle('bg-rose-50', urgent);
+  el.classList.toggle('border-amber-200', stale);
+  el.classList.toggle('bg-amber-50', stale);
+  txt.classList.toggle('text-rose-700', urgent);
+  txt.classList.toggle('text-amber-700', stale);
+  if (urgent) txt.textContent = '剧本人物与当前角色档案不一致（档案：' + (r.castNames.join('、') || '空') + '；剧本：' + r.scriptNames.join('、') + '）。请点「AI 推荐」按新剧本重新生成角色并采纳，否则分镜图 / 视频会沿用旧角色的外形与音色。';
+  else if (stale) txt.textContent = '这些建档角色在当前剧本中没有台词（疑似旧剧本残留）：' + r.stale.join('、') + '。如不再使用可在角色列表删除，避免占用定妆图存储与干扰选角；确属不出镜的沉默角色可忽略。';
+}
+function render() { renderMeta(); renderCastWarn(); renderCharList(); renderRecos(); fillProfile(); renderImages(); renderRefUploads(); UI.icons(); }
+function refresh() { renderMeta(); renderCastWarn(); renderCharList(); renderRecos(); renderImages(); renderRefUploads(); UI.icons(); }
 
 function readProfile() {
   return {

@@ -22,6 +22,10 @@
     <span id="proj-chip" class="text-xs text-slate-500" data-name="project-chip"></span>
     <span id="mode-chip" class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs text-indigo-700" data-name="mode-chip"></span>
   </div>
+  <div id="cast-mismatch" class="mb-4 hidden items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3" data-name="cast-mismatch-banner">
+    <i data-lucide="alert-triangle" class="mt-0.5 h-4 w-4 shrink-0 text-rose-600" data-name="cast-mismatch-icon"></i>
+    <p id="cast-mismatch-text" class="min-w-0 flex-1 text-xs leading-5 text-rose-700" data-name="cast-mismatch-text"></p>
+  </div>
   <section class="mb-4 flex flex-wrap items-center gap-4 rounded-2xl border border-sky-100 bg-white px-5 py-3 shadow-sm" data-name="control-bar">
     <span id="stats" class="text-xs text-slate-600" data-name="stats"></span>
     <label class="flex min-w-0 max-w-full items-center gap-1.5 text-xs text-slate-600" data-name="model-label">默认模型
@@ -267,8 +271,18 @@ function cardHtml(s) {
     </div>
   </section>`;
 }
+/* 剧本人物与角色档案脱节提醒：说话人识别只认建档角色，脱节时台词会退化为通用自然人声、无参考图 */
+function renderCastWarn() {
+  const el = document.getElementById('cast-mismatch');
+  const r = Core.scriptCastCheck(doc);
+  const show = r.mismatch && !Core.isProcess(doc);
+  el.classList.toggle('hidden', !show);
+  el.classList.toggle('flex', show);
+  if (show) document.getElementById('cast-mismatch-text').textContent = '剧本人物与角色档案不一致（档案：' + (r.castNames.join('、') || '空') + '；剧本：' + r.scriptNames.join('、') + '）。此时生成无法绑定正确音色与参考图（台词退化为通用自然人声）。请回第 3 步重新「AI 推荐」并采纳新角色后再生成。';
+}
 function render() {
   document.getElementById('proj-chip').textContent = doc.name + '（' + doc.id + '）';
+  renderCastWarn();
   /* 多厂商：视频配置全部同时可用，存在任一厂商配置即可生成，路由由模型绑定的所属厂商决定 */
   const hasVp = Core.videoProfiles().length > 0;
   document.getElementById('mode-chip').textContent = hasVp

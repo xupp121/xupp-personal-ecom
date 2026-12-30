@@ -1314,29 +1314,34 @@ const Core = {
     }
   },
   /* 口播字数是语速红线（≤6 字/秒）的依据：只算实际说出口的台词——先剔除（）/() 舞台提示/旁白描述，
-   * 再剔除「角色名：」说话人标注与引号，最后剔标点。传 doc 时只剔除项目真实角色名，避免误删台词里的「注意：」等普通冒号短语；未传 doc 时退化为通用标注剔除。 */
+   * 再剔除「角色名：」说话人标注与引号记号，最后剔标点。传 doc 时只剔除真实角色名（角色档案 + 剧本附录 characters），
+   * 避免误删台词里的「注意：」等普通冒号短语；未传 doc 时退化为仅剔除行首标注（不碰句中标点后的短语）。 */
   speechChars(s, doc) {
     let t = String(s || '').replace(/（[^）]*）|\([^)]*\)/g, '').replace(/[「」『』]/g, '');
-    const names = (doc && Array.isArray(doc.characters) ? doc.characters : [])
-      .filter(c => c && String(c.name || '').trim())
-      .map(c => String(c.name).trim())
+    const cast = (doc && Array.isArray(doc.characters) ? doc.characters : [])
+      .concat(doc && doc.script && doc.script.brief && Array.isArray(doc.script.brief.characters) ? doc.script.brief.characters : []);
+    const names = Array.from(new Set(cast.filter(c => c && String(c.name || '').trim()).map(c => String(c.name).trim())))
       .sort((a, b) => b.length - a.length);
     const edge = '[\\s，。！？、；：,.!?;:\\n]';
     if (names.length) {
       const esc = names.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
       t = t.replace(new RegExp('(?:^|' + edge + ')(' + esc.join('|') + ')\\s*[:：]', 'g'), '');
     } else {
-      t = t.replace(new RegExp('(?:^|' + edge + ')[\\u4e00-\\u9fa5A-Za-z·]{1,8}\\s*[:：]', 'g'), '');
+      t = t.replace(/(^|\n)\s*[\u4e00-\u9fa5A-Za-z·]{1,8}\s*[:：]/g, '$1');
     }
     return t.replace(/[\s，。！？、；：""''（）,.!?;:'"()\-—…·｜|]/g, '').length;
   },
-  /* 从剧本正文提取真正口播的台词：先去掉（）/() 舞台提示与语气标注，优先取「」内台词；
-   * 无引号时去掉行首说话人标注（角色A：/旁白：/姓名：）。供口播字数与语速估算，排除画面/动作/说话人描述 */
+  /* 从剧本正文提取真正口播的台词：先去掉（）/() 舞台提示与语气标注；
+   * 新格式带「姓名：」说话人标注 → 逐行去标注取台词正文（行内「」只是强调记号，内容照算，不能当引号台词提取）；
+   * 仅无任何说话人标注的旧格式才取「」内台词。供口播字数与语速估算，排除画面/动作/说话人描述 */
   spokenText(s) {
     const t = String(s || '').replace(/（[^）]*）|\([^)]*\)/g, '');
+    const label = /^\s*(角色[A-Za-z一二三四五六七八九十\d]+|旁白|主播|[\u4e00-\u9fa5A-Za-z·]{1,8})\s*[：:]\s*/;
+    const lines = t.split(/\r?\n/);
+    if (lines.some(l => label.test(l))) return lines.map(l => l.replace(label, '')).join('\n');
     const quoted = t.match(/「[^」]*」/g);
     if (quoted && quoted.length) return quoted.map(x => x.slice(1, -1)).join(' ');
-    return t.split(/\r?\n/).map(line => line.replace(/^\s*(角色[A-Za-z一二三四五六七八九十\d]+|旁白|主播|[\u4e00-\u9fa5A-Za-z·]{1,8})\s*[：:]\s*/, '')).join('\n');
+    return t;
   },
   /* 剧本主角人数（口播形式选择已移除，人数自动识别）：优先数正文行首说话人标注（真实姓名 / 旧 角色A/B/C，旁白不计），
    * 其次取剧本附录 characters 数；无剧本时回退旧 format 字段（老项目兼容），默认 1。不封顶，按剧本实际说话人数。供选角推荐 / 导演审查使用 */
@@ -1351,6 +1356,54 @@ const Core = {
     if (brief && Array.isArray(brief.characters) && brief.characters.length) return brief.characters.length;
     const f = doc.script && doc.script.format;
     return f === 'duo' ? 2 : f === 'trio' ? 3 : 1;
+  },
+  /* 剧本正文说话人姓名清单（按出场顺序去重，台词归属的唯一事实来源）：只认行首「姓名：」标注，
+   * 旁白/主播/解说/画外音不计；纯旁白 / 无标注旧格式返回空数组。供人物一致性体检 / 分镜角色清单 / 导演附录同步共用。 */
+  scriptSpeakerNames(doc) {
+    const text = String((doc && doc.script && doc.script.text) || '');
+    const seen = new Set(), out = [];
+    text.split(/\r?\n/).forEach(l => {
+      const m = l.match(/^\s*([一-龥A-Za-z·]{1,8})\s*[：:]/);
+      if (m && !/^(旁白|主播|解说|画外音)$/.test(m[1]) && !seen.has(m[1])) { seen.add(m[1]); out.push(m[1]); }
+    });
+    return out;
+  },
+  /* 剧本人物一致性体检（生成/保存后即时提醒，不拦截）：
+   * ① 相邻台词行同一说话人 / 连续独白段；② 台词说话人与附录 characters 互相缺漏；
+   * ③ 剧本人物与第 3 步角色档案（doc.characters）不一致——档案还是旧剧本角色时，分镜/视频会沿用旧外形与音色，必须提醒重新 AI 推荐。
+   * 纯旁白 / 无说话人标注的旧格式不做①②检查。 */
+  scriptCastCheck(doc) {
+    const text = String((doc.script && doc.script.text) || '');
+    const out = { issues: [], mismatch: false, stale: [], scriptNames: [], castNames: [] };
+    if (!text.trim()) return out;
+    const speakers = [];
+    text.split(/\r?\n/).forEach(l => {
+      const m = l.match(/^\s*([一-龥A-Za-z·]{1,8})\s*[：:]/);
+      if (m && !/^(旁白|主播|解说|画外音)$/.test(m[1])) speakers.push(m[1]);
+    });
+    if (!speakers.length) return out;
+    let dup = 0, run = 1, maxRun = 1;
+    for (let i = 1; i < speakers.length; i++) {
+      if (speakers[i] === speakers[i - 1]) { dup++; run++; maxRun = Math.max(maxRun, run); } else run = 1;
+    }
+    if (dup) out.issues.push('相邻台词同一说话人 ' + dup + ' 处' + (maxRun >= 3 ? '（最长连续 ' + maxRun + ' 行独白）' : '') + '：对话应有来有回，同一人长段须拆短句由他人插话隔开，建议重新生成或手动调整');
+    const uniq = this.scriptSpeakerNames(doc);
+    out.scriptNames = uniq;
+    const brief = (doc.script && doc.script.brief && Array.isArray(doc.script.brief.characters)) ? doc.script.brief.characters.map(c => String((c && c.name) || '').trim()).filter(Boolean) : [];
+    if (brief.length) {
+      const missing = uniq.filter(n => brief.indexOf(n) < 0);
+      if (missing.length) out.issues.push('台词说话人未列入人物设定附录：' + missing.join('、'));
+      const silent = brief.filter(n => uniq.indexOf(n) < 0);
+      if (silent.length) out.issues.push('人物设定附录中这些角色没有台词：' + silent.join('、'));
+    }
+    const cast = Array.isArray(doc.characters) ? doc.characters.map(c => String((c && c.name) || '').trim()).filter(Boolean) : [];
+    out.castNames = cast;
+    /* 只判危险方向：剧本说话人缺档（无音色/参考图）；档案里多出的不说话角色属正常，不误报 */
+    if (cast.length) out.mismatch = uniq.some(n => cast.indexOf(n) < 0);
+    /* 残留角色：剧本已有说话人且全部建档（mismatch=false）后，档案里仍无台词的旧角色——
+     * 多为重新生成剧本后追加采纳留下的旧剧本人物，提示可清理（非危险，不拦截） */
+    out.stale = (uniq.length && cast.length && !out.mismatch) ? cast.filter(n => uniq.indexOf(n) < 0) : [];
+    return out;
   },
   /* 错误日志：alien:errlog（上限 50 条），本机诊断数据，不上传云端（避免云端故障→写日志→再写云端 的死循环） */
   logError(scope, message, extra) {
@@ -2423,7 +2476,13 @@ const Core = {
   },
   saveScriptText(doc, text) {
     const changed = doc.script.text !== text;
-    if (changed && doc.script.confirmedAt) { this.invalidateAll(doc); doc.status = 'script_ready'; doc.script.confirmedAt = 0; doc.script.compliance = { result: 'pending', risks: [], releasedBy: '', releasedAt: 0, note: '' }; }
+    if (changed) {
+      /* 说话人阵容变化时旧选角候选即失效：清空推荐池，防止把旧剧本角色采纳进新剧本（候选可重新生成，非用户资产） */
+      const before = this.scriptSpeakerNames(doc).join('|');
+      const after = this.scriptSpeakerNames({ script: { text: text } }).join('|');
+      if (before !== after && Array.isArray(doc.charRecos) && doc.charRecos.length) doc.charRecos = [];
+      if (doc.script.confirmedAt) { this.invalidateAll(doc); doc.status = 'script_ready'; doc.script.confirmedAt = 0; doc.script.compliance = { result: 'pending', risks: [], releasedBy: '', releasedAt: 0, note: '' }; }
+    }
     doc.script.text = text;
     return this.save(doc);
   },
@@ -2457,6 +2516,15 @@ const Core = {
     this.snapshotScript(doc); // 采用前自动快照原版，可追溯
     const d = this.saveScriptText(doc, n.optimizedScript.trim());
     d.script.source = 'ai';
+    /* 导演稿可能增删说话人：附录人物表按优化稿说话人同步（同名角色保留 role/desc，新增说话人补空 desc），
+     * 避免附录与正文脱节导致选角 / 分镜参考旧人物 */
+    if (d.script.brief && Array.isArray(d.script.brief.characters)) {
+      const names = this.scriptSpeakerNames(d);
+      if (names.length) {
+        const old = d.script.brief.characters;
+        d.script.brief.characters = names.map(nm => old.find(c => c && c.name === nm) || { name: nm, role: '配角', desc: '' });
+      }
+    }
     d.script.directorNote.adoptedAt = Date.now();
     return this.save(d);
   },

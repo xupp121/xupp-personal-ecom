@@ -43,12 +43,13 @@
       </div>
       <textarea id="f-script" rows="14" placeholder="粘贴或撰写口播脚本，或点击「AI 专业剧本生成」。要求：前 3 秒钩子、冲突升级、结尾情绪回报；避免极限词与医疗功效宣称。" class="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm leading-6 focus:border-sky-400 focus:outline-none" data-name="script-textarea"></textarea>
       <div class="mt-3 flex flex-wrap items-center gap-3" data-name="editor-meta">
-        <span id="char-count" class="text-xs text-slate-500" title="只统计真正口播的台词（「」内或去掉说话人标注后的正文），不含（）舞台提示、画面/动作描述与说话人名字" data-name="char-count">口播 0 字</span>
+        <span id="char-count" class="text-xs text-slate-500" title="只统计真正口播的台词正文（去掉行首「姓名：」说话人标注），不含（）舞台提示、画面/动作描述、说话人名字与标点；台词中的「」强调记号内容照算" data-name="char-count">口播 0 字</span>
         <span id="speech-est" class="text-xs text-slate-500" data-name="speech-est"></span>
         <span id="dirty-hint" class="hidden text-xs text-amber-600" data-name="dirty-hint">内容已修改，请重新「保存并扫描」</span>
         <button id="btn-save" type="button" class="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-4 py-2 text-xs font-medium text-sky-700 hover:bg-sky-100" data-name="save-btn"><i data-lucide="shield-check" class="h-4 w-4" data-name="save-btn-icon"></i>保存并合规扫描</button>
       </div>
       <p id="density-hint" class="mt-2 hidden text-[11px] leading-4 text-amber-600" data-name="density-hint"></p>
+      <p id="cast-hint" class="mt-2 hidden whitespace-pre-line rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-4 text-amber-700" data-name="cast-hint"></p>
       <div id="snap-list" class="mt-4" data-name="snap-list"></div>
       <details id="brief-wrap" class="mt-4 hidden rounded-xl border border-slate-100 bg-slate-50/60 p-4" data-name="brief-wrap">
         <summary class="cursor-pointer text-xs font-bold text-slate-700" data-name="brief-summary">剧本设定附录（AI 生成：主题 / 人物 / 场景 / 动作 / 音效 / 结尾设计）</summary>
@@ -134,7 +135,7 @@ function renderSnaps() {
   UI.icons();
 }
 function renderMeta() {
-  const chars = Core.speechChars(Core.spokenText(ta.value));
+  const chars = Core.speechChars(Core.spokenText(ta.value), doc);
   const rate = doc.basics.durationTarget ? (chars / doc.basics.durationTarget) : 0;
   document.getElementById('char-count').textContent = '口播 ' + chars + ' 字';
   const se = document.getElementById('speech-est');
@@ -149,6 +150,15 @@ function renderMeta() {
   document.getElementById('dirty-hint').classList.toggle('hidden', ta.value === doc.script.text);
   document.getElementById('proj-chip').textContent = doc.name + '（' + doc.id + '）';
   document.getElementById('state-chip').innerHTML = UI.badge(doc.status);
+}
+/* ---------- 人物一致性提醒（相邻同人台词 / 说话人与人物设定缺漏 / 角色档案脱节） ---------- */
+function renderCast() {
+  const el = document.getElementById('cast-hint');
+  const r = Core.scriptCastCheck(doc);
+  const msgs = r.issues.slice();
+  if (r.mismatch) msgs.unshift('⚠ 剧本人物与第 3 步角色档案不一致（档案：' + (r.castNames.join('、') || '空') + '；剧本：' + r.scriptNames.join('、') + '）。请到第 3 步重新「AI 推荐」并采纳新角色，否则分镜图 / 视频会沿用旧角色的外形与音色。');
+  el.classList.toggle('hidden', !msgs.length);
+  el.textContent = msgs.join('\n');
 }
 /* ---------- 已选选题提示（来自第一步模块一） ---------- */
 function renderIdeaBrief() {
@@ -197,7 +207,7 @@ function renderDirector() {
   document.getElementById('director-adopted').classList.toggle('hidden', !adopted);
   wrap.classList.remove('hidden');
 }
-function render() { renderCompliance(); renderSnaps(); renderMeta(); renderBrief(); renderIdeaBrief(); renderDirector(); }
+function render() { renderCompliance(); renderSnaps(); renderMeta(); renderCast(); renderBrief(); renderIdeaBrief(); renderDirector(); }
 function saveScan() {
   const text = ta.value.trim();
   if (!text) throw new Error('脚本内容为空');
@@ -236,7 +246,9 @@ async function genScript(btn, prompt, busyLabel, okLabel, source) {
     ta.value = text; doc.script.source = source;
     doc = Core.saveScriptBrief(doc, brief);
     saveScan();
-    UI.toast(brief ? okLabel : 'AI 未返回结构化剧本，已按纯文本填充', brief ? 'success' : 'error');
+    const cc = Core.scriptCastCheck(doc);
+    const warnN = (cc.mismatch ? 1 : 0) + cc.issues.length;
+    UI.toast(brief ? okLabel + (warnN ? '（人物一致性 ' + warnN + ' 项提醒，见编辑区下方）' : '') : 'AI 未返回结构化剧本，已按纯文本填充', brief ? (warnN ? 'error' : 'success') : 'error');
   } catch (e) { UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
 }
 document.getElementById('btn-ai').onclick = (ev) => {
