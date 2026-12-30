@@ -137,6 +137,7 @@
       <div class="flex flex-wrap gap-2" data-name="voice-btn-row">
         <button id="btn-add-voice" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-indigo-400 hover:text-indigo-600" data-name="add-voice-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-voice-icon"></i>添加音色</button>
         <button id="btn-voice-import" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="voice-import-btn"><i data-lucide="upload" class="h-3.5 w-3.5" data-name="voice-import-icon"></i>导入音色</button>
+        <button id="btn-voice-batch" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-white px-3 py-2 text-xs text-violet-600 hover:bg-violet-50" data-name="voice-batch-btn"><i data-lucide="wand-2" class="h-3.5 w-3.5" data-name="voice-batch-icon"></i>AI 批量补全明细</button>
         <input id="voice-import-file" type="file" accept=".json,application/json" class="hidden" data-name="voice-import-file">
       </div>
       <audio id="voice-list-audio" class="hidden" data-name="voice-list-audio"></audio>
@@ -1014,6 +1015,68 @@ document.getElementById('voice-import-file').addEventListener('change', async ev
   if (!list || !list.length) { UI.toast('文件中没有音色数据（应为数组或含 voices 数组）', 'error'); return; }
   await importVoicePack(list, document.getElementById('btn-voice-import'));
 });
+/* AI 批量补全音色明细：对缺少结构化明细（声线/节奏/情绪/辨识点/避免/基础设计/情绪声线/关键词全空）的音色
+ * 逐个调用 AI 生成并保存；已有明细的自动跳过，原简介 / 试音样本 / 置顶保留；顺序执行 + 每 5 个落库一次，进行中可点按钮取消。 */
+let voiceBatchRunning = false;
+let voiceBatchCancel = false;
+function voiceNeedsDetail(v) {
+  const f = v.features || {};
+  const hasFeat = !!(f.line || f.rhythm || f.emotion || f.mark || f.avoid);
+  const hasDesign = Object.values(v.design || {}).some(x => x !== null && x !== undefined);
+  return !hasFeat && !hasDesign && !(v.emotions || []).length && !(v.keywords || []).length;
+}
+document.getElementById('btn-voice-batch').onclick = async () => {
+  const btn = document.getElementById('btn-voice-batch');
+  if (voiceBatchRunning) { voiceBatchCancel = true; btn.textContent = '取消中…'; return; }
+  if (!Core.cloudState().enabled) { UI.toast('未连接云端：请先登录驾驶舱', 'error'); return; }
+  if (!Core.activeProfile()) { UI.toast('请先在「配置管理」添加并启用 AI 脚本配置', 'error'); return; }
+  const targets = Core.voiceList().filter(voiceNeedsDetail);
+  if (!targets.length) { UI.toast('没有需要补全的音色：所有音色都已有明细', 'success'); return; }
+  const ok = await UI.confirm({
+    title: 'AI 批量补全 ' + targets.length + ' 个音色明细？',
+    body: '将逐个调用 AI 生成声线 / 节奏 / 情绪 / 辨识点 / 避免 / 基础设计 / 情绪声线 / 关键词并保存；已有明细的音色自动跳过，原简介与试音样本保留。顺序执行、耗时较长（每个约数秒）并消耗 AI 额度，进行中可点按钮取消，已生成的会先保存。',
+    ok: '开始补全'
+  });
+  if (!ok) return;
+  voiceBatchRunning = true; voiceBatchCancel = false;
+  const oldHtml = btn.innerHTML;
+  const addBtn = document.getElementById('btn-add-voice'), impBtn = document.getElementById('btn-voice-import');
+  addBtn.disabled = true; impBtn.disabled = true;
+  const p = Core.prefs(); if (!Array.isArray(p.voices)) p.voices = [];
+  const scales = Core.voiceScales();
+  let done = 0, failed = 0;
+  for (const v of targets) {
+    if (voiceBatchCancel) break;
+    btn.innerHTML = '<i data-lucide="loader-2" class="h-3.5 w-3.5 animate-spin"></i>补全中 ' + (done + failed + 1) + '/' + targets.length + ' · 点击取消';
+    UI.icons();
+    try {
+      const basics = { name: v.name, gender: v.gender, age: v.age, role: v.role || String(v.intro || '').slice(0, 40) };
+      const text = await API.aiChat([{ role: 'user', content: API.voiceExpandPrompt(basics) }], { maxTokens: 2000 });
+      const o = API.extractObject(text);
+      const f = o.features || {};
+      const design = {};
+      Object.keys(scales).forEach(k => { const n = (o.design || {})[k]; design[k] = (n === null || n === undefined || n === '' || !isFinite(Number(n))) ? null : Core.clamp(Math.round(Number(n)), 0, scales[k].options.length - 1); });
+      const merged = Core.normVoice(Object.assign({}, v, {
+        intro: v.intro || String(o.intro || '').trim(),
+        features: { line: String(f.line || '').trim(), rhythm: String(f.rhythm || '').trim(), emotion: String(f.emotion || '').trim(), mark: String(f.mark || '').trim(), avoid: String(f.avoid || '').trim() },
+        design,
+        emotions: (Array.isArray(o.emotions) ? o.emotions : []).map(e => ({ name: String((e && e.name) || '').trim(), desc: String((e && e.desc) || '').trim() })).filter(e => e.name && e.desc).slice(0, 12),
+        keywords: (Array.isArray(o.keywords) ? o.keywords : []).map(k => String(k || '').trim()).filter(Boolean).slice(0, 12)
+      }));
+      merged.desc = Core.composeVoiceDesc(merged) || v.desc;
+      const idx = p.voices.findIndex(x => x && x.id === v.id);
+      if (idx >= 0) p.voices[idx] = merged; else p.voices.push(merged);
+      done++;
+      if (done % 5 === 0) Core.savePrefs(p); // 增量落库：中途取消 / 异常也不丢已生成的
+    } catch (e) { failed++; Core.logError('音色批量补全', '音色「' + v.name + '」生成失败：' + e.message); }
+  }
+  Core.savePrefs(p);
+  voiceBatchRunning = false;
+  btn.innerHTML = oldHtml; addBtn.disabled = false; impBtn.disabled = false;
+  renderVoices(); UI.icons();
+  const skipped = Core.voiceList().length - targets.length;
+  UI.toast((voiceBatchCancel ? '已取消：' : '补全完成：') + '成功 ' + done + ' · 失败 ' + failed + ' · 已有明细跳过 ' + skipped + (failed ? '（失败详见错误日志）' : ''), failed ? 'error' : 'success');
+};
 document.getElementById('vf-cancel').onclick = () => { document.getElementById('voice-form').classList.add('hidden'); voiceEditId = null; renderVoices(); };
 /* 字段变化 → 自动重新合成明细（手动改过明细后不再覆盖） */
 ['vf-name', 'vf-age', 'vf-role', 'vf-line', 'vf-rhythm', 'vf-emotion', 'vf-mark', 'vf-avoid', 'vf-keywords'].forEach(id => document.getElementById(id).addEventListener('input', vfAutoCompose));
