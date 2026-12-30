@@ -1496,11 +1496,12 @@ function updateStyleCount() {
   document.getElementById('style-desc-count').textContent = document.getElementById('style-desc').value.length + '/300';
 }
 function openStyleForm(name, rowEl) {
+  const s = name ? Core.styleList().find(x => x.name === name) : null;
+  if (name && !s) { renderStyles(); UI.toast('该风格已改名或删除，列表已刷新，请重新点编辑', 'error'); return; }
   styleEditName = name || null;
   const form = document.getElementById('style-form');
   if (name && rowEl) rowEl.after(form); else restoreStyleFormHome(); // 编辑框紧贴被点击行，不再固定沉底
   form.classList.remove('hidden');
-  const s = name ? Core.styleList().find(x => x.name === name) : null;
   document.getElementById('style-form-title').textContent = name ? '编辑风格「' + name + '」' : '新建风格';
   const nameInput = document.getElementById('style-name');
   nameInput.value = s ? s.name : '';
@@ -1514,6 +1515,11 @@ function closeStyleForm() {
   document.getElementById('style-form').classList.add('hidden');
   restoreStyleFormHome();
   styleEditName = null;
+}
+/* 列表重建后把编辑框放回对应风格行下方，避免沉底 */
+function placeStyleFormAfter(name) {
+  const anchor = Array.from(document.querySelectorAll('#style-list [data-editstyle]')).find(b => b.dataset.editstyle === name);
+  if (anchor) anchor.closest('[data-name="style-row"]').after(document.getElementById('style-form'));
 }
 document.getElementById('btn-add-style').onclick = () => openStyleForm(null);
 document.getElementById('stylef-cancel').onclick = closeStyleForm;
@@ -1558,19 +1564,17 @@ document.getElementById('btn-ai-style-img').onclick = async (ev) => {
   if (!UI.needFdaiKey()) return;
   UI.busy(btn, true, '生成中（约 10-60 秒）…');
   try {
-    if (name !== styleEditName) {
-      Core.renameStyle(styleEditName, name, desc);
-      styleEditName = name;
-      document.getElementById('style-form-title').textContent = '编辑风格「' + name + '」';
-    } else Core.updateStyleDesc(styleEditName, desc);
+    /* 容错：上次生成中断可能已改过名（旧名不存在而新名已存在），此时按当前名称直接保存，不再重复改名 */
+    if (name !== styleEditName && Core.styleList().some(x => x.name === styleEditName)) Core.renameStyle(styleEditName, name, desc);
+    else Core.updateStyleDesc(name, desc);
+    styleEditName = name;
+    document.getElementById('style-form-title').textContent = '编辑风格「' + name + '」';
+    renderStyles(); placeStyleFormAfter(name); // 先刷新列表再出图：即使生成失败，行名称也已同步，不会留下旧名
     const prompt = '生成一张用于直观展示画面风格的参考图。画面风格要求：' + desc + '。画面内容：一处简洁的生活场景空镜（街角、桌面静物或自然一角任选其一），无人物、无文字、无水印，重点呈现该风格的光影、色彩、材质与摄影质感。';
     const url = await API.genImage(prompt, [], '16:9');
     const m = await Core.transferMedia(url, { kind: 'image' });
     Core.setStylePreview(name, m.url);
-    renderStyles();
-    /* 重建列表后把编辑框放回该风格行下方，避免沉底 */
-    const anchor = Array.from(document.querySelectorAll('#style-list [data-editstyle]')).find(b => b.dataset.editstyle === name);
-    if (anchor) anchor.closest('[data-name="style-row"]').after(document.getElementById('style-form'));
+    renderStyles(); placeStyleFormAfter(name);
     UI.toast('风格参考画面已生成' + (m.ok && !m.already ? '（已转存永久链接）' : '（只存 URL）'), 'success');
     if (!m.ok && !m.skipped) UI.toast('转存失败，已保留原链接（可能有时效）：' + m.error, 'error');
   } catch (e) { Core.logError('风格画面生成', e.message); UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
