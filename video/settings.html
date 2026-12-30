@@ -320,6 +320,7 @@
           <label class="block"><span class="mb-1 flex items-center justify-between text-xs font-medium text-slate-600"><span>明细提示词（可选，≤300 字）</span><span id="style-desc-count" class="font-normal text-slate-400" data-name="style-desc-count">0/300</span></span><textarea id="style-desc" rows="4" maxlength="300" placeholder="描述画面质感、色彩、光影、材质、氛围与禁止元素。如：真人写实电影风格，真实皮肤质感，自然柔和光影，精细面部结构，避免卡通化与过度磨皮" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm leading-6 focus:border-amber-400 focus:outline-none" data-name="style-desc-input"></textarea></label>
           <div class="flex flex-wrap items-center gap-2">
             <button id="btn-ai-style" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-white px-3 py-2 text-xs text-violet-600 hover:bg-violet-50" data-name="ai-style-btn"><i data-lucide="wand-2" class="h-4 w-4" data-name="ai-style-icon"></i>AI 生成明细</button>
+            <button id="btn-ai-style-img" type="button" class="hidden inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-white px-3 py-2 text-xs text-violet-600 hover:bg-violet-50" data-name="ai-style-img-btn"><i data-lucide="image" class="h-4 w-4" data-name="ai-style-img-icon"></i>AI生成画面</button>
             <span class="text-[11px] text-slate-400" data-name="ai-style-hint">按风格名称自动扩写画面规范，使用「配置管理」中生效的 AI 配置；生成后可手动修改再保存</span>
           </div>
         </div>
@@ -1470,37 +1471,18 @@ function renderStyles() {
   }
   el.innerHTML = list.map(s => {
     return '<div class="min-w-0 flex flex-col gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 sm:flex-row sm:items-start sm:gap-3" data-name="style-row">' +
+      (s.preview ? '<img src="' + Core.esc(s.preview) + '" alt="风格参考画面" loading="lazy" class="h-24 w-40 shrink-0 cursor-pointer rounded-lg border border-slate-200 object-cover" data-viewstyle="' + Core.esc(s.preview) + '" data-name="style-preview-img" title="点击查看大图">' : '') +
       '<div class="flex-1 min-w-0">' +
       '<div class="flex flex-wrap items-center gap-2"><span class="text-sm font-medium text-slate-800">' + Core.esc(s.name) + '</span>' +
       (s.desc ? '' : '<span class="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] text-rose-500">未填明细</span>') + '</div>' +
       '<p class="mt-0.5 text-xs leading-5 text-slate-500" data-name="style-desc-preview">' + (s.desc ? Core.esc(s.desc) : '生成时仅按名称自由理解，建议补充明细提示词') + '</p>' +
-      (s.preview ? '<img src="' + Core.esc(s.preview) + '" alt="风格参考画面" loading="lazy" class="mt-2 h-24 w-auto max-w-full cursor-pointer rounded-lg border border-slate-200 object-cover" data-viewstyle="' + Core.esc(s.preview) + '" data-name="style-preview-img" title="点击查看大图">' : '') +
       '</div>' +
       '<div class="flex flex-wrap gap-1.5 sm:shrink-0">' +
-      '<button data-genstyle="' + Core.esc(s.name) + '" class="rounded-lg border border-violet-200 px-2.5 py-1.5 text-xs text-violet-600 hover:bg-violet-50" data-name="style-gen-btn">AI生成画面</button>' +
       '<button data-editstyle="' + Core.esc(s.name) + '" class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-500 hover:border-amber-300" data-name="style-edit-btn">编辑</button>' +
       '<button data-delstyle="' + Core.esc(s.name) + '" class="rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs text-rose-500 hover:bg-rose-50" data-name="style-del-btn">删除</button>' +
       '</div></div>';
   }).join('');
   el.querySelectorAll('[data-editstyle]').forEach(b => b.onclick = () => openStyleForm(b.dataset.editstyle, b.closest('[data-name="style-row"]')));
-  /* AI 生成风格参考画面：按明细提示词出一张空镜示意图，存到该风格上，随设置同步云端 */
-  el.querySelectorAll('[data-genstyle]').forEach(b => b.onclick = async () => {
-    const name = b.dataset.genstyle;
-    const s = Core.styleList().find(x => x.name === name);
-    if (!s) return;
-    if (!s.desc) { UI.toast('请先为该风格填写明细提示词，再生成参考画面', 'error'); return; }
-    if (!UI.needFdaiKey()) return;
-    UI.busy(b, true, '生成中（约 10-60 秒）…');
-    try {
-      const prompt = '生成一张用于直观展示画面风格的参考图。画面风格要求：' + s.desc + '。画面内容：一处简洁的生活场景空镜（街角、桌面静物或自然一角任选其一），无人物、无文字、无水印，重点呈现该风格的光影、色彩、材质与摄影质感。';
-      const url = await API.genImage(prompt, [], '16:9');
-      const m = await Core.transferMedia(url, { kind: 'image' });
-      Core.setStylePreview(name, m.url);
-      renderStyles();
-      UI.toast('风格参考画面已生成' + (m.ok && !m.already ? '（已转存永久链接）' : '（只存 URL）'), 'success');
-      if (!m.ok && !m.skipped) UI.toast('转存失败，已保留原链接（可能有时效）：' + m.error, 'error');
-    } catch (e) { Core.logError('风格画面生成', e.message); UI.toast(e.message, 'error'); } finally { UI.busy(b, false); }
-  });
   el.querySelectorAll('[data-viewstyle]').forEach(img => img.onclick = () => window.open(img.dataset.viewstyle, '_blank'));
   el.querySelectorAll('[data-delstyle]').forEach(b => b.onclick = async () => {
     const ok = await UI.confirm({ title: '删除风格「' + b.dataset.delstyle + '」？', body: '已创建的项目不受影响，仍保留当时所选风格。', ok: '删除', danger: true });
@@ -1523,6 +1505,7 @@ function openStyleForm(name, rowEl) {
   const nameInput = document.getElementById('style-name');
   nameInput.value = s ? s.name : '';
   document.getElementById('style-desc').value = s ? s.desc : '';
+  document.getElementById('btn-ai-style-img').classList.toggle('hidden', !name); // 参考画面挂在已保存的风格上，新建时先保存
   updateStyleCount();
   form.scrollIntoView({ behavior: 'smooth', block: 'center' });
   nameInput.focus();
@@ -1563,6 +1546,34 @@ document.getElementById('btn-ai-style').onclick = async () => {
     UI.toast('明细已生成，可手动修改后保存', 'success');
   } catch (e) { UI.toast('AI 生成失败：' + e.message, 'error'); }
   UI.busy(btn, false);
+};
+/* AI 生成风格参考画面：按明细出一张空镜示意图存到该风格上；生成前先自动保存当前表单，保证图与明细一致 */
+document.getElementById('btn-ai-style-img').onclick = async (ev) => {
+  const btn = ev.currentTarget;
+  if (!styleEditName) { UI.toast('请先保存风格，再生成参考画面', 'error'); return; }
+  const name = document.getElementById('style-name').value.trim();
+  const desc = document.getElementById('style-desc').value.trim();
+  if (!name) { UI.toast('请先填写风格名称', 'error'); return; }
+  if (!desc) { UI.toast('请先填写明细提示词，再生成参考画面', 'error'); return; }
+  if (!UI.needFdaiKey()) return;
+  UI.busy(btn, true, '生成中（约 10-60 秒）…');
+  try {
+    if (name !== styleEditName) {
+      Core.renameStyle(styleEditName, name, desc);
+      styleEditName = name;
+      document.getElementById('style-form-title').textContent = '编辑风格「' + name + '」';
+    } else Core.updateStyleDesc(styleEditName, desc);
+    const prompt = '生成一张用于直观展示画面风格的参考图。画面风格要求：' + desc + '。画面内容：一处简洁的生活场景空镜（街角、桌面静物或自然一角任选其一），无人物、无文字、无水印，重点呈现该风格的光影、色彩、材质与摄影质感。';
+    const url = await API.genImage(prompt, [], '16:9');
+    const m = await Core.transferMedia(url, { kind: 'image' });
+    Core.setStylePreview(name, m.url);
+    renderStyles();
+    /* 重建列表后把编辑框放回该风格行下方，避免沉底 */
+    const anchor = Array.from(document.querySelectorAll('#style-list [data-editstyle]')).find(b => b.dataset.editstyle === name);
+    if (anchor) anchor.closest('[data-name="style-row"]').after(document.getElementById('style-form'));
+    UI.toast('风格参考画面已生成' + (m.ok && !m.already ? '（已转存永久链接）' : '（只存 URL）'), 'success');
+    if (!m.ok && !m.skipped) UI.toast('转存失败，已保留原链接（可能有时效）：' + m.error, 'error');
+  } catch (e) { Core.logError('风格画面生成', e.message); UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
 };
 
 /* ========== 云端存储（D1）：自动连接，无手动配置 ========== */
