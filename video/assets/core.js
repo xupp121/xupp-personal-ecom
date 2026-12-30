@@ -773,7 +773,7 @@ const Core = {
         const d = STYLE_DEFAULTS.find(x => x.name === n);
         return { name: n, desc: d ? d.desc : '' };
       }
-      return { name: String((s && s.name) || '').trim(), desc: String((s && s.desc) || '').trim() };
+      return { name: String((s && s.name) || '').trim(), desc: String((s && s.desc) || '').trim(), preview: String((s && s.preview) || '').trim() };
     }).filter(s => s.name);
     return list.length ? list : STYLE_DEFAULTS.map(d => Object.assign({}, d));
   },
@@ -799,6 +799,15 @@ const Core = {
     const s = list.find(x => x.name === name);
     if (!s) throw new Error('风格「' + name + '」不存在');
     s.desc = String(desc || '').trim().slice(0, 300);
+    const p = this.prefs(); p.styles = list; this.savePrefs(p);
+    return s;
+  },
+  /* AI 风格参考画面：按明细生成的示意图 URL，仅设置页展示，不参与任何提示词注入 */
+  setStylePreview(name, url) {
+    const list = this.styleList();
+    const s = list.find(x => x.name === name);
+    if (!s) throw new Error('风格「' + name + '」不存在');
+    s.preview = String(url || '').trim();
     const p = this.prefs(); p.styles = list; this.savePrefs(p);
     return s;
   },

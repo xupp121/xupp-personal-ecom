@@ -1474,13 +1474,34 @@ function renderStyles() {
       '<div class="flex flex-wrap items-center gap-2"><span class="text-sm font-medium text-slate-800">' + Core.esc(s.name) + '</span>' +
       (s.desc ? '' : '<span class="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] text-rose-500">未填明细</span>') + '</div>' +
       '<p class="mt-0.5 text-xs leading-5 text-slate-500" data-name="style-desc-preview">' + (s.desc ? Core.esc(s.desc) : '生成时仅按名称自由理解，建议补充明细提示词') + '</p>' +
+      (s.preview ? '<img src="' + Core.esc(s.preview) + '" alt="风格参考画面" loading="lazy" class="mt-2 h-24 w-auto max-w-full cursor-pointer rounded-lg border border-slate-200 object-cover" data-viewstyle="' + Core.esc(s.preview) + '" data-name="style-preview-img" title="点击查看大图">' : '') +
       '</div>' +
       '<div class="flex flex-wrap gap-1.5 sm:shrink-0">' +
+      '<button data-genstyle="' + Core.esc(s.name) + '" class="rounded-lg border border-violet-200 px-2.5 py-1.5 text-xs text-violet-600 hover:bg-violet-50" data-name="style-gen-btn">AI生成画面</button>' +
       '<button data-editstyle="' + Core.esc(s.name) + '" class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-500 hover:border-amber-300" data-name="style-edit-btn">编辑</button>' +
       '<button data-delstyle="' + Core.esc(s.name) + '" class="rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs text-rose-500 hover:bg-rose-50" data-name="style-del-btn">删除</button>' +
       '</div></div>';
   }).join('');
   el.querySelectorAll('[data-editstyle]').forEach(b => b.onclick = () => openStyleForm(b.dataset.editstyle, b.closest('[data-name="style-row"]')));
+  /* AI 生成风格参考画面：按明细提示词出一张空镜示意图，存到该风格上，随设置同步云端 */
+  el.querySelectorAll('[data-genstyle]').forEach(b => b.onclick = async () => {
+    const name = b.dataset.genstyle;
+    const s = Core.styleList().find(x => x.name === name);
+    if (!s) return;
+    if (!s.desc) { UI.toast('请先为该风格填写明细提示词，再生成参考画面', 'error'); return; }
+    if (!UI.needFdaiKey()) return;
+    UI.busy(b, true, '生成中（约 10-60 秒）…');
+    try {
+      const prompt = '生成一张用于直观展示画面风格的参考图。画面风格要求：' + s.desc + '。画面内容：一处简洁的生活场景空镜（街角、桌面静物或自然一角任选其一），无人物、无文字、无水印，重点呈现该风格的光影、色彩、材质与摄影质感。';
+      const url = await API.genImage(prompt, [], '16:9');
+      const m = await Core.transferMedia(url, { kind: 'image' });
+      Core.setStylePreview(name, m.url);
+      renderStyles();
+      UI.toast('风格参考画面已生成' + (m.ok && !m.already ? '（已转存永久链接）' : '（只存 URL）'), 'success');
+      if (!m.ok && !m.skipped) UI.toast('转存失败，已保留原链接（可能有时效）：' + m.error, 'error');
+    } catch (e) { Core.logError('风格画面生成', e.message); UI.toast(e.message, 'error'); } finally { UI.busy(b, false); }
+  });
+  el.querySelectorAll('[data-viewstyle]').forEach(img => img.onclick = () => window.open(img.dataset.viewstyle, '_blank'));
   el.querySelectorAll('[data-delstyle]').forEach(b => b.onclick = async () => {
     const ok = await UI.confirm({ title: '删除风格「' + b.dataset.delstyle + '」？', body: '已创建的项目不受影响，仍保留当时所选风格。', ok: '删除', danger: true });
     if (!ok) return;
