@@ -401,7 +401,7 @@ document.getElementById('btn-points-ai').onclick = async (ev) => {
     const text = String(raw || '').trim().replace(/^["「『]+|["」』]+$/g, '');
     if (!text) throw new Error('AI 未返回内容，请重试');
     document.getElementById('f-points').value = text;
-    UI.toast('已生成' + (kn ? '核心知识点' : '核心卖点') + '，可手动修改；点「保存」或进入下一步后生效', 'success');
+    UI.toast('已生成' + (kn ? '核心知识点' : '核心卖点') + '：AI 仅按' + (kn ? '主题' : '品类') + '常识推测，请核对修改后保存（保存后会作为事实写进剧本）', 'success');
   } catch (e) { UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
 };
 document.getElementById('btn-idea-open').onclick = () => { renderIdeas(); document.getElementById('idea-panel').classList.remove('hidden'); };
