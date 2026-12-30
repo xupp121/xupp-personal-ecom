@@ -133,6 +133,7 @@
 <p class="mb-4 text-xs text-slate-400" data-name="voice-card-sub">角色「声音设定」与「旁白音色」的共用候选；明细自动注入视频提示词【声音设计】段。MP3 样本供试听，模型音频上限 &gt;0 时随提示词作为音色参考下发。置顶音色排最前（可多个），角色 / 旁白下拉同序。</p>
       <input id="voice-search" type="text" placeholder="搜索：名称 / 性别 / 年龄 / 定位 / 简介 / 关键词" class="mb-3 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none" data-name="voice-search-input">
       <div id="voice-list" class="mb-4 grid grid-cols-[minmax(0,1fr)] gap-2" data-name="voice-list"></div>
+      <div id="voice-pager" class="mb-3" data-name="voice-pager"></div>
       <div class="flex flex-wrap gap-2" data-name="voice-btn-row">
         <button id="btn-add-voice" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-indigo-400 hover:text-indigo-600" data-name="add-voice-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-voice-icon"></i>添加音色</button>
         <button id="btn-voice-import" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="voice-import-btn"><i data-lucide="upload" class="h-3.5 w-3.5" data-name="voice-import-icon"></i>导入音色</button>
@@ -769,6 +770,8 @@ let vfPendingLocal = null;      // {dataUrl, name} 待保存时上传 R2 的本�
 let vfSample = { url: '', origin: '', name: '' }; // 编辑中的当前样本
 let playingVoiceId = null;
 let voiceSearchKw = '';
+let voicePage = 1;            // 音色库分页：当前页（几百个音色分页查看）
+let voicePageSize = 20;       // 每页条数（可切 20 / 50 / 100）
 const VF_SLIDER_DEF = { pitch: 1, timbre: 1, resonance: 2, articulation: 1, accent: 0 };
 
 function stopVoiceListAudio() {
@@ -789,12 +792,18 @@ function renderVoices() {
   const formOpen = !form.classList.contains('hidden');
   if (el.contains(form)) form.remove(); // 行内编辑表单先摘出，避免被 innerHTML 重建销毁
   stopVoiceListAudio();
+  /* 分页：几百个音色按页查看；编辑中的音色强制跳到其所在页，保证行内表单可见 */
+  const total = voices.length;
+  const totalPages = Math.max(1, Math.ceil(total / voicePageSize));
+  if (formOpen && voiceEditId) { const idx = voices.findIndex(v => v.id === voiceEditId); if (idx >= 0) voicePage = Math.floor(idx / voicePageSize) + 1; }
+  voicePage = Math.min(Math.max(1, voicePage), totalPages);
+  const pageItems = voices.slice((voicePage - 1) * voicePageSize, voicePage * voicePageSize);
   if (!all.length) {
     el.innerHTML = '<p class="text-xs text-slate-400 py-2">音色库为空：角色 / 旁白下拉只剩「未设置」（生成时用通用自然人声）。可点击下方「添加音色」。</p>';
   } else if (!voices.length) {
     el.innerHTML = '<p class="text-xs text-slate-400 py-2">没有匹配「' + Core.esc(voiceSearchKw.trim()) + '」的音色，换个关键词试试。</p>';
   } else {
-    el.innerHTML = voices.map(v => {
+    el.innerHTML = pageItems.map(v => {
       const editing = formOpen && voiceEditId === v.id;
       const meta = [v.gender, v.age, v.role].filter(Boolean).join(' · ');
       const kws = v.keywords.slice(0, 6).map(k => '<span class="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] text-indigo-600">' + Core.esc(k) + '</span>').join('');
@@ -836,6 +845,7 @@ function renderVoices() {
     const v = Core.voiceList().find(x => x.id === b.dataset.vpin);
     if (!v) return;
     Core.setVoicePinned(v.id, !v.pinned);
+    voicePage = 1; // 置顶后跳到第 1 页，置顶音色排最前可见
     renderVoices(); // 置顶排最前（最近置顶在最上），角色 / 旁白下拉同序
   });
   el.querySelectorAll('[data-vedit]').forEach(b => b.onclick = () => openVoiceForm(b.dataset.vedit));
@@ -846,6 +856,27 @@ function renderVoices() {
     if (!ok) return;
     Core.deleteVoice(v.id); fill(); UI.toast('音色已删除', 'success');
   });
+  /* 分页控件：总数 + 每页条数 + 上/下页；仅一页时只显示总数与每页选择 */
+  const pager = document.getElementById('voice-pager');
+  if (pager) {
+    if (!all.length || !total) { pager.innerHTML = ''; }
+    else {
+      const sizes = [20, 50, 100];
+      pager.innerHTML = '<div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">' +
+        '<span>共 ' + total + ' 个音色' + (kw ? '（搜索命中）' : '') + '</span>' +
+        '<div class="flex flex-wrap items-center gap-2">' +
+        '<label class="flex items-center gap-1">每页<select id="voice-page-size" class="rounded-md border border-slate-200 bg-white px-1.5 py-1 text-[11px] focus:border-indigo-400 focus:outline-none">' + sizes.map(s => '<option value="' + s + '"' + (s === voicePageSize ? ' selected' : '') + '>' + s + '</option>').join('') + '</select></label>' +
+        (totalPages > 1
+          ? '<button data-vpage="prev" class="rounded-md border border-slate-200 px-2 py-1 text-[11px] text-slate-600 hover:border-indigo-300 disabled:cursor-not-allowed disabled:opacity-40"' + (voicePage <= 1 ? ' disabled' : '') + '>上一页</button>' +
+            '<span class="tabular-nums">第 ' + voicePage + ' / ' + totalPages + ' 页</span>' +
+            '<button data-vpage="next" class="rounded-md border border-slate-200 px-2 py-1 text-[11px] text-slate-600 hover:border-indigo-300 disabled:cursor-not-allowed disabled:opacity-40"' + (voicePage >= totalPages ? ' disabled' : '') + '>下一页</button>'
+          : '') +
+        '</div></div>';
+      const ps = document.getElementById('voice-page-size');
+      if (ps) ps.onchange = () => { voicePageSize = Number(ps.value) || 20; voicePage = 1; renderVoices(); };
+      pager.querySelectorAll('[data-vpage]').forEach(b => b.onclick = () => { voicePage += b.dataset.vpage === 'next' ? 1 : -1; renderVoices(); });
+    }
+  }
 }
 /* 情绪声线表行编辑（name + desc），行数据从 DOM 收集 */
 function collectVfEmotions() {
@@ -1199,7 +1230,7 @@ function openCharForm(id) {
 document.getElementById('btn-add-char').onclick = () => openCharForm(null);
 document.getElementById('cf-cancel').onclick = () => { document.getElementById('char-form').classList.add('hidden'); charEditId = null; renderCharacters(); };
 document.getElementById('char-search').addEventListener('input', ev => { charSearchKw = ev.target.value; renderCharacters(); });
-document.getElementById('voice-search').addEventListener('input', ev => { voiceSearchKw = ev.target.value; renderVoices(); });
+document.getElementById('voice-search').addEventListener('input', ev => { voiceSearchKw = ev.target.value; voicePage = 1; renderVoices(); });
 document.getElementById('model-search').addEventListener('input', ev => { modelSearchKw = ev.target.value; renderModels(); });
 document.getElementById('style-search').addEventListener('input', ev => { styleSearchKw = ev.target.value; renderStyles(); });
 document.getElementById('cf-voice-lib').onclick = () => switchTab('voices');

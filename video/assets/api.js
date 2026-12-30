@@ -1407,15 +1407,9 @@ ${compactReq}
     const excludeReq = exclude.length
       ? '\n8. 已有候选角色：' + exclude.join('、') + '。本批必须推荐全新角色，姓名严禁与已有候选重复；并在身份定位、年龄段、气质路线、造型风格上与已有候选明显差异化，提供不同路线的选角方案供挑选。'
       : '';
-    const voiceEntries = Core.voiceList().map(v => {
-      /* 性别与年龄必须进简介，否则 AI 只能凭名字猜，容易把中年角色配成青年音色 */
-      const hint = [v.gender, v.age, v.role, v.intro].map(s => String(s || '').trim()).filter(Boolean).join('，');
-      const sum = hint.length > 46 ? hint.slice(0, 46) + '…' : hint;
-      return v.name + (sum ? '（' + sum + '）' : '');
-    });
-    const voiceReq = voiceEntries.length
-      ? '\n7. 每个角色同时推荐音色（供 AI 视频同步配音与后期配音使用）：voiceType 从音色库选一个，只填名称、不带括号简介。音色库：' + voiceEntries.join('；') + '。括号内为该音色的性别、年龄段、定位与人物简介，选角时据此严格匹配角色年龄、性别、身份、性格：角色 details 中「年龄：…岁」必须与所选音色的性别/年龄定位一致，严禁给中年角色选青年音色、给青年角色选老年音色；若无合适音色则 voiceType 留空、只写 voice 明细，不得强行挑一个年龄不符的音色。voice 为 40-80 字音色明细（年龄段/音质/语速/语气/呼吸感），必须与角色及所选音色定位一致；多角色之间音色必须明显区分（性别/年龄/音质），避免同框串音。'
-      : '\n7. 每个角色同时推荐音色明细（供 AI 视频同步配音与后期配音使用）：voiceType 留空（音色库为空），voice 为 40-80 字音色明细（年龄段/音质/语速/语气/呼吸感），必须与角色年龄、身份、性格匹配；多角色之间音色必须明显区分（性别/年龄/音质），避免同框串音。';
+    /* 音色不再把全量清单拼进提示词（库可达 500 个，会撑爆上下文并诱发错配/截断）：
+     * 改为让 AI 显式输出角色 gender/age，voiceType 留空，由本地「硬筛+软排+全局去重+小清单 AI 精排」自动匹配 */
+    const voiceReq = '\n7. 每个角色必须显式输出 gender（只能是"男"或"女"）与 age（年龄或年龄段，如"28岁"/"中年"/"60岁左右"，须与 details 中「年龄：…岁」一致），供系统按性别+年龄自动匹配音色库。voiceType 一律留空（由系统自动匹配，不要自己挑音色）。voice 为 40-80 字音色明细（年龄段/音质/语速/语气/呼吸感），必须与角色年龄、性别、身份、性格匹配；多角色之间音色气质必须明显区分（性别/年龄/音质），避免同框串音。';
     const infoLine = knowledge
       ? `科普主题：${b.topic || '待定'}；核心知识点：${b.sellingPoints || '未提供'}；目标用户：${b.audience || '大众科普受众'}；账号定位：${b.positioning || '垂直科普知识账号'}`
       : `产品：${b.productName || doc.product.name || '待定'}；卖点：${b.sellingPoints || '未提供'}；题材：${b.topic || '带货短视频'}；目标用户：${b.audience || '大众带货受众'}；账号定位：${b.positioning || '垂直带货账号'}`;
@@ -1429,8 +1423,27 @@ ${compactReq}
 4. 多个角色之间外形差异明显（发型、服装颜色区分），避免同框混淆；性格气质与台词风格匹配。
 5. 每个角色说明推荐理由：为什么适合该选题、目标用户与${knowledge ? '科普讲解的可信度、专业感与亲和力' : '带货转化'}。
 6. 避免广告法极限词与医疗功效宣称。${voiceReq}${excludeReq}
-只输出紧凑单行 JSON 数组（不要缩进换行、不要代码块标记），${people} 个元素，格式 [{"name":"角色姓名","slot":"A","role":"身份定位","appearance":"外貌描述","personality":"性格气质","details":"身份：…；年龄：…岁；身高体型：…；发型：…；面部特征：…；服装：…；鞋子及配饰：…","voiceType":"沉稳男声","voice":"音色明细提示词","reason":"推荐理由"}]。字段字数上限：name≤8字、role≤15字、appearance≤80字、personality≤20字、details≤120字、voiceType≤12字、voice≤80字、reason≤40字。不要其他文字。
+只输出紧凑单行 JSON 数组（不要缩进换行、不要代码块标记），${people} 个元素，格式 [{"name":"角色姓名","slot":"A","gender":"男","age":"28岁","role":"身份定位","appearance":"外貌描述","personality":"性格气质","details":"身份：…；年龄：…岁；身高体型：…；发型：…；面部特征：…；服装：…；鞋子及配饰：…","voiceType":"","voice":"音色明细提示词","reason":"推荐理由"}]。字段字数上限：name≤8字、gender≤2字、age≤8字、role≤15字、appearance≤80字、personality≤20字、details≤120字、voice≤80字、reason≤40字；voiceType 必须留空。不要其他文字。
 剧本正文：\n${(doc.script.text || '（暂无剧本正文，按选题与项目信息设计）').slice(0, 2000)}`;
+  },
+  /* 音色小清单 AI 精排：本地已按性别+年龄硬筛、气质软排、全局去重给出每角色 top 候选，
+   * 这里只让 AI 在极小清单里精选 1 个（按名称），避免把 500 个音色全塞进上下文。
+   * matches 为 Core.matchVoicesForRecos 结果，仅取有候选的角色参与精排。 */
+  voiceRerankPrompt(matches) {
+    const rows = (Array.isArray(matches) ? matches : []).filter(m => m && m.reco && (m.candidates || []).length);
+    const blocks = rows.map((m, i) => {
+      const r = m.reco;
+      const persona = [r.gender || m.gender, r.age || m.ageText, r.role, r.personality].map(s => String(s || '').trim()).filter(Boolean).join('，');
+      const voiceWant = String(r.voice || '').trim().slice(0, 80);
+      const opts = m.candidates.map((c, j) => {
+        const v = c.voice;
+        const hint = [v.gender, v.age, v.role, v.intro].map(s => String(s || '').trim()).filter(Boolean).join('，');
+        const sum = hint.length > 40 ? hint.slice(0, 40) + '…' : hint;
+        return `  ${j + 1}. ${v.name}${sum ? '（' + sum + '）' : ''}`;
+      }).join('\n');
+      return `角色${i + 1}「${r.name}」：${persona}。期望声线：${voiceWant || '—'}\n候选音色（只能从中选一个名称）：\n${opts}`;
+    }).join('\n\n');
+    return `你是影视配音选角导演。下面每个角色已由系统按性别、年龄硬性筛过，并给出气质最贴近的少量候选音色。请为每个角色从其候选清单中精选最贴合其身份、性格与期望声线的 1 个音色，只填候选中的音色名称（原样照抄，含「3.0」等后缀）。不同角色尽量选不同音色，避免同框串音。\n\n${blocks}\n\n只输出紧凑单行 JSON 数组，每个角色一个元素，格式 [{"name":"角色姓名","voiceType":"候选中的音色名称","reason":"≤20字理由"}]。name 必须与上面角色姓名一致，voiceType 必须是该角色候选清单里的名称。不要其他文字。`;
   },
   /* 第六步：单段视频叙事提示词（与第五步分镜编排段 / 第七步分镜图一一对应）
    * 口播/旁白台词按 1–2 秒画面节拍逐拍归属（段级 dialogue 为各拍汇总）；每拍写时间轴、画面描述、该拍台词、景别、机位/运镜、光影；

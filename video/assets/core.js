@@ -1026,6 +1026,65 @@ const Core = {
     if (!va || !ca) return false;
     return va[1] < ca[0] - 3 || va[0] > ca[1] + 3;
   },
+  /* 角色推荐 → 音色匹配：硬筛（性别+年龄相容）+ 软排（年龄贴近度+气质关键词重合+置顶加权）+ 全局去重。
+   * 返回与 recos 同序的数组：{ reco, gender, ageText, candidates:[{voice,score}]（top8）, best:全局去重后的暂定最优 }。
+   * best 供 AI 精排失败时兜底；candidates 供小清单 AI 精排。库空或无相容音色时 candidates 为空、best=null。 */
+  matchVoicesForRecos(recos) {
+    const list = this.voiceList();
+    const arr = Array.isArray(recos) ? recos : [];
+    /* 气质关键词词典：中文无分词，用固定音色气质词做重合度打分（豆包音色 desc 多为空，靠 role/intro/name 命中） */
+    const lex = ['温柔', '知性', '沉稳', '磁性', '沙哑', '浑厚', '低沉', '清亮', '甜美', '活泼', '俏皮', '亲和', '严肃', '幽默', '苍老', '稚嫩', '阳光', '干练', '儒雅', '醇厚', '温润', '播音', '解说', '叙述', '治愈', '元气', '可爱', '成熟', '稳重', '清脆', '旁白', '讲述', '激情', '慷慨', '平和', '慵懒', '御姐', '正太', '萝莉', '教师', '医生', '律师', '主播', '老板', '客服', '讲解', '故事', '悬疑', '新闻'];
+    const kws = s => { const t = String(s || ''); return new Set(lex.filter(w => t.includes(w))); };
+    const genderOf = r => {
+      const g = String(r.gender || '').trim();
+      if (g === '男' || g === '女') return g;
+      const t = [r.name, r.role, r.appearance, r.personality, r.details].join(' ');
+      if (/女|奶奶|阿姨|大妈|姑娘|少女|姐|妹|母|婆/.test(t)) return '女';
+      if (/男|爷爷|大叔|伯伯|叔叔|小伙|哥|弟|父|公/.test(t)) return '男';
+      return '';
+    };
+    const ageTextOf = r => {
+      const a = String(r.age || '').trim();
+      if (a) return a;
+      const m = String(r.details || '').match(/年龄\s*[:：]\s*([^；;。]+)/);
+      return m ? m[1] : [r.role, r.appearance].join(' ');
+    };
+    const scored = arr.map(r => {
+      const g = genderOf(r);
+      const at = ageTextOf(r);
+      const ca = this.ageRange(at);
+      const rk = kws([r.role, r.personality, r.voice].join(' '));
+      const cands = [];
+      list.forEach(v => {
+        if (g && v.gender && v.gender !== g) return;            // 硬筛：性别
+        if (this.voiceAgeConflict(v, at)) return;               // 硬筛：年龄相容
+        let score = 0;
+        const va = this.ageRange(v.age || v.name || v.intro || v.desc);
+        if (ca && va) {
+          const overlap = Math.min(ca[1], va[1]) - Math.max(ca[0], va[0]);
+          if (overlap >= 0) score += 30;                        // 年龄区间重叠
+          const cm = (ca[0] + ca[1]) / 2, vm = (va[0] + va[1]) / 2;
+          score += Math.max(0, 20 - Math.abs(cm - vm));         // 年龄中值越近越高
+        }
+        const vk = kws([v.role, v.intro, v.desc, (v.keywords || []).join(' ')].join(' '));
+        let shared = 0; rk.forEach(w => { if (vk.has(w)) shared++; });
+        score += shared * 8;                                    // 气质/身份关键词重合
+        if (v.pinned) score += 6;                               // 置顶加权
+        cands.push({ voice: v, score });
+      });
+      cands.sort((a, b) => b.score - a.score);
+      return { reco: r, gender: g, ageText: at, candidates: cands };
+    });
+    /* 全局去重：候选稀缺的角色优先选，避免多角色抢同一音色导致同框串音 */
+    const used = new Set();
+    const best = new Array(arr.length).fill(null);
+    const order = scored.map((s, i) => i).sort((a, b) => scored[a].candidates.length - scored[b].candidates.length);
+    order.forEach(i => {
+      const pick = scored[i].candidates.find(c => !used.has(c.voice.name));
+      if (pick) { best[i] = pick.voice; used.add(pick.voice.name); }
+    });
+    return scored.map((s, i) => ({ reco: s.reco, gender: s.gender, ageText: s.ageText, candidates: s.candidates.slice(0, 8), best: best[i] }));
+  },
   /* 由结构化字段合成明细提示词；全部留空时返回空串（调用方回退手动明细） */
   composeVoiceDesc(v) {
     const o = this.normVoice(v);

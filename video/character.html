@@ -635,10 +635,36 @@ async function genRecos(btn) {
     const recos = (Array.isArray(arr) ? arr : []).map((r, i) => ({
       name: String(r.name || '').trim(), role: String(r.role || '').trim(),
       slot: /^[A-Z]$/.test(String(r.slot || '').trim().toUpperCase()) ? String(r.slot).trim().toUpperCase() : String.fromCharCode(65 + Math.min(i, 25)),
+      gender: String(r.gender || '').trim(), age: String(r.age || '').trim(),
       appearance: String(r.appearance || '').trim(), personality: String(r.personality || '').trim(),
       details: normDetails(r.details), voiceType: String(r.voiceType || '').trim(), voice: String(r.voice || '').trim(), reason: String(r.reason || '').trim()
     })).filter(r => r.name).slice(0, Math.max(6, want));
     if (!recos.length) throw new Error('AI 未返回有效角色推荐，请重试');
+    /* 音色匹配：硬筛(性别+年龄) + 软排(气质/置顶) + 全局去重 → 小清单 AI 精排；精排失败回退算法最优。
+     * 不再把全量音色库拼进选角提示词（库可达 500 个），避免上下文膨胀/错配/截断。 */
+    try {
+      const matches = Core.matchVoicesForRecos(recos);
+      let picks = new Map();
+      const withCands = matches.filter(m => m.candidates.length);
+      if (withCands.length) {
+        try {
+          const raw2 = await API.aiChat([{ role: 'user', content: API.voiceRerankPrompt(matches) }], { maxTokens: 300 + withCands.length * 120 });
+          const arr2 = API.extractJSON(raw2);
+          picks = new Map((Array.isArray(arr2) ? arr2 : []).map(x => [String((x && x.name) || '').trim(), String((x && x.voiceType) || '').trim()]));
+        } catch (e) { Core.logError('AI推荐角色', '音色 AI 精排失败，已回退算法匹配：' + e.message); }
+      }
+      const norm = s => String(s || '').replace(/\s+/g, '').toLowerCase();
+      const used = new Set();
+      matches.forEach((m, i) => {
+        const want2 = picks.get(m.reco.name) || '';
+        let chosen = '';
+        if (want2) { const c = m.candidates.find(c => norm(c.voice.name) === norm(want2)); if (c && !used.has(c.voice.name)) chosen = c.voice.name; }
+        if (!chosen && m.best && !used.has(m.best.name)) chosen = m.best.name;
+        if (!chosen) { const c = m.candidates.find(c => !used.has(c.voice.name)); if (c) chosen = c.voice.name; }
+        recos[i].voiceType = chosen;
+        if (chosen) used.add(chosen);
+      });
+    } catch (e) { Core.logError('AI推荐角色', '音色匹配失败，voiceType 留空待手动选择：' + e.message); }
     const before = new Set((doc.charRecos || []).map(r => (r.name || '').trim()));
     const fresh = recos.filter(r => !before.has(r.name)).length;
     doc = Core.addCharRecos(doc, recos);
