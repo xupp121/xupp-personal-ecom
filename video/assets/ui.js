@@ -304,6 +304,12 @@ const UI = {
   busy(btn, on, text) { if (!btn) return; if (on) { btn.dataset.old = btn.innerHTML; btn.disabled = true; btn.innerHTML = `<i data-lucide="loader-2" class="h-4 w-4 animate-spin" data-name="busy-icon"></i>${text || '处理中…'}`; } else { btn.disabled = false; btn.innerHTML = btn.dataset.old || btn.innerHTML; } this.icons(); }
 };
 
+/* 全局图片灯箱（11 个页面共用）：凡带 data-lightbox 的 <img> 点击即页内放大，点任意处 / Esc 关闭，不跳转页面 */
+document.addEventListener('click', ev => {
+  const img = ev.target && ev.target.closest ? ev.target.closest('img[data-lightbox]') : null;
+  if (img && img.getAttribute('src')) UI.imgView(img.getAttribute('src'));
+});
+
 /* 全局按钮防重复点击（11 个页面共用 ui.js，一处生效）：
  * 捕获阶段拦截 <button> 点击，同一按钮 GAP 毫秒内只响应一次，挡住连点/双击导致的重复生成、重复提交、重复写入。
  * 用事件委托而非逐个改按钮：动态生成的按钮也自动覆盖；且不修改 disabled / innerHTML，

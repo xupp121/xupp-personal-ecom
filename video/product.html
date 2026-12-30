@@ -92,7 +92,7 @@ function render() {
     return `
     <figure class="overflow-hidden rounded-xl border ${sel ? 'border-sky-400 ring-2 ring-sky-200' : 'border-slate-200'} bg-white shadow-sm" data-name="asset-${a.id}">
       <div class="relative aspect-square w-full bg-slate-100" data-name="asset-box-${a.id}">
-        <img src="${Core.esc(a.url)}" alt="产品图 ${a.id}" class="h-full w-full object-cover" data-img="${a.id}" data-name="asset-img-${a.id}">
+        <img src="${Core.esc(a.url)}" alt="产品图 ${a.id}" class="h-full w-full cursor-zoom-in object-cover" data-lightbox data-img="${a.id}" data-name="asset-img-${a.id}">
         <span class="absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] ${m.cls}" data-name="asset-src-${a.id}">${m.label}</span>
         ${PROCESS ? '<span class="absolute bottom-2 left-2 rounded-full border px-2 py-0.5 text-[10px] ' + sm.cls + '" data-name="asset-stage-' + a.id + '">' + sm.label + '</span>' : ''}
         ${sel ? '<span class="absolute right-2 top-2 rounded-full bg-sky-600 px-2 py-0.5 text-[10px] text-white" data-name="asset-main-' + a.id + '">主参考</span>' : ''}

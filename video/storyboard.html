@@ -73,7 +73,7 @@ function cardHtml(s, seg, idx) {
       ? '<span class="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] text-sky-700">待确认</span>'
       : '<span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-500">待生成</span>';
   const img = b.url
-    ? `<img src="${Core.esc(b.url)}" alt="分镜图 ${s.id} ${seg.id}" class="h-full w-full object-cover" data-img="${key}">`
+    ? `<img src="${Core.esc(b.url)}" alt="分镜图 ${s.id} ${seg.id}" class="h-full w-full cursor-zoom-in object-cover" data-lightbox data-img="${key}">`
     : '<div class="flex h-full w-full items-center justify-center text-xs text-slate-300">未生成</div>';
   const beat = Core.keyBeat(seg);
   const scene = String((beat && beat.scene) || seg.scene || seg.dialogue || s.scene || '—');

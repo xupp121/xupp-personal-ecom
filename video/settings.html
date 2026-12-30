@@ -1180,7 +1180,7 @@ function renderCfImages() {
   if (!cfImages.length) { el.innerHTML = '<p class="text-[11px] text-slate-400">暂无参考图（可选）：可上传本地图或添加公网 URL，保存角色时统一转存 R2。</p>'; return; }
   el.innerHTML = cfImages.map((im, i) =>
     '<div class="relative" data-name="cf-img-thumb">' +
-    '<img src="' + Core.esc(im.dataUrl || im.url) + '" alt="" class="h-16 w-16 rounded-lg border border-slate-200 object-cover">' +
+    '<img src="' + Core.esc(im.dataUrl || im.url) + '" alt="" data-lightbox class="h-16 w-16 cursor-zoom-in rounded-lg border border-slate-200 object-cover">' +
     (im.dataUrl ? '<span class="absolute bottom-0 left-0 rounded-bl-lg rounded-tr-md bg-amber-500/90 px-1 text-[9px] text-white">待上传</span>' : '') +
     '<button type="button" data-cfdel="' + i + '" class="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-[10px] leading-none text-white hover:bg-rose-600" title="移除该参考图" data-name="cf-img-del">×</button>' +
     '</div>').join('');
@@ -1470,7 +1470,7 @@ function renderStyles() {
   }
   el.innerHTML = list.map(s => {
     return '<div class="min-w-0 flex flex-col gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 sm:flex-row sm:items-start sm:gap-3" data-name="style-row">' +
-      (s.preview ? '<img src="' + Core.esc(s.preview) + '" alt="风格参考画面" loading="lazy" class="h-24 w-40 shrink-0 cursor-pointer rounded-lg border border-slate-200 object-cover" data-viewstyle="' + Core.esc(s.preview) + '" data-name="style-preview-img" title="点击查看大图">' : '') +
+      (s.preview ? '<img src="' + Core.esc(s.preview) + '" alt="风格参考画面" loading="lazy" data-lightbox class="h-24 w-40 shrink-0 cursor-zoom-in rounded-lg border border-slate-200 object-cover" data-name="style-preview-img" title="点击放大">' : '') +
       '<div class="flex-1 min-w-0">' +
       '<div class="flex flex-wrap items-center gap-2"><span class="text-sm font-medium text-slate-800">' + Core.esc(s.name) + '</span>' +
       (s.desc ? '' : '<span class="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] text-rose-500">未填明细</span>') + '</div>' +
@@ -1482,7 +1482,6 @@ function renderStyles() {
       '</div></div>';
   }).join('');
   el.querySelectorAll('[data-editstyle]').forEach(b => b.onclick = () => openStyleForm(b.dataset.editstyle, b.closest('[data-name="style-row"]')));
-  el.querySelectorAll('[data-viewstyle]').forEach(img => img.onclick = () => UI.imgView(img.dataset.viewstyle));
   el.querySelectorAll('[data-delstyle]').forEach(b => b.onclick = async () => {
     const ok = await UI.confirm({ title: '删除风格「' + b.dataset.delstyle + '」？', body: '已创建的项目不受影响，仍保留当时所选风格。', ok: '删除', danger: true });
     if (!ok) return;
