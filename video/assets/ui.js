@@ -160,6 +160,16 @@ const UI = {
     root.querySelector('[data-name="modal-close-btn"]').onclick = () => { root.innerHTML = ''; };
   },
   closeModal() { this._cancelConfirm(); const root = document.getElementById('ui-modal-root'); if (root) root.innerHTML = ''; },
+  /* 图片灯箱：点击放大原图，点任意处或 Esc 关闭，不跳转页面 */
+  imgView(url) {
+    const root = document.getElementById('ui-modal-root'); if (!root || !url) return;
+    this._cancelConfirm();
+    root.innerHTML = `<div class="fixed inset-0 z-50 flex cursor-zoom-out items-center justify-center bg-slate-900/85 p-4" data-name="imgview-overlay"><img src="${Core.esc(url)}" alt="放大图" class="max-h-[92vh] max-w-[92vw] rounded-lg object-contain shadow-2xl" data-name="imgview-img"></div>`;
+    const close = () => { root.innerHTML = ''; document.removeEventListener('keydown', onKey); };
+    const onKey = ev => { if (ev.key === 'Escape') close(); };
+    root.querySelector('[data-name="imgview-overlay"]').onclick = close;
+    document.addEventListener('keydown', onKey);
+  },
 
   /* ---------- 全局异常提示：logError 即时横幅（不自动消失）+ 页头异常入口 ----------
    * 任何被系统捕获的异常（AI 截断/空返回、JSON 修复、请求失败、转存失败等）都会：

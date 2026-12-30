@@ -1482,7 +1482,7 @@ function renderStyles() {
       '</div></div>';
   }).join('');
   el.querySelectorAll('[data-editstyle]').forEach(b => b.onclick = () => openStyleForm(b.dataset.editstyle, b.closest('[data-name="style-row"]')));
-  el.querySelectorAll('[data-viewstyle]').forEach(img => img.onclick = () => window.open(img.dataset.viewstyle, '_blank'));
+  el.querySelectorAll('[data-viewstyle]').forEach(img => img.onclick = () => UI.imgView(img.dataset.viewstyle));
   el.querySelectorAll('[data-delstyle]').forEach(b => b.onclick = async () => {
     const ok = await UI.confirm({ title: '删除风格「' + b.dataset.delstyle + '」？', body: '已创建的项目不受影响，仍保留当时所选风格。', ok: '删除', danger: true });
     if (!ok) return;
