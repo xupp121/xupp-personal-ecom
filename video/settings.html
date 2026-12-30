@@ -906,15 +906,15 @@ function updateVfSampleState() {
   const a = document.getElementById('vf-audio');
   if (vfPendingLocal) {
     el.textContent = '已选择本地文件「' + vfPendingLocal.name + '」（保存音色时上传 R2）';
-    el.className = 'font-medium text-emerald-600';
+    el.className = 'min-w-0 break-all font-medium text-emerald-600';
     a.src = vfPendingLocal.dataUrl;
   } else if (vfSample.url) {
     el.textContent = (vfSample.origin === 'r2' ? 'R2 永久链接' : '公网 URL') + (vfSample.name ? '「' + vfSample.name + '」' : '') + '：' + vfSample.url;
-    el.className = 'font-medium text-sky-600';
+    el.className = 'min-w-0 break-all font-medium text-sky-600';
     a.src = vfSample.url;
   } else {
     el.textContent = '未设置（必填：选择本地文件或填入公网 URL，保存时须成功转存 R2）';
-    el.className = 'text-slate-400';
+    el.className = 'min-w-0 break-all text-slate-400';
     a.pause(); a.removeAttribute('src');
   }
 }
