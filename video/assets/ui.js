@@ -331,6 +331,22 @@ const UI = {
   }, true);
 })();
 
+/* 流程页底部操作条：窄屏强制「上一步 / 下一步」同一行——主操作（ml-auto）靠右不缩，次要让位截断，避免 flex-wrap 折成两行。 */
+(function () {
+  if (typeof document === 'undefined' || document.getElementById('ui-actionbar-style')) return;
+  const st = document.createElement('style');
+  st.id = 'ui-actionbar-style';
+  st.textContent = '@media (max-width:640px){'
+    + '[data-name="action-bar"]{flex-wrap:nowrap !important;gap:8px !important;padding-left:12px !important;padding-right:12px !important;}'
+    + '[data-name="action-bar"]>a,[data-name="action-bar"]>button{padding-left:10px !important;padding-right:10px !important;font-size:12px !important;min-width:0 !important;white-space:nowrap !important;}'
+    + '[data-name="action-bar"]>:not(.ml-auto){flex:0 1 auto !important;overflow:hidden !important;}'
+    + '[data-name="action-bar"]>.ml-auto{flex-shrink:0 !important;}'
+    + '[data-name="action-bar"] svg{flex-shrink:0 !important;}'
+    + '[data-name="sel-count"],[data-name="confirm-progress"]{display:none !important;}'
+    + '}';
+  document.head.appendChild(st);
+})();
+
 /* 归档只读：项目页 main 内容区所有「写入类」控件统一禁用，仅放行只读浏览 / 导航控件。
  * UI.doc() 载入文档时按 doc.archived 自动登记（setup 页新建项目另行登记）：
  *  - 按钮 / 下拉 / 勾选 / 数字 / 文件框置 disabled；文本 / 多行 / URL 框置 readOnly（保留可读可复制）；
