@@ -64,7 +64,7 @@
       <label class="block md:col-span-2" data-name="points-label"><span class="mb-1 flex items-center justify-between gap-2 text-xs font-medium text-slate-600"><span id="points-label-selling" data-name="points-label-text">核心卖点（供 AI 脚本使用）</span><span id="points-label-knowledge" class="hidden" data-name="points-label-knowledge">核心知识点（供 AI 科普脚本使用，如：误区纠正 / 原理拆解 / 冷知识）</span><button id="btn-points-ai" type="button" class="inline-flex shrink-0 items-center gap-1 rounded-md border border-violet-200 bg-violet-50 px-2 py-1 text-[11px] font-normal text-violet-600 hover:bg-violet-100" data-name="points-ai-btn"><i data-lucide="sparkles" class="h-3 w-3" data-name="points-ai-icon"></i><span id="points-ai-text" data-name="points-ai-text">AI 生成卖点</span></button></span><textarea id="f-points" rows="3" placeholder="如：便携 / 长续航 / 易清洗 / 做工扎实，只写产品本身卖点" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="points-input"></textarea></label>
       <div class="md:col-span-2 rounded-xl border border-slate-100 bg-slate-50/60 p-4" data-name="plan-block">
         <div class="mb-3 flex flex-wrap items-center gap-2" data-name="plan-header">
-          <h3 class="flex items-center gap-1.5 text-xs font-bold text-slate-700" data-name="plan-title"><i data-lucide="lightbulb" class="h-4 w-4 text-amber-500" data-name="plan-title-icon"></i>内容策划（可选，供 AI 选题与专业剧本使用）</h3>
+          <h3 class="flex items-center gap-1.5 text-xs font-bold text-slate-700" data-name="plan-title"><i data-lucide="lightbulb" class="h-4 w-4 text-amber-500" data-name="plan-title-icon"></i>内容策划（可选，供 AI 选题与文案剧本使用）</h3>
           <button id="btn-idea-open" type="button" class="hidden inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-white px-3 py-2 text-xs text-violet-600 hover:bg-violet-50" data-name="idea-open-btn"><i data-lucide="list" class="h-4 w-4" data-name="idea-open-icon"></i>查看上次选题</button>
           <label class="ml-auto flex items-center gap-1.5 text-xs font-medium text-slate-600" data-name="idea-count-label">数量<input id="f-idea-count" type="number" min="1" max="20" value="5" class="w-16 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs focus:border-sky-400 focus:outline-none" data-name="idea-count-input"></label>
           <button id="btn-ideas" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-medium text-white hover:bg-violet-700" data-name="ideas-btn"><i data-lucide="sparkles" class="h-4 w-4" data-name="ideas-btn-icon"></i>AI 爆款选题</button>
@@ -75,10 +75,10 @@
           <label class="block" data-name="positioning-label"><span class="mb-1 block text-xs font-medium text-slate-600" data-name="positioning-text">账号定位</span><input id="f-positioning" type="text" placeholder="如：真实测评型带货账号" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="positioning-input"></label>
         </div>
         <div id="idea-selected" class="mt-3 hidden flex flex-wrap items-center gap-2 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2" data-name="idea-selected">
-          <span class="text-xs text-violet-800" data-name="idea-selected-text">已选选题：<b id="idea-selected-title" data-name="idea-selected-title"></b>（将驱动第二步专业剧本生成）</span>
+          <span class="text-xs text-violet-800" data-name="idea-selected-text">已选选题：<b id="idea-selected-title" data-name="idea-selected-title"></b>（将驱动第二步文案剧本生成）</span>
           <button id="btn-idea-clear" type="button" class="ml-auto text-xs text-rose-500 hover:underline" data-name="idea-clear-btn">清除</button>
         </div>
-        <p class="mt-3 text-[11px] leading-4 text-slate-400" data-name="plan-hint">填写内容方向后点「AI 爆款选题」：按设定数量生成差异化选题（默认 5 个，最多 20 个），六维打分（开场吸引力 / 新鲜度 / 情绪 / 视觉 / AI制作容易度 / 系列化），综合分排序并推荐前 3；AI 文案有错别字可点卡片「编辑」修改（评分不变），修改已选用的选题会自动同步；「选用该选题」后第二步将按专业编剧 skill 落实其钩子、冲突与结尾。</p>
+        <p class="mt-3 text-[11px] leading-4 text-slate-400" data-name="plan-hint">填写内容方向后点「AI 爆款选题」：按设定数量生成差异化选题（默认 5 个，最多 20 个），六维打分（开场吸引力 / 新鲜度 / 情绪 / 视觉 / AI制作容易度 / 系列化），综合分排序并推荐前 3；AI 文案有错别字可点卡片「编辑」修改（评分不变），修改已选用的选题会自动同步；「选用该选题」后第二步将按文案剧本要求落实其钩子、冲突与结尾。</p>
       </div>
     </div>
     <div class="mt-4 flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2.5" data-name="hint-box">
@@ -360,7 +360,7 @@ async function useIdea(i) {
   if (ideas.length) doc = Core.setIdeas(doc, ideas); // 新建项目时把当前选题列表一并落盘
   doc = Core.setIdea(doc, t);
   renderIdeaSelected();
-  UI.toast('已选用选题「' + t.title + '」，第二步将据此生成专业剧本', 'success');
+  UI.toast('已选用选题「' + t.title + '」，第二步将据此生成文案剧本', 'success');
 }
 document.getElementById('btn-ideas').onclick = async (ev) => {
   const btn = ev.currentTarget;

@@ -937,7 +937,7 @@ ${voiceReq}voice 为 40-80 字音色明细（年龄段/音质/语速/语气/呼�
     const females = shuffle(F).slice(0, 8).map((g, i) => surnames[i + 8] + g);
     return `男性候选：${males.join('、')}；女性候选：${females.join('、')}`;
   },
-  /* 模块二：专业短视频剧本生成（资深编剧兼导演 skill）
+  /* 模块二：文案剧本生成（资深编剧兼导演 skill）
  * 口播正文进 script 字段供下游拆分/合规使用；其余设定进附录。所有说话人按文案人设命名（男性男性化/女性女性化）并全部进 characters（不用路人代号），下游按剧本说话人自动识别 */
   screenplayPrompt(doc) {
     if (Core.isProcess(doc)) return this.processScreenplayPrompt(doc);
@@ -1134,7 +1134,7 @@ ${process ? '' : CAST_CONSISTENCY_REQ}
     const contReq = process ? '注意工艺动作的连续性、手部与工具/道具的空间关系' : '注意人物视线方向与轴线关系、走位和动作连续性';
     const sceneDesc = process ? '画面描述（含工艺动作/手部操作/动作起点与过程/前中背景与道具，无人出镜）' : '画面描述（含人物位置/动作起点与过程/表情/前中背景与道具）';
     const stageField = process ? ',"stage":"material|process|product"' : '';
-    /* 剧本设定附录（AI 专业剧本留存的场景/动作/音效/结尾设计）注入为导演参考：
+    /* 剧本设定附录（AI 文案剧本留存的场景/动作/音效/结尾设计）注入为导演参考：
      * 只作画面与声音设计依据，台词与剧情事实仍以口播正文为准；无附录时不注入 */
     const brief = doc.script && doc.script.brief;
     const briefParts = [];
