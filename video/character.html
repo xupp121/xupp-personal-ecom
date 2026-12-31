@@ -207,6 +207,10 @@ function castLinesBadge(name) {
 function renderCharList() {
   const chars = doc.characters || [];
   const list = document.getElementById('char-list');
+  if (!chars.length) {
+    list.innerHTML = '<div class="rounded-xl border border-dashed border-slate-300 px-3 py-4 text-center text-xs text-slate-400">暂无角色：点上方「添加」手动创建，或用「AI 推荐」按剧本自动选角。</div>';
+    return;
+  }
   list.innerHTML = chars.map((c, ci) => {
     const active = c.id === currentCharId;
     const imgOk = (c.refImages || []).some(i => /^https?:\/\//.test(i.url || ''));
@@ -218,7 +222,7 @@ function renderCharList() {
       '<button data-switch="' + c.id + '" class="flex-1 text-left"><div class="flex items-center gap-2">' + slot + badge + '<span class="text-sm font-medium text-slate-800 truncate">' + Core.esc(c.name || '未命名') + '</span>' + castRoleBadge(c.name) +
       (c.locked ? '<span class="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-700">已锁定</span>' : '') + '</div>' +
       '<div class="mt-0.5 text-xs text-slate-400">' + (c.refImages || []).length + ' 张定妆图' + (lineCnt || castRoleOf(c.name) ? ' · 台词 ' + lineCnt + ' 段' : '') + '</div></button>' +
-      (chars.length > 1 ? '<button data-delchar="' + c.id + '" class="rounded-md border border-rose-200 px-2 py-1 text-[10px] text-rose-500 hover:bg-rose-50">删除</button>' : '') +
+      '<button data-delchar="' + c.id + '" class="rounded-md border border-rose-200 px-2 py-1 text-[10px] text-rose-500 hover:bg-rose-50">删除</button>' +
       '</div>';
   }).join('');
   list.querySelectorAll('[data-switch]').forEach(b => b.onclick = () => switchChar(b.dataset.switch));
@@ -227,15 +231,21 @@ function renderCharList() {
     if (!ok) return;
     flushSave();
     doc = Core.deleteCharacter(doc, b.dataset.delchar);
-    currentCharId = (doc.characters[0] || {}).id;
-    render(); UI.toast('角色已删除', 'success');
+    currentCharId = (doc.characters[0] || {}).id || '';
+    render(); UI.stepper(doc, 3); UI.toast('角色已删除', 'success');
   });
 }
 
 function fillProfile() {
   const c = currentChar();
-  if (!c) return;
   stopVoicePreview(); /* 切换角色 / AI 覆盖档案时停掉上一个音色的试听 */
+  if (!c) {
+    /* 删空角色：清空右侧表单，避免残留已删角色的档案被误读 / 误保存 */
+    ['f-cname', 'f-appearance', 'f-personality', 'f-details', 'f-voice-desc'].forEach(id => { document.getElementById(id).value = ''; });
+    document.getElementById('f-voice-type').value = '';
+    document.getElementById('save-state').textContent = '暂无角色';
+    return;
+  }
   document.getElementById('f-cname').value = c.name;
   document.getElementById('f-appearance').value = c.profile.appearance;
   document.getElementById('f-personality').value = c.profile.personality;
@@ -255,11 +265,20 @@ function fillProfile() {
 function renderMeta() {
   const c = currentChar();
   document.getElementById('proj-chip').textContent = doc.name + '（' + doc.id + '）';
-  const allLocked = (doc.characters || []).every(x => x.locked && x.name && (x.refImages || []).some(i => /^https?:\/\//.test(i.url || '')));
+  const allLocked = (doc.characters || []).length > 0 && (doc.characters || []).every(x => x.locked && x.name && (x.refImages || []).some(i => /^https?:\/\//.test(i.url || '')));
   document.getElementById('lock-chip').innerHTML = allLocked
     ? '<span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs text-emerald-700"><i data-lucide="lock" class="h-3 w-3"></i>全部已锁定</span>'
     : '<span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-500">未全部锁定</span>';
-  if (!c) return;
+  if (!c) {
+    /* 删空角色：右侧标题 / 徽标 / 计数复位，不残留已删角色信息 */
+    document.getElementById('char-title').textContent = '角色设定';
+    document.getElementById('char-role-badge').innerHTML = '';
+    document.getElementById('char-lock-badge').innerHTML = '';
+    document.getElementById('lock-hint-box').classList.add('hidden');
+    document.getElementById('img-count').textContent = '0 张';
+    document.getElementById('img-char-name').textContent = '';
+    return;
+  }
   document.getElementById('char-title').textContent = c.name ? '角色设定 · ' + c.name : '角色设定';
   document.getElementById('char-role-badge').innerHTML = castRoleBadge(c.name) + castLinesBadge(c.name);
   document.getElementById('char-lock-badge').innerHTML = c.locked
@@ -272,8 +291,8 @@ function renderMeta() {
 
 function renderImages() {
   const c = currentChar();
-  if (!c) return;
   const grid = document.getElementById('img-grid');
+  if (!c) { grid.innerHTML = ''; document.getElementById('img-empty').classList.remove('hidden'); return; }
   const imgs = c.refImages || [];
   const baseUrl = Core.charPick(c);
   const baseImg = imgs.find(i => i.url === baseUrl);
@@ -296,7 +315,8 @@ function renderImages() {
 function renderRefUploads() {
   const c = currentChar();
   const grid = document.getElementById('ref-upload-grid');
-  if (!c || !grid) return;
+  if (!grid) return;
+  if (!c) { grid.innerHTML = ''; return; }
   const refs = c.refUploads || [];
   grid.innerHTML = refs.map(im => {
     const on = im.selected !== false;
@@ -851,6 +871,7 @@ document.getElementById('btn-lock').onclick = async () => {
     if (doc.archived) { location.href = (Core.isKnowledge(doc) ? 'shots.html' : 'product.html') + '?id=' + encodeURIComponent(doc.id); return; } // 归档只读：锁定按钮降级为纯浏览跳转
     flushSave();
     const chars = doc.characters || [];
+    if (!chars.length) { UI.toast('暂无角色：请先「添加」或「AI 推荐」创建角色并生成定妆图', 'error'); return; }
     const unlocked = chars.filter(c => !c.name || !(c.refImages || []).some(i => /^https?:\/\//.test(i.url || '')));
     if (unlocked.length) {
       const names = unlocked.map(c => c.name || '未命名角色').join('、');
@@ -871,8 +892,9 @@ document.getElementById('btn-lock').onclick = async () => {
 };
 
 if (doc) {
-  if (!doc.characters || !doc.characters.length) doc.characters = [{ id: 'c1', name: '', profile: { appearance: '', personality: '', details: '' }, voice: { type: '', desc: '' }, refImages: [], locked: false, lockedAt: 0 }];
-  currentCharId = doc.characters[0].id;
+  /* 新建项目已由 Core.newDoc 预置 1 个空角色；这里不再自动补种，删空后重开页面保持空态 */
+  if (!doc.characters) doc.characters = [];
+  currentCharId = (doc.characters[0] || {}).id || '';
   recoHidden = (doc.charRecos || []).length > 0; // 重开页面默认收起，标题行保留数量与进度
   document.getElementById('link-back').href = 'script.html?id=' + encodeURIComponent(doc.id);
   if (Core.isProcess(doc)) {

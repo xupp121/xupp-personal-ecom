@@ -2815,18 +2815,23 @@ const Core = {
     return ((c && c.refUploads) || []).map(i => i && i.url).filter(u => /^https?:\/\//.test(u || '')).slice(0, 6);
   },
   deleteCharacter(doc, charId) {
-    if (!doc.characters || doc.characters.length <= 1) return doc;
+    if (!doc.characters) return doc;
     const gone = doc.characters.find(x => x.id === charId);
-    const goneUrls = gone ? [...(gone.refImages || []), ...(gone.refUploads || [])].map(i => i.url) : [];
+    if (!gone) return doc;
+    const goneUrls = [...(gone.refImages || []), ...(gone.refUploads || [])].map(i => i.url);
     doc.characters = doc.characters.filter(x => x.id !== charId);
     // 清理镜头里的出场角色引用
     (doc.shots || []).forEach(s => {
       if (Array.isArray(s.characterIds)) s.characterIds = s.characterIds.filter(id => id !== charId);
     });
     // 角色数量变化会改变 @图片N 编号，已有分镜图 / 视频全部失效，提示词降为草稿
-    if (doc.shots.some(s => s.storyboard.url || s.video.url)) this.invalidateAll(doc);
+    if (doc.shots.some(s => (s.storyboard && s.storyboard.url) || (s.video && s.video.url))) this.invalidateAll(doc);
     this.demotePrompts(doc);
-    if (!doc.characters.every(x => x.locked && x.name && (x.refImages || []).some(i => /^https?:\/\//.test(i.url || ''))) && doc.status !== 'draft' && doc.status !== 'script_ready') doc.status = this.charReadyState(doc);
+    if (!doc.characters.length) {
+      /* 允许删空：状态回退到脚本阶段，步骤条 /「继续编辑」不再认为角色已就绪 */
+      const back = (doc.script && doc.script.text) ? 'script_ready' : 'draft';
+      if (STATES.indexOf(doc.status) > STATES.indexOf(back)) doc.status = back;
+    } else if (!doc.characters.every(x => x.locked && x.name && (x.refImages || []).some(i => /^https?:\/\//.test(i.url || ''))) && doc.status !== 'draft' && doc.status !== 'script_ready') doc.status = this.charReadyState(doc);
     const d = this.save(doc);
     this.cleanupMedia(goneUrls); // 物理删除该角色全部定妆图 R2 文件
     return d;
