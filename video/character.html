@@ -706,8 +706,7 @@ try {
 UI.busy(btn, true, '选角导演推荐中…');
 Core.setAction('AI 推荐角色');
 const want = Core.scriptPeople(doc);
-    /* 显式输出预算：多角色 JSON 较长，上游默认 max_tokens 不足会截断第 2/3 个对象（截断抢救只剩首个） */
-    const raw = await API.aiChat([{ role: 'user', content: API.characterRecommendPrompt(doc, (doc.charRecos || []).map(r => r.name)) }], { maxTokens: 1000 + want * 800 });
+    const raw = await API.aiChat([{ role: 'user', content: API.characterRecommendPrompt(doc, (doc.charRecos || []).map(r => r.name)) }]);
     const arr = API.extractJSON(raw);
     const recos = (Array.isArray(arr) ? arr : []).map((r, i) => ({
       name: String(r.name || '').trim(), role: String(r.role || '').trim(),
@@ -725,7 +724,7 @@ const want = Core.scriptPeople(doc);
       const withCands = matches.filter(m => m.candidates.length);
       if (withCands.length) {
         try {
-          const raw2 = await API.aiChat([{ role: 'user', content: API.voiceRerankPrompt(matches) }], { maxTokens: 300 + withCands.length * 120 });
+          const raw2 = await API.aiChat([{ role: 'user', content: API.voiceRerankPrompt(matches) }]);
           const arr2 = API.extractJSON(raw2);
           picks = new Map((Array.isArray(arr2) ? arr2 : []).map(x => [String((x && x.name) || '').trim(), String((x && x.voiceType) || '').trim()]));
         } catch (e) { Core.logError('AI推荐角色', '音色 AI 精排失败，已回退算法匹配：' + e.message); }

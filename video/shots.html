@@ -522,7 +522,7 @@ document.getElementById('btn-split').onclick = async (ev) => {
       phase = 'AI 全局规划中…'; retryNote = ''; tick();
       Core.setAction('AI 全局规划');
       try {
-        const raw = await API.aiChat([{ role: 'user', content: API.planPrompt(doc, { lines, n, t: tEff }) }], chatOpts({ maxTokens: Math.min(4096, 400 + n * 90) }));
+        const raw = await API.aiChat([{ role: 'user', content: API.planPrompt(doc, { lines, n, t: tEff }) }], chatOpts());
         plan = normalizePlan(API.extractJSON(raw));
         if (!plan) Core.logError('AI分镜', '全局规划结果非法（镜头数/行号覆盖不符），已按本地均分兜底', '');
       } catch (e) {
@@ -559,7 +559,7 @@ document.getElementById('btn-split').onclick = async (ev) => {
     /* 校验并组装 AI 逐镜结果：段数不超上限、行号恰好覆盖本镜台词一次；台词一律按行号从原文取 */
     const buildSegments = (arr, shotLines, dur) => {
       const k = shotLines.length, maxSegs = Math.max(1, Math.min(segMax, k, dur));
-      if (!Array.isArray(arr) || !arr.length || arr.length > maxSegs) return null;
+      if (!Array.isArray(arr) || !arr.length) return null;
       const groups = []; let expect = 1;
       for (const x of arr) {
         if (!x || typeof x !== 'object') return null;
@@ -567,6 +567,7 @@ document.getElementById('btn-split').onclick = async (ev) => {
         if (!Number.isFinite(from) || !Number.isFinite(to) || from !== expect || to < from || to > k) return null;
         const emo = String(x.emotion || '').trim();
         groups.push({
+          from, to,
           dialogue: shotLines.slice(from - 1, to).join('\n'),
           scene: String(x.scene || '').trim(), shotSize: String(x.shotSize || '').trim(), camera: String(x.camera || '').trim(),
           lighting: String(x.lighting || '').trim(), transition: String(x.transition || '').trim(),
@@ -575,8 +576,23 @@ document.getElementById('btn-split').onclick = async (ev) => {
         expect = to + 1;
       }
       if (expect !== k + 1) return null;
-      const times = segTimes(groups, dur);
-      return groups.map((g, i) => Core.newSegment(i + 1, Object.assign({ start: times[i].start, end: times[i].end }, g)));
+      /* AI 多拆（段数超上限，常因输出撞 token 上限被截断后抢救出偏多段）不再整镜丢弃回退空字段：
+       * 按顺序把相邻段合并到 maxSegs，每个合并桶取首段导演字段、台词按行号合并，覆盖不变——
+       * 多拆/截断也保住 AI 已生成的导演数据，而非整镜退化为无景别/运镜/光影的均分兜底 */
+      let use = groups;
+      if (groups.length > maxSegs) {
+        use = [];
+        const base = Math.floor(groups.length / maxSegs), rem = groups.length % maxSegs;
+        let cur = 0;
+        for (let i = 0; i < maxSegs; i++) {
+          const sz = base + (i < rem ? 1 : 0);
+          const bucket = groups.slice(cur, cur + sz); cur += sz;
+          const first = bucket[0], last = bucket[bucket.length - 1];
+          use.push(Object.assign({}, first, { to: last.to, dialogue: shotLines.slice(first.from - 1, last.to).join('\n') }));
+        }
+      }
+      const times = segTimes(use, dur);
+      return use.map((g, i) => Core.newSegment(i + 1, Object.assign({ start: times[i].start, end: times[i].end }, g)));
     };
     /* 逐镜细化本地兜底：约每 10 秒一段均分行号，导演字段留空供手动补充 */
     const fallbackSegments = (shotLines, dur) => {
@@ -618,7 +634,7 @@ document.getElementById('btn-split').onclick = async (ev) => {
         try {
           const prevTail = i > 0 ? lines[plan[i - 1].to - 1] : '';
           const nextHead = i < plan.length - 1 ? lines[plan[i + 1].from - 1] : '';
-          const raw = await API.aiChat([{ role: 'user', content: API.shotSegmentsPrompt(doc, { id: sid, duration: dur }, { lines: shotLines, focus: p.focus, segMax, prevTail, nextHead }) }], chatOpts({ maxTokens: Math.min(8192, 500 + segMax * 260) }));
+          const raw = await API.aiChat([{ role: 'user', content: API.shotSegmentsPrompt(doc, { id: sid, duration: dur }, { lines: shotLines, focus: p.focus, segMax, prevTail, nextHead }) }], chatOpts());
           segs = buildSegments(API.extractJSON(raw), shotLines, dur);
           if (!segs) {
             segs = fallbackSegments(shotLines, dur); segFallback++;
@@ -660,7 +676,7 @@ document.getElementById('btn-split').onclick = async (ev) => {
         const sh = job.sh, g = job.g;
         try {
           const span = Math.max(1, g.end - g.start);
-          const raw = await API.aiChat([{ role: 'user', content: API.beatsPrompt(doc, sh, g) }], chatOpts({ maxTokens: Math.min(8192, 400 + span * 160) }));
+          const raw = await API.aiChat([{ role: 'user', content: API.beatsPrompt(doc, sh, g) }], chatOpts());
           const bArr = API.extractJSON(raw);
           const src = (Array.isArray(bArr) ? bArr : []).filter(b => b && typeof b === 'object');
           if (!src.length) throw new Error('AI 未返回节拍数组');

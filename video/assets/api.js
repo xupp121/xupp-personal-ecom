@@ -639,6 +639,9 @@ const API = {
   },
 
   /* ---------- AI 脚本（OpenAI 兼容） ---------- */
+  /* 全站 AI 生成统一输出预算：所有页面 / 所有任务共用同一 max_tokens 上限（按实际用量计费，预算大不增加短输出成本）；
+   * 模型自身硬上限低于该值时上游报 400，会自动降档重试适配，无需手动改配置 */
+  AI_MAX_TOKENS: 128000,
   async aiChat(messages, opts) {
     const profile = (opts && opts.profile) || Core.activeProfile(); // 页面可指定专用配置（如分镜模型），未指定走脚本生成生效配置
     if (!profile) throw new Error('请先在设置页添加并启用一个 AI 配置');
@@ -652,11 +655,12 @@ const API = {
     /* 流式：上游边生成边回字节，规避 Cloudflare 524 源站超时 */
     const isReasoning = /opus-5|o[134][-_]|deepseek-r1|qwq/i.test(profile.model || '');
     const payload = { model: profile.model, messages, stream: true };
-    if (opts && opts.maxTokens) payload.max_tokens = Math.round(opts.maxTokens); // 显式申请输出预算，避免上游默认上限截断
+    payload.max_tokens = this.AI_MAX_TOKENS; // 全站统一 128000：不再按任务估算小预算，从源头杜绝输出截断
     if (isReasoning) payload.reasoning_effort = 'low'; // 推理模型压低思考强度，防止 reasoning 吃光正文额度
     /* 走自己的 Worker/本地代理中转时，附带 upstream 指定上游（Worker 转发前会剥离）；直连公网 API 绝不发送该字段 */
     if (/\/api\/ai\/chat$/.test(url) && profile.upstream && profile.upstream.trim()) payload.upstream = profile.upstream.trim();
     let b, ch, c, reason = '';
+    let maxCap = this.AI_MAX_TOKENS, clampTries = 0; // 模型硬上限自动降档后的有效上限，避免后续重试又把预算抬回去
     const onStatus = (opts && opts.onStatus) || null; // 页面实时进度回调（重试 / 提高预算等事件）
     const signal = (opts && opts.signal) || null; // 页面取消信号
     /* 自动重试：① 网关级 502/503/504/524 瞬时故障 2 秒后重试；
@@ -675,6 +679,18 @@ const API = {
           Core.logError('AI对话', '上游网关异常 HTTP ' + e.httpStatus + '，2 秒后自动重试一次（model=' + profile.model + '）', e.message);
           if (onStatus) onStatus('上游网关异常，2 秒后重试');
           await new Promise(r => setTimeout(r, 2000));
+          continue;
+        }
+        if (e.httpStatus === 400 && Number(payload.max_tokens) > 4096 && clampTries < 6 && /max_tokens|max.{0,12}tokens?|tokens?.{0,20}(limit|exceed)|too (large|long)|maximum|输出.{0,8}(上限|长度|token)|超过.{0,8}(上限|最大)/i.test(e.message || '')) {
+          /* 模型自身输出硬上限低于统一预算（如部分模型最高 8192）：优先解析报错中的允许值，否则减半探测，自动适配不用改配置 */
+          clampTries++;
+          const cur = Number(payload.max_tokens) || maxCap;
+          const m = String(e.message || '').match(/(?:less than or equal to|at most|no more than|<=?|不超过|最大为?|上限为?)\s*(\d{3,6})/i);
+          maxCap = Math.max(1024, Math.min(m ? Number(m[1]) : Math.floor(cur / 2), cur - 1));
+          payload.max_tokens = maxCap;
+          Core.logError('AI对话', '模型输出上限低于统一预算（' + cur + '），已自动降至 ' + maxCap + ' 重试（model=' + profile.model + '）', e.message);
+          if (onStatus) onStatus('模型输出上限较低，降预算重试');
+          attempt--; // 降档适配不占用正常重试次数
           continue;
         }
         if (attempt === 1 && e.httpStatus === 400 && payload.reasoning_effort) {
@@ -696,13 +712,13 @@ const API = {
       const reasoningOut = rtok != null ? rtok > 500 : (used > 500 || String(reason).length > 300);
       if (attempt < 3) {
         if (reasoningOut) {
-          /* 按已观察到的思考量自适应提预算：思考 token + 正文余量。固定 8192 装不下重思考模型
-           * （如 opus 单批思考 2 万+ token），会导致重试仍空正文；这里让预算真正覆盖思考+正文。 */
+          /* 统一预算默认已是上限 128000；若此前因模型硬上限自动降过档，则不超过该档。
+           * 同预算重试仍可救回偶发空正文，并记录思考量便于诊断。 */
           const observed = Math.max(Number(used) || 0, Number(rtok) || 0);
           const headroom = Math.max(4096, Number(payload.max_tokens) || 4096);
-          payload.max_tokens = Math.min(32768, Math.max(8192, observed + headroom, (Number(payload.max_tokens) || 4096) * 2));
+          payload.max_tokens = Math.min(maxCap, Math.max(Number(payload.max_tokens) || 0, observed + headroom));
           /* 保留 reasoning_effort=low：去掉只会让思考更重，加剧耗尽 */
-          Core.logError('AI对话', '推理思考耗尽输出（' + (rtok != null ? 'reasoning ' + rtok + ' token' : '输出 ' + used + ' token') + '），正文为空；已按思考量提高 max_tokens 至 ' + payload.max_tokens + ' 重试（model=' + profile.model + '）', String(reason).slice(-200));
+          Core.logError('AI对话', '推理思考耗尽输出（' + (rtok != null ? 'reasoning ' + rtok + ' token' : '输出 ' + used + ' token') + '），正文为空；已按输出上限 max_tokens=' + payload.max_tokens + ' 重试（model=' + profile.model + '）', String(reason).slice(-200));
           if (onStatus) onStatus('模型思考耗尽输出，提高预算重试 ' + (attempt + 1) + '/3');
         } else {
           Core.logError('AI对话', 'AI 返回空内容，自动重试一次（model=' + profile.model + '）', JSON.stringify(b).slice(0, 800));
@@ -917,7 +933,7 @@ ${voiceReq}voice 为 40-80 字音色明细（年龄段/音质/语速/语气/呼�
 【字数限制】title 不超过 20 字；highlight / hook / conflict / ending / whyWatch / whyEngage / reason 各不超过 40 字，写精炼短句，不要展开论述。
 只输出紧凑 JSON 数组（单行、无缩进），${n} 个元素，格式 [{"title":"标题","highlight":"核心看点","hook":"前3秒开场钩子","conflict":"中间主要冲突","ending":"结尾情绪回报或反转","whyWatch":"为什么愿意看完","whyEngage":"为什么可能点赞评论关注","reason":"推荐理由","scores":{"opening":0,"freshness":0,"emotion":0,"visual":0,"aiEase":0,"series":0}}]，不要 markdown 代码块，不要任何其他文字。`;
   },
-  /* 选题生成编排：按批（每批≤8）申请输出预算，截断/去重后自动补齐，最多 4 轮；首批失败才抛错，后续批次失败保留已生成部分 */
+  /* 选题生成编排：按批（每批≤8）生成，截断/去重后自动补齐，最多 4 轮；首批失败才抛错，后续批次失败保留已生成部分 */
   async topicIdeas(basics, count) {
     const n = Math.min(20, Math.max(1, Math.round(Number(count) || 5)));
     const out = []; const seen = new Set();
@@ -925,10 +941,9 @@ ${voiceReq}voice 为 40-80 字音色明细（年龄段/音质/语速/语气/呼�
     while (out.length < n && guard < 4) {
       guard++;
       const take = Math.min(8, n - out.length);
-      const budget = Math.min(16000, take * 900 + 600); // 每选题约 700 token（限长后），留缓冲
       let arr;
       try {
-        const raw = await this.aiChat([{ role: 'user', content: this.topicPrompt(basics, take, [...seen]) }], { maxTokens: budget });
+        const raw = await this.aiChat([{ role: 'user', content: this.topicPrompt(basics, take, [...seen]) }]);
         arr = this.extractJSON(raw);
       } catch (e) {
         if (out.length) { Core.logError('选题生成', '后续批次失败，保留已生成 ' + out.length + ' 个：' + e.message); break; }
@@ -952,12 +967,6 @@ ${voiceReq}voice 为 40-80 字音色明细（年龄段/音质/语速/语气/呼�
     const raw = b.targetChars !== undefined ? b.targetChars : (b.minChars !== undefined ? b.minChars : s.minChars);
     const n = Math.max(0, Math.round(Number(raw) || 0));
     return n > 0 ? n : Math.floor((Number(b.durationTarget) || 30) * 6);
-  },
-  /* 长文本 JSON 输出预算：按预期剧本字数估算（中文约 2 token/字，留 2.5 倍余量）+ 审查意见/附录开销，
-   * 替代固定 4000——长剧本（如 120s/2400 字）下 4000 会被上游截断（finish_reason=length），JSON 残缺导致解析失败。
-   * 下限 8000 保证短剧本也有充足头寸，上限 16000 与 aiChat 推理重试封顶一致；按实际用量计费，加大预算不增加短输出成本。 */
-  scriptJsonBudget(scriptChars) {
-    return Math.min(16000, Math.max(8000, Math.ceil((Number(scriptChars) || 0) * 2.5) + 3000));
   },
   /* 字数要求（全系统唯一口径：只取项目基础「文案字数」目标）：只算实际说出口的台词正文，不含（）舞台提示与说话人姓名；
    * 按目标 ±10% 浮动，不再叠加时长上限、语速密度建议等其他字数限制 */

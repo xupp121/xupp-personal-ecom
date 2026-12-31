@@ -1056,7 +1056,7 @@ document.getElementById('btn-voice-batch').onclick = async () => {
     try {
 const basics = { name: v.name, gender: v.gender, age: v.age, role: v.role || String(v.intro || '').slice(0, 40) };
 Core.setAction('AI 批量补全音色 · ' + v.name);
-const text = await API.aiChat([{ role: 'user', content: API.voiceExpandPrompt(basics) }], { maxTokens: 2000 });
+const text = await API.aiChat([{ role: 'user', content: API.voiceExpandPrompt(basics) }]);
       const o = API.extractObject(text);
       const f = o.features || {};
       const design = {};
@@ -1113,7 +1113,7 @@ const btn = document.getElementById('btn-vf-ai');
 UI.busy(btn, true, '生成中…');
 Core.setAction('AI 生成音色明细');
 try {
-const text = await API.aiChat([{ role: 'user', content: API.voiceExpandPrompt(basics) }], { maxTokens: 2000 });
+const text = await API.aiChat([{ role: 'user', content: API.voiceExpandPrompt(basics) }]);
     const o = API.extractObject(text);
     const set = (id, val) => { document.getElementById(id).value = val == null ? '' : String(val); };
     if (o.intro) set('vf-intro', o.intro);
@@ -1324,7 +1324,7 @@ const btn = document.getElementById('btn-cf-ai');
 UI.busy(btn, true, '生成中…');
 Core.setAction('AI 生成角色明细');
 try {
-const text = await API.aiChat([{ role: 'user', content: API.charExpandPrompt(basics) }], { maxTokens: 2000 });
+const text = await API.aiChat([{ role: 'user', content: API.charExpandPrompt(basics) }]);
     const o = API.extractObject(text);
     const set = (id, val) => { if (val) document.getElementById(id).value = String(val); };
     set('cf-intro', o.intro); set('cf-appearance', o.appearance); set('cf-personality', o.personality); set('cf-details', o.details);

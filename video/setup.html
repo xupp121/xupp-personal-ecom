@@ -409,7 +409,7 @@ document.getElementById('btn-points-ai').onclick = async (ev) => {
   try {
     UI.busy(btn, true, 'AI 生成中…');
     Core.setAction(kn ? 'AI 生成核心知识点' : 'AI 生成卖点');
-    const raw = await API.aiChat([{ role: 'user', content: API.sellingPointsPrompt({ productName, topic, audience: document.getElementById('f-audience').value.trim(), videoMode: modeValue() }) }], { maxTokens: 600 });
+    const raw = await API.aiChat([{ role: 'user', content: API.sellingPointsPrompt({ productName, topic, audience: document.getElementById('f-audience').value.trim(), videoMode: modeValue() }) }]);
     const text = String(raw || '').trim().replace(/^["「『]+|["」』]+$/g, '');
     if (!text) throw new Error('AI 未返回内容，请重试');
     document.getElementById('f-points').value = text;
