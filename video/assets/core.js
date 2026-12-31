@@ -1875,6 +1875,11 @@ const Core = {
    * 旧项目无 beats 时由 normalizeBeats 基于段级字段生成 1–2 秒骨架并把段级台词按拍分配，提示词与 UI 统一按微节拍展开。 */
   BEAT_DUR_MIN: 1,
   BEAT_DUR_MAX: 2,
+  BEAT_FAST_MIN: 0.5, // 换人密集快拍的最短时长：轮次多于段秒数时允许每拍不足 1 秒，但不短于 0.5 秒
+  /* 拍数上限：常规=段秒数（每拍≥1 秒）；换人密集放宽到说话人轮次数（一人一拍），封顶段秒数÷0.5 */
+  beatCap(span, turns) {
+    return Math.min(Math.max(1, Math.floor(span / this.BEAT_FAST_MIN)), Math.max(span, Number(turns) || 0));
+  },
   /* 把 [start,end) 均分为若干 1–2 秒节拍边界，尽量每拍 2 秒、末拍 1–2 秒（例：7 秒 → 0-2/2-4/4-6/6-7） */
   beatTimes(start, end) {
     const a = Math.max(0, Math.round(Number(start) || 0));
@@ -1929,12 +1934,22 @@ const Core = {
     });
     return turns;
   },
-  /* 按 1–2 秒把 n 个节拍铺满 [start,end]：base=floor(span/n)，余数前置 +1 秒；n 应在 [ceil(span/2), span] 内 */
+  /* 把 n 个节拍铺满 [start,end]（严禁外扩段边界）：n≤秒数时整秒铺设（base=floor(span/n)，余数前置 +1 秒）；
+   * n>秒数（换人密集快拍，n 已被 beatCap 限到 ≤秒数÷0.5）时按 0.1 秒精度等分，每拍可不足 1 秒 */
   retimeBeats(beats, start, end) {
     if (!Array.isArray(beats) || !beats.length) return beats;
     const a = Math.max(0, Math.round(Number(start) || 0));
-    const b = Math.max(a + beats.length, Math.round(Number(end) || (a + beats.length)));
+    const b = Math.max(a + 1, Math.round(Number(end) || (a + beats.length)));
     const span = b - a, n = beats.length;
+    if (n > span) {
+      let t = a;
+      beats.forEach((bt, i) => {
+        const e = i === n - 1 ? b : Math.round((a + span * (i + 1) / n) * 10) / 10;
+        bt.start = t; bt.end = e; t = e;
+        bt.id = 'B' + String(i + 1).padStart(2, '0');
+      });
+      return beats;
+    }
     const base = Math.max(1, Math.floor(span / n));
     let rem = span - base * n, t = a;
     beats.forEach((bt, i) => {
@@ -1946,7 +1961,7 @@ const Core = {
   },
   /* 把段级台词分配到 beats（骨架兜底 / 重拆用，AI 逐拍会再精细归属）：
    * 硬规则「一拍仅一位说话人」——先按说话人切轮次，每轮独占连续若干拍（按字数占比分拍，轮内整句按中点归属）；
-   * 轮次多于现有拍数时在 1 秒粒度内补拍（总时长不变）；单说话人仍按整句中点落拍。 */
+   * 轮次多于段秒数时补拍到轮次数（快拍：每拍可不足 1 秒、最短 0.5 秒，总时长不变）；单说话人仍按整句中点落拍。 */
   spreadDialogue(beats, dialogue) {
     const dlg = String(dialogue || '').trim();
     if (!dlg || !Array.isArray(beats) || !beats.length) return beats;
@@ -1975,14 +1990,14 @@ const Core = {
     const speakers = new Set(turns.map(t => t.who)).size;
     const start = beats[0].start, end = beats[beats.length - 1].end;
     const span = Math.max(1, end - start);
-    if (speakers <= 1 || turns.length > span) {
-      /* 单说话人（或轮次超过段秒数的极端段）：整段按中点落拍 */
+    if (speakers <= 1 || turns.length > Math.floor(span / this.BEAT_FAST_MIN)) {
+      /* 单说话人，或轮次连 0.5 秒快拍都装不下的极端段：整段按中点落拍（暂允许多人同拍） */
       const buckets = assign(beats, sentencesOf(dlg));
       beats.forEach((b, i) => { b.dialogue = buckets[i].join(''); });
       return beats;
     }
-    /* 多说话人：每轮至少 1 拍，拍数不足时补到轮次数（不超过段秒数，每拍仍 ≥1 秒） */
-    const target = Math.min(span, Math.max(beats.length, turns.length, Math.ceil(span / this.BEAT_DUR_MAX)));
+    /* 多说话人：每轮至少 1 拍，拍数不足时补到轮次数（上限 beatCap：换人密集允许 <1 秒快拍，最短 0.5 秒） */
+    const target = Math.min(this.beatCap(span, turns.length), Math.max(beats.length, turns.length, Math.ceil(span / this.BEAT_DUR_MAX)));
     while (beats.length < target) {
       const lb = beats[beats.length - 1];
       beats.push(this.newBeat(beats.length + 1, { scene: lb.scene, shotSize: lb.shotSize, camera: lb.camera, lighting: lb.lighting, dialogue: '', key: false }));
@@ -2027,8 +2042,8 @@ const Core = {
     seg.dialogue = this.beatsOf(seg).map(b => String(b.dialogue || '').trim()).filter(Boolean).join('\n');
     return seg;
   },
-  /* 段级时间轴或字段变化后对齐节拍：拍数合法（每拍可落 1–2 秒）时保留逐拍内容与关键帧、仅重铺时间轴，
-   * 说话人换拍产生的额外 1 秒拍不被压回固定骨架；拍数越界才重建骨架，新增拍继承段级/前拍导演字段 */
+  /* 段级时间轴或字段变化后对齐节拍：拍数合法（常规每拍 1–2 秒；换人密集允许 <1 秒快拍，上限=轮次数且每拍≥0.5 秒）时
+   * 保留逐拍内容与关键帧、仅重铺时间轴；拍数越界才重建骨架，新增拍继承段级/前拍导演字段 */
   normalizeBeats(seg) {
     if (!seg) return seg;
     const start = Math.max(0, Math.round(Number(seg.start) || 0));
@@ -2036,10 +2051,11 @@ const Core = {
     seg.start = start; seg.end = end;
     const times = this.beatTimes(start, end);
     const minN = times.length - 1, span = end - start;
+    const maxN = this.beatCap(span, this.beatTurns(seg.dialogue).length);
     const prev = Array.isArray(seg.beats) ? seg.beats.filter(b => b && typeof b === 'object') : [];
     const tpl = { scene: seg.scene, shotSize: seg.shotSize, camera: seg.camera, lighting: seg.lighting };
     if (!prev.length) { seg.beats = this.splitBeats(start, end, tpl); this.spreadDialogue(seg.beats, seg.dialogue); this.sanitizeBeatSpeakers(seg); return seg; }
-    if (prev.length >= minN && prev.length <= span) {
+    if (prev.length >= minN && prev.length <= maxN) {
       seg.beats = prev.map((old, i) => this.newBeat(i + 1, {
         scene: String(old.scene || '').trim(), shotSize: String(old.shotSize || '').trim(),
         camera: String(old.camera || '').trim(),
