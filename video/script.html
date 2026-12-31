@@ -369,6 +369,13 @@ UI.searchableSelect(document.getElementById('f-narrator-type')); /* 音色 100+�
   window.addEventListener('pagehide', () => { try { flushNarrator(); } catch (e) { } });
 if (doc) {
   ta.value = doc.script.text;
+  /* 存量项目修复：AI 附录漏列说话人时进页对账一次（归档只读跳过），人物表 / 选角 / 视频提示词不再缺人 */
+  if (!doc.archived && doc.script.brief) {
+    const namesOf = () => JSON.stringify((doc.script.brief.characters || []).map(c => c && c.name));
+    const before = namesOf();
+    Core.syncBriefCharacters(doc);
+    if (namesOf() !== before) doc = Core.save(doc);
+  }
   const nv = doc.script.narratorVoice || { type: '', desc: '' };
   document.getElementById('f-narrator-type').value = nv.type || '';
   document.getElementById('f-narrator-desc').value = nv.desc || '';

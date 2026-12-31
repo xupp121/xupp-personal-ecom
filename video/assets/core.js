@@ -2577,13 +2577,27 @@ const Core = {
       if (doc.script.confirmedAt) { this.invalidateAll(doc); doc.status = 'script_ready'; doc.script.confirmedAt = 0; doc.script.compliance = { result: 'pending', risks: [], releasedBy: '', releasedAt: 0, note: '' }; }
     }
     doc.script.text = text;
+    this.syncBriefCharacters(doc);
     return this.save(doc);
   },
   snapshotScript(doc) { doc.script.snapshots.push({ id: 'SCRIPT-SNAP-' + (doc.script.snapshots.length + 1), text: doc.script.text, savedAt: Date.now() }); return this.save(doc); },
   /* ---------- 选题与剧本附录 ---------- */
   setIdeas(doc, ideas) { doc.ideas = Array.isArray(ideas) ? ideas.slice(0, 20) : []; return this.save(doc); },
   setIdea(doc, idea) { doc.idea = idea || null; return this.save(doc); },
-  saveScriptBrief(doc, brief) { doc.script.brief = brief || null; return this.save(doc); },
+  saveScriptBrief(doc, brief) { doc.script.brief = brief || null; this.syncBriefCharacters(doc); return this.save(doc); },
+  /* 人物表与正文说话人对账：正文行首说话人标注是唯一事实来源。AI 附录漏列 / 手动改稿新增的说话人
+   * 自动补进人物表（默认配角；同名保留原 role/desc），避免正文有人说话但人物表 / 选角 / 视频提示词缺人；
+   * 无说话人标注（纯旁白）不动人物表 */
+  syncBriefCharacters(doc) {
+    const brief = doc.script && doc.script.brief;
+    if (!brief) return doc;
+    if (!Array.isArray(brief.characters)) brief.characters = [];
+    const names = this.scriptSpeakerNames(doc);
+    if (!names.length) return doc;
+    const old = brief.characters;
+    brief.characters = names.map(nm => old.find(c => c && String(c.name || '').trim() === nm) || { name: nm, role: '配角', desc: '' });
+    return doc;
+  },
   /* 爆款复刻原文：随项目保存供反复复刻 / 换产品复用；只作结构参考，不进剧本正文。
    * 文案字数统一走第 1 步 basics.targetChars（按目标生成、允许 ±10% 浮动），旧的 hitMinChars 随保存清理 */
   saveScriptHitRef(doc, text) { doc.script.hitReference = String(text || '').trim().slice(0, 5000); delete doc.script.hitMinChars; return this.save(doc); },
