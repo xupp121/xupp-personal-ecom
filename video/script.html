@@ -258,6 +258,7 @@ document.getElementById('btn-snap').onclick = () => { try { if (!ta.value.trim()
 async function genScript(btn, prompt, busyLabel, okLabel, source) {
   try {
     UI.busy(btn, true, busyLabel);
+    Core.setAction(source === 'replicate' ? 'AI 复刻爆款' : 'AI 文案剧本');
     const target = API.scriptTargetChars(doc); // 唯一口径：项目基础「文案字数」，未填时内部按 时长 × 6 兜底
     const raw = await API.aiChat([{ role: 'user', content: prompt }], { maxTokens: API.scriptJsonBudget(target) }); // 剧本+附录 JSON 较长，按目标字数动态给预算防截断
     let brief = null, text = raw;
@@ -274,7 +275,7 @@ async function genScript(btn, prompt, busyLabel, okLabel, source) {
     const cc = Core.scriptCastCheck(doc);
     const warnN = (cc.mismatch ? 1 : 0) + cc.issues.length;
     UI.toast(brief ? okLabel + (warnN ? '（人物一致性 ' + warnN + ' 项提醒，见编辑区下方）' : '') : 'AI 未返回结构化剧本，已按纯文本填充', brief ? (warnN ? 'error' : 'success') : 'error');
-  } catch (e) { UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
+  } catch (e) { UI.toast(e.message, 'error'); } finally { Core.setAction(''); UI.busy(btn, false); }
 }
 document.getElementById('btn-ai').onclick = (ev) => {
   genScript(ev.currentTarget, API.screenplayPrompt(doc), 'AI 编剧中…', 'AI 文案剧本已生成并完成扫描', 'ai');
@@ -306,6 +307,7 @@ document.getElementById('btn-director').onclick = async (ev) => {
   if (!ta.value.trim()) { UI.toast('请先填写或生成脚本，再让导演审查', 'error'); return; }
   try {
     UI.busy(btn, true, '导演审查中…');
+    Core.setAction('AI 导演优化');
     if (ta.value.trim() !== doc.script.text) doc = Core.saveScriptText(doc, ta.value.trim()); // 审查以编辑区当前内容为准
     const raw = await API.aiChat([{ role: 'user', content: API.directorReviewPrompt(doc) }], { maxTokens: API.scriptJsonBudget((doc.script.text || '').length) }); // 审查意见+完整优化稿 JSON 较长，按当前剧本长度动态给预算防截断
     const obj = API.extractObject(raw);
@@ -314,7 +316,7 @@ document.getElementById('btn-director').onclick = async (ev) => {
     doc = Core.saveDirectorNote(doc, note);
     renderDirector();
     UI.toast('导演审查完成：' + note.problems.length + ' 个问题' + (note.majorChanges.length ? '，含 ' + note.majorChanges.length + ' 处重大修改需确认' : ''), 'success');
-  } catch (e) { UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
+  } catch (e) { UI.toast(e.message, 'error'); } finally { Core.setAction(''); UI.busy(btn, false); }
 };
 document.getElementById('btn-director-apply').onclick = async () => {
   const n = doc.script.directorNote;

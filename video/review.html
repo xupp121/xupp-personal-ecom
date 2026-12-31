@@ -164,17 +164,19 @@ document.getElementById('btn-operation').onclick = async (ev) => {
   const btn = ev.currentTarget;
   try {
     UI.busy(btn, true, 'AI 运营策划中…');
+    Core.setAction('AI 运营文案');
     const raw = await API.aiChat([{ role: 'user', content: API.operationPrompt(doc) }]);
     const obj = API.extractObject(raw);
     if (!obj || !String(obj.title || '').trim()) throw new Error('AI 未返回有效运营方案');
     doc = Core.saveOperation(doc, { title: String(obj.title || '').trim(), coverText: String(obj.coverText || '').trim(), postText: String(obj.postText || '').trim(), commentQuestion: String(obj.commentQuestion || '').trim(), seriesIdeas: Array.isArray(obj.seriesIdeas) ? obj.seriesIdeas.map(String) : [], generatedAt: Date.now() });
     renderOperation(); UI.toast('运营包已生成，导出时随 manifest 一并交付', 'success');
-  } catch (e) { UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
+  } catch (e) { UI.toast(e.message, 'error'); } finally { Core.setAction(''); UI.busy(btn, false); }
 };
 document.getElementById('btn-audit').onclick = async (ev) => {
   const btn = ev.currentTarget;
   try {
     UI.busy(btn, true, 'AI 三视角审核中…');
+    Core.setAction('AI 评审');
     const raw = await API.aiChat([{ role: 'user', content: API.auditPrompt(doc) }]);
     const obj = API.extractObject(raw);
     if (!obj || typeof obj !== 'object') throw new Error('AI 未返回有效审核结论');
@@ -183,7 +185,7 @@ document.getElementById('btn-audit').onclick = async (ev) => {
     renderAudit();
     const total = doc.audit.director.length + doc.audit.ai.length + doc.audit.operation.length;
     UI.toast(total ? '审核完成：发现 ' + total + ' 个问题，均附修改方案' : '审核完成：三视角均未发现问题', total ? 'error' : 'success');
-  } catch (e) { UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
+  } catch (e) { UI.toast(e.message, 'error'); } finally { Core.setAction(''); UI.busy(btn, false); }
 };
 /* 导出：只下载勾选合格镜头的视频文件本体；跨域/网络受限时退化为新标签页手动另存 */
 document.getElementById('btn-export').onclick = async (ev) => {
@@ -198,6 +200,7 @@ document.getElementById('btn-export').onclick = async (ev) => {
   if (!ok) return;
   const passShots = doc.shots.filter(s => subset.includes(s.id));
   UI.busy(btn, true, '视频下载中…');
+  Core.setAction('导出视频文件');
   let okN = 0; const failed = [];
   try {
     for (const s of passShots) {
@@ -230,7 +233,7 @@ document.getElementById('btn-export').onclick = async (ev) => {
     if (okN > 0) doc = Core.markExported(doc, subset.filter(id => !failed.includes(id)));
     render(); UI.stepper(doc, 9);
     UI.toast(okN + ' 个视频文件已开始下载' + (failed.length ? '；' + failed.length + ' 个（' + failed.join('、') + '）下载失败已打开新标签页，请手动另存（未标记已评审）' : ''), failed.length ? 'error' : 'success');
-  } finally { UI.busy(btn, false); }
+  } finally { Core.setAction(''); UI.busy(btn, false); }
 };
 document.getElementById('btn-archive').onclick = async () => {
   const ok = await UI.confirm({ title: '归档项目？', body: '归档后项目移入「已归档」分组，可随时取消归档。', ok: '归档' });

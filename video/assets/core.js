@@ -1498,12 +1498,18 @@ const Core = {
     out.stale = (uniq.length && cast.length && !out.mismatch) ? cast.filter(n => uniq.indexOf(n) < 0) : [];
     return out;
   },
+  /* 当前业务动作上下文：页面在发起 AI / 生成等操作前 setAction('AI 分镜设计 第2/2批')，
+   * 操作结束（finally）清空；logError 自动带上，便于定位「哪一步、哪个调用」出错 */
+  action: '',
+  setAction(s) { this.action = String(s || ''); },
   /* 错误日志：alien:errlog（上限 50 条），本机诊断数据，不上传云端（避免云端故障→写日志→再写云端 的死循环） */
   logError(scope, message, extra) {
     try {
       const list = JSON.parse(localStorage.getItem('alien:errlog') || '[]');
       const page = (typeof location !== 'undefined' && location.pathname || '').split('/').pop() || '';
-      const entry = { at: Date.now(), page, scope: String(scope || ''), message: String(message || '').slice(0, 500), extra: extra ? String(extra).slice(0, 300) : '' };
+      const st = STEPS.find(s => s.href === page);
+      const step = st ? '第' + st.n + '步 ' + st.short : (page === 'settings.html' ? '系统设置' : page === 'list.html' ? '项目列表' : '');
+      const entry = { at: Date.now(), page, step, action: this.action || '', scope: String(scope || ''), message: String(message || '').slice(0, 500), extra: extra ? String(extra).slice(0, 300) : '' };
       list.push(entry);
       localStorage.setItem('alien:errlog', JSON.stringify(list.slice(-50)));
       /* 异常即时可见：广播给 UI 层弹持久横幅 + 页头异常计数，不让异常只躺在日志里等用户翻 */
@@ -1840,30 +1846,122 @@ const Core = {
       dialogue: '', key: i === 0
     }));
   },
-  /* 把段级台词按各拍时长占比分配到 beats（骨架兜底用，AI 逐拍会再精细归属）：
-   * 按句子切分（保留标点与「角色名：」标注），以句子中点落在哪拍的时长区间归属该拍，整句不拆散。 */
+  /* 把段级台词按「角色名：」标注切成说话人轮次（同一人连续多句合并为一轮）。
+   * 通用标注口径（不依赖项目角色表）：行首/句首/逗号后的「姓名：」；无标注整段视为一轮（旁白）。 */
+  beatTurns(dialogue) {
+    const raw = String(dialogue || '').trim();
+    if (!raw) return [];
+    const re = /(^|[。！？!?；;，,\n\s])([一-龥A-Za-z·]{1,8})\s*[：:]/g;
+    const marks = [];
+    let m;
+    while ((m = re.exec(raw))) marks.push({ who: m[2], at: m.index + m[1].length, end: m.index + m[0].length });
+    if (!marks.length) return [{ who: '', text: raw }];
+    const parts = [];
+    let last = 0, cur = '';
+    for (const mk of marks) {
+      const seg = raw.slice(last, mk.at).trim();
+      if (seg) parts.push({ who: cur, text: seg });
+      cur = mk.who; last = mk.end;
+    }
+    const tail = raw.slice(last).trim();
+    if (tail) parts.push({ who: cur, text: tail });
+    const turns = [];
+    parts.forEach(p => {
+      const t = turns[turns.length - 1];
+      if (t && t.who === p.who) t.text += p.text;
+      else turns.push({ who: p.who, text: p.text });
+    });
+    return turns;
+  },
+  /* 按 1–2 秒把 n 个节拍铺满 [start,end]：base=floor(span/n)，余数前置 +1 秒；n 应在 [ceil(span/2), span] 内 */
+  retimeBeats(beats, start, end) {
+    if (!Array.isArray(beats) || !beats.length) return beats;
+    const a = Math.max(0, Math.round(Number(start) || 0));
+    const b = Math.max(a + beats.length, Math.round(Number(end) || (a + beats.length)));
+    const span = b - a, n = beats.length;
+    const base = Math.max(1, Math.floor(span / n));
+    let rem = span - base * n, t = a;
+    beats.forEach((bt, i) => {
+      const d = base + (rem > 0 ? 1 : 0); if (rem > 0) rem--;
+      bt.start = t; bt.end = t + d; t = bt.end;
+      bt.id = 'B' + String(i + 1).padStart(2, '0');
+    });
+    return beats;
+  },
+  /* 把段级台词分配到 beats（骨架兜底 / 重拆用，AI 逐拍会再精细归属）：
+   * 硬规则「一拍仅一位说话人」——先按说话人切轮次，每轮独占连续若干拍（按字数占比分拍，轮内整句按中点归属）；
+   * 轮次多于现有拍数时在 1 秒粒度内补拍（总时长不变）；单说话人仍按整句中点落拍。 */
   spreadDialogue(beats, dialogue) {
     const dlg = String(dialogue || '').trim();
     if (!dlg || !Array.isArray(beats) || !beats.length) return beats;
-    const sentences = (dlg.match(/[^。！？!?；;\n]+[。！？!?；;]?/g) || [dlg]).map(s => s.trim()).filter(Boolean);
     const weight = s => s.replace(/\s/g, '').length;
-    const total = sentences.reduce((a, s) => a + weight(s), 0) || 1;
-    const span = (beats[beats.length - 1].end - beats[0].start) || 1;
-    const buckets = beats.map(() => []);
-    let cum = 0;
-    sentences.forEach(s => {
-      const w = weight(s), mid = cum + w / 2;
-      let target = beats.length - 1, run = 0;
-      for (let i = 0; i < beats.length; i++) {
-        const bw = total * ((beats[i].end - beats[i].start) / span);
-        if (mid <= run + bw) { target = i; break; }
-        run += bw;
-      }
-      buckets[target].push(s);
-      cum += w;
+    const sentencesOf = t => (t.match(/[^。！？!?；;\n]+[。！？!?；;]?/g) || [t]).map(s => s.trim()).filter(Boolean);
+    /* 整句不拆散：句子中点落在哪拍的时长区间就归属哪拍 */
+    const assign = (group, sentences) => {
+      const total = sentences.reduce((a, s) => a + weight(s), 0) || 1;
+      const span = (group[group.length - 1].end - group[0].start) || 1;
+      const buckets = group.map(() => []);
+      let cum = 0;
+      sentences.forEach(s => {
+        const w = weight(s), mid = cum + w / 2;
+        let target = group.length - 1, run = 0;
+        for (let i = 0; i < group.length; i++) {
+          const bw = total * ((group[i].end - group[i].start) / span);
+          if (mid <= run + bw) { target = i; break; }
+          run += bw;
+        }
+        buckets[target].push(s);
+        cum += w;
+      });
+      return buckets;
+    };
+    const turns = this.beatTurns(dlg);
+    const speakers = new Set(turns.map(t => t.who)).size;
+    const start = beats[0].start, end = beats[beats.length - 1].end;
+    const span = Math.max(1, end - start);
+    if (speakers <= 1 || turns.length > span) {
+      /* 单说话人（或轮次超过段秒数的极端段）：整段按中点落拍 */
+      const buckets = assign(beats, sentencesOf(dlg));
+      beats.forEach((b, i) => { b.dialogue = buckets[i].join(''); });
+      return beats;
+    }
+    /* 多说话人：每轮至少 1 拍，拍数不足时补到轮次数（不超过段秒数，每拍仍 ≥1 秒） */
+    const target = Math.min(span, Math.max(beats.length, turns.length, Math.ceil(span / this.BEAT_DUR_MAX)));
+    while (beats.length < target) {
+      const lb = beats[beats.length - 1];
+      beats.push(this.newBeat(beats.length + 1, { scene: lb.scene, shotSize: lb.shotSize, camera: lb.camera, lighting: lb.lighting, dialogue: '', key: false }));
+    }
+    this.retimeBeats(beats, start, end);
+    /* 每轮分拍：先各 1 拍，剩余按字数占比（最大余数法） */
+    const totalW = turns.reduce((a, t) => a + weight(t.text), 0) || 1;
+    const extra = beats.length - turns.length;
+    const shares = turns.map(t => extra * weight(t.text) / totalW);
+    const alloc = shares.map(s => 1 + Math.floor(s));
+    let used = alloc.reduce((a, b) => a + b, 0);
+    const order = shares.map((s, i) => ({ i, r: s - Math.floor(s) })).sort((a, b) => b.r - a.r);
+    for (let k = 0; used < beats.length && order.length; k = (k + 1) % order.length) { alloc[order[k].i]++; used++; }
+    let bi = 0;
+    turns.forEach((t, ti) => {
+      const group = beats.slice(bi, bi + alloc[ti]);
+      const buckets = assign(group, sentencesOf(t.text));
+      group.forEach((b, i) => { b.dialogue = buckets[i].length ? (t.who ? t.who + '：' : '') + buckets[i].join('') : ''; });
+      bi += alloc[ti];
     });
-    beats.forEach((b, i) => { b.dialogue = buckets[i].join(''); });
     return beats;
+  },
+  /* 一拍仅一位说话人（含旁白）：发现某拍混入两位说话人时，把整段台词按说话人轮次重新分拍，
+   * 保证换人必换拍；AI 逐拍 / 手动编辑 / 旧数据统一在 normalizeBeats 收口校验。 */
+  sanitizeBeatSpeakers(seg) {
+    const beats = this.beatsOf(seg);
+    if (!beats.length) return seg;
+    const mixed = beats.some(b => new Set(this.beatTurns(b.dialogue).map(t => t.who)).size > 1);
+    if (!mixed) return seg;
+    const full = beats.map(b => String(b.dialogue || '').trim()).filter(Boolean).join(' ');
+    beats.forEach(b => { b.dialogue = ''; });
+    this.spreadDialogue(beats, full);
+    seg.dialogue = beats.map(b => String(b.dialogue || '').trim()).filter(Boolean).join(' ');
+    if (!beats.some(b => b.key)) beats[0].key = true;
+    return seg;
   },
   /* 段级口播＝各拍台词汇总（台词按拍维护，段级只做总览与下游配音/语速口径） */
   syncSegDialogue(seg) {
@@ -1871,29 +1969,42 @@ const Core = {
     seg.dialogue = this.beatsOf(seg).map(b => String(b.dialogue || '').trim()).filter(Boolean).join(' ');
     return seg;
   },
-  /* 段级时间轴或字段变化后对齐节拍：保留已有拍内容、按位置重设 start/end，新增拍继承段级/前拍导演字段 */
+  /* 段级时间轴或字段变化后对齐节拍：拍数合法（每拍可落 1–2 秒）时保留逐拍内容与关键帧、仅重铺时间轴，
+   * 说话人换拍产生的额外 1 秒拍不被压回固定骨架；拍数越界才重建骨架，新增拍继承段级/前拍导演字段 */
   normalizeBeats(seg) {
     if (!seg) return seg;
     const start = Math.max(0, Math.round(Number(seg.start) || 0));
     const end = Math.max(start + 1, Math.round(Number(seg.end) || (start + 5)));
     seg.start = start; seg.end = end;
     const times = this.beatTimes(start, end);
+    const minN = times.length - 1, span = end - start;
     const prev = Array.isArray(seg.beats) ? seg.beats.filter(b => b && typeof b === 'object') : [];
     const tpl = { scene: seg.scene, shotSize: seg.shotSize, camera: seg.camera, lighting: seg.lighting };
-    if (!prev.length) { seg.beats = this.splitBeats(start, end, tpl); this.spreadDialogue(seg.beats, seg.dialogue); return seg; }
-    seg.beats = times.slice(0, -1).map((s, i) => {
-      const old = prev[i] || {};
-      const fallback = prev[prev.length - 1] || {};
-      const pick = (k) => String(old[k] != null ? old[k] : (i === 0 ? (tpl[k] || fallback[k] || '') : (fallback[k] || tpl[k] || ''))).trim();
-      return this.newBeat(i + 1, {
-        start: s, end: times[i + 1],
-        scene: pick('scene'), shotSize: pick('shotSize'), camera: pick('camera'),
-        lighting: pick('lighting'), dialogue: String(old.dialogue != null ? old.dialogue : '').trim(),
-        key: !!old.key
+    if (!prev.length) { seg.beats = this.splitBeats(start, end, tpl); this.spreadDialogue(seg.beats, seg.dialogue); this.sanitizeBeatSpeakers(seg); return seg; }
+    if (prev.length >= minN && prev.length <= span) {
+      seg.beats = prev.map((old, i) => this.newBeat(i + 1, {
+        scene: String(old.scene || '').trim(), shotSize: String(old.shotSize || '').trim(),
+        camera: String(old.camera || '').trim(),
+        lighting: String(old.lighting || '').trim() || String(tpl.lighting || '').trim(),
+        dialogue: String(old.dialogue != null ? old.dialogue : '').trim(), key: !!old.key
+      }));
+      this.retimeBeats(seg.beats, start, end);
+    } else {
+      seg.beats = times.slice(0, -1).map((s, i) => {
+        const old = prev[i] || {};
+        const fallback = prev[prev.length - 1] || {};
+        const pick = (k) => String(old[k] != null ? old[k] : (i === 0 ? (tpl[k] || fallback[k] || '') : (fallback[k] || tpl[k] || ''))).trim();
+        return this.newBeat(i + 1, {
+          start: s, end: times[i + 1],
+          scene: pick('scene'), shotSize: pick('shotSize'), camera: pick('camera'),
+          lighting: pick('lighting'), dialogue: String(old.dialogue != null ? old.dialogue : '').trim(),
+          key: !!old.key
+        });
       });
-    });
+    }
     if (String(seg.dialogue || '').trim() && !seg.beats.some(b => String(b.dialogue || '').trim())) this.spreadDialogue(seg.beats, seg.dialogue);
     if (!seg.beats.some(b => b.key)) seg.beats[0].key = true;
+    this.sanitizeBeatSpeakers(seg);
     return seg;
   },
   /* 用户手动「按 1–2 秒重拆」：用该段当前字段重建节拍骨架，台词按拍重新分配 */

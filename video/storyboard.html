@@ -140,6 +140,9 @@ async function genOne(sid, segId, btn) {
   if (!String(seg.scene || seg.dialogue || s.scene || s.dialogue || '').trim()) { UI.toast(sid + ' ' + segId + ' 画面/台词为空，请先到页面 5 补填', 'error'); return; }
   const key = cardKey(sid, segId);
   const msg = document.getElementById('sb-msg-' + key);
+  /* 错误日志带上具体调用；批量循环里逐段覆盖、结束后还原批量标记 */
+  const prevAction = Core.action;
+  Core.setAction('分镜图生成 ' + sid + '-' + segId);
   if (btn) UI.busy(btn, true, '生成中…');
   if (msg) msg.textContent = '生成中（约 10-60 秒）…';
   try {
@@ -162,7 +165,7 @@ async function genOne(sid, segId, btn) {
     UI.toast(sid + ' ' + segId + ' 生成失败：' + e.message, 'error');
     if (btn) UI.busy(btn, false);
     return false;
-  }
+  } finally { Core.setAction(prevAction); }
 }
 document.getElementById('btn-gen-all').onclick = async () => {
   if (running) return;
@@ -175,6 +178,7 @@ document.getElementById('btn-gen-all').onclick = async () => {
   }));
   if (!queue.length) { UI.toast('没有待生成的分镜段（画面/台词为空会跳过）', 'error'); return; }
   running = true; stopFlag = false; activeKey = '';
+  Core.setAction('分镜图批量生成');
   UI.busy(btn, true, '生成中…');
   document.getElementById('btn-stop').classList.remove('hidden');
   UI.toast('开始顺序生成 ' + queue.length + ' 张分镜图', 'success');
@@ -194,6 +198,7 @@ document.getElementById('btn-gen-all').onclick = async () => {
     Core.logError('分镜图批量生成', '批量循环异常中断：' + e.message);
   } finally {
     running = false; activeKey = '';
+    Core.setAction('');
     UI.busy(btn, false);
     document.getElementById('btn-stop').classList.add('hidden');
     render();

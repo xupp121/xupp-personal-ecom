@@ -702,9 +702,10 @@ async function overwriteReco(i) {
 
 async function genRecos(btn) {
   if (!doc.script.text && !doc.idea) { UI.toast('请先在页面 1 选定选题，或在页面 2 生成 / 填写剧本，再推荐角色', 'error'); return; }
-  try {
-    UI.busy(btn, true, '选角导演推荐中…');
-    const want = Core.scriptPeople(doc);
+try {
+UI.busy(btn, true, '选角导演推荐中…');
+Core.setAction('AI 推荐角色');
+const want = Core.scriptPeople(doc);
     /* 显式输出预算：多角色 JSON 较长，上游默认 max_tokens 不足会截断第 2/3 个对象（截断抢救只剩首个） */
     const raw = await API.aiChat([{ role: 'user', content: API.characterRecommendPrompt(doc, (doc.charRecos || []).map(r => r.name)) }], { maxTokens: 1000 + want * 800 });
     const arr = API.extractJSON(raw);
@@ -750,7 +751,7 @@ async function genRecos(btn) {
     UI.toast((fresh
       ? '本批推荐 ' + recos.length + ' 个（新增 ' + fresh + '、同名更新 ' + (recos.length - fresh) + '），候选共 ' + doc.charRecos.length + ' 条'
       : '本批与已有候选同名，已原位更新；再生成一批会自动避开已有姓名') + cut, cut ? 'error' : 'success');
-  } catch (e) { Core.logError('AI推荐角色', e.message); UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
+} catch (e) { Core.logError('AI推荐角色', e.message); UI.toast(e.message, 'error'); } finally { Core.setAction(''); UI.busy(btn, false); }
 }
 
 document.getElementById('btn-recommend').onclick = async (ev) => {
@@ -842,14 +843,15 @@ async function genImage(btn, mode) {
       if (view !== 'front') prompt += ' 展示' + VIEW_LABEL[view] + '视角。';
       size = doc.basics.ratio;
     }
-    UI.busy(btn, true, mode === 'sheet' ? '三视图生成中（约 10-90 秒）…' : '生成中（约 10-60 秒）…');
-    const url = await API.genImage(prompt, refs, size);
+UI.busy(btn, true, mode === 'sheet' ? '三视图生成中（约 10-90 秒）…' : '生成中（约 10-60 秒）…');
+Core.setAction(mode === 'sheet' ? 'AI 三视图定妆图' : 'AI 定妆图生成');
+const url = await API.genImage(prompt, refs, size);
     const m = await Core.transferMedia(url, { projectId: doc.id, kind: 'character' });
     doc = Core.addCharacterImageById(doc, c.id, m.url, view, { transferred: m.ok, srcUrl: m.srcUrl || '' });
     refresh();
     UI.toast((mode === 'sheet' ? '三视图定妆图已生成' : '定妆图已生成') + (hasRefs ? '（照参考图）' : '') + (m.ok && !m.already ? '（已转存 R2 永久链接）' : '（只存 URL）'), 'success');
     if (!m.ok && !m.skipped) UI.toast('转存 R2 失败，已保留原链接：' + m.error + '（可在设置→数据管理补转存）', 'error');
-  } catch (e) { Core.logError('定妆图生成', e.message); UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
+} catch (e) { Core.logError('定妆图生成', e.message); UI.toast(e.message, 'error'); } finally { Core.setAction(''); UI.busy(btn, false); }
 }
 
 document.getElementById('btn-gen-sheet').onclick = (ev) => genImage(ev.currentTarget, 'sheet');

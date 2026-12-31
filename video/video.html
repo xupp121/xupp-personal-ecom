@@ -443,7 +443,10 @@ async function manualRun(sid) {
   const issue = modelIssue(s);
   if (issue) { UI.toast(issue + '，请调整镜头或更换模型', 'error'); return; }
   if (s.video.status === 'generating' && !s.video.taskId) return;
-  await runShot(s);
+  /* 错误日志带上具体调用；批量进行中手动补跑其它镜头时，结束后还原批量标记 */
+  const prevAction = Core.action;
+  Core.setAction('视频生成 ' + sid);
+  try { await runShot(s); } finally { Core.setAction(prevAction); }
 }
 async function runWithRetry(s) {
   const max = doc.generation.maxRetry || 2;
@@ -504,6 +507,7 @@ document.getElementById('btn-batch').onclick = async () => {
     if (!runQueue.length) { UI.toast('没有可生成的镜头，请更换模型或调整镜头', 'error'); return; }
   }
   running = true; stopFlag = false;
+  Core.setAction('视频批量生成');
   document.getElementById('btn-stop').classList.remove('hidden');
   doc = Core.startBatch(doc); render(); UI.stepper(doc, 8);
   let idx = 0;
@@ -524,6 +528,7 @@ document.getElementById('btn-batch').onclick = async () => {
     Core.logError('视频批量生成', '批量循环异常中断：' + e.message);
   } finally {
     running = false;
+    Core.setAction('');
     document.getElementById('btn-stop').classList.add('hidden');
     const st = Core.videoStats(doc);
     doc.generation.batchStatus = stopFlag ? 'paused' : st.ok === st.total ? 'done' : 'idle';

@@ -89,7 +89,12 @@ const API = {
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const reqOpts = Object.assign({}, opts);
     delete reqOpts.timeout;
-    if (ctrl && !reqOpts.signal) reqOpts.signal = ctrl.signal;
+    /* 外部取消信号与超时兜底并联：任一触发都打断 fetch / 流读取 */
+    const ext = opts.signal || null;
+    if (ctrl) {
+      reqOpts.signal = ctrl.signal;
+      if (ext) { if (ext.aborted) ctrl.abort(); else ext.addEventListener('abort', () => ctrl.abort(), { once: true }); }
+    }
     const to = ctrl ? setTimeout(() => ctrl.abort(), ms) : 0;
     let r, txt;
     try {
@@ -98,12 +103,16 @@ const API = {
     } catch (e) {
       if (to) clearTimeout(to);
       const aborted = !!(e && (e.name === 'AbortError' || e.name === 'TimeoutError'));
-      const msg = aborted
-        ? '请求超时（' + Math.round(ms / 1000) + ' 秒无响应）：上游可能拥堵或地址不通，请稍后重试；若已提交生成任务，先到对应页面查看任务状态，不要重复提交'
-        : '网络请求失败：' + e.message + '（多为跨域被拦截，请确认该接口允许浏览器直连）';
-      Core.logError('API请求', msg, url);
+      const cancelled = !!(ext && ext.aborted);
+      const msg = cancelled
+        ? '已取消请求'
+        : aborted
+          ? '请求超时（' + Math.round(ms / 1000) + ' 秒无响应）：上游可能拥堵或地址不通，请稍后重试；若已提交生成任务，先到对应页面查看任务状态，不要重复提交'
+          : '网络请求失败：' + e.message + '（多为跨域被拦截，请确认该接口允许浏览器直连）';
+      if (!cancelled) Core.logError('API请求', msg, url);
       const err = new Error(msg);
-      if (aborted) err.httpStatus = 0; // 超时按瞬时故障，不触发 aiChat 的 400/5xx 特殊重试
+      if (cancelled) err.cancelled = true;
+      if (aborted || cancelled) err.httpStatus = 0; // 超时/取消按瞬时故障，不触发 aiChat 的 400/5xx 特殊重试
       throw err;
     }
     if (to) clearTimeout(to);
@@ -643,24 +652,30 @@ const API = {
     /* 走自己的 Worker/本地代理中转时，附带 upstream 指定上游（Worker 转发前会剥离）；直连公网 API 绝不发送该字段 */
     if (/\/api\/ai\/chat$/.test(url) && profile.upstream && profile.upstream.trim()) payload.upstream = profile.upstream.trim();
     let b, ch, c, reason = '';
+    const onStatus = (opts && opts.onStatus) || null; // 页面实时进度回调（重试 / 提高预算等事件）
+    const signal = (opts && opts.signal) || null; // 页面取消信号
     /* 自动重试：① 网关级 502/503/504/524 瞬时故障 2 秒后重试；
      * ② 上游不认 reasoning_effort 报 400 时去掉该字段重试；
      * ③ 空正文：若 reasoning/completion token 很大说明思考耗尽预算，自动提高 max_tokens 再试，不盲目原样重试 */
     for (let attempt = 1; attempt <= 3; attempt++) {
+      if (signal && signal.aborted) { const e = new Error('已取消请求'); e.cancelled = true; throw e; }
       const body = JSON.stringify(payload);
       try {
         /* AI 流式响应要等整段生成结束才返回 body，推理模型 / 大批量拆分可能超过 http 默认 120 秒；
          * 单独放宽到 5 分钟，避免把正常长生成误判为挂起（图片/视频接口仍用 120 秒兜底）。 */
-        b = await this.http(url, { method: 'POST', headers, body, timeout: 300000 });
+        b = await this.http(url, { method: 'POST', headers, body, timeout: 300000, signal });
       } catch (e) {
+        if (e.cancelled) throw e;
         if (attempt === 1 && [502, 503, 504, 524].includes(e.httpStatus)) {
           Core.logError('AI对话', '上游网关异常 HTTP ' + e.httpStatus + '，2 秒后自动重试一次（model=' + profile.model + '）', e.message);
+          if (onStatus) onStatus('上游网关异常，2 秒后重试');
           await new Promise(r => setTimeout(r, 2000));
           continue;
         }
         if (attempt === 1 && e.httpStatus === 400 && payload.reasoning_effort) {
           delete payload.reasoning_effort;
           Core.logError('AI对话', '上游不支持 reasoning_effort，已去掉该参数重试（model=' + profile.model + '）', e.message);
+          if (onStatus) onStatus('上游不支持思考强度参数，已去掉重试');
           continue;
         }
         throw e;
@@ -677,10 +692,12 @@ const API = {
       if (attempt < 3) {
         if (reasoningOut) {
           payload.max_tokens = Math.min(16384, Math.max(8192, (Number(payload.max_tokens) || 4096) * 2));
-          if (attempt === 2) delete payload.reasoning_effort;
+          /* 保留 reasoning_effort=low：去掉只会让思考更重，加剧耗尽 */
           Core.logError('AI对话', '推理思考耗尽输出（' + (rtok != null ? 'reasoning ' + rtok + ' token' : '输出 ' + used + ' token') + '），正文为空；已提高 max_tokens 至 ' + payload.max_tokens + ' 重试（model=' + profile.model + '）', String(reason).slice(-200));
+          if (onStatus) onStatus('模型思考耗尽输出，提高预算重试 ' + (attempt + 1) + '/3');
         } else {
           Core.logError('AI对话', 'AI 返回空内容，自动重试一次（model=' + profile.model + '）', JSON.stringify(b).slice(0, 800));
+          if (onStatus) onStatus('AI 返回空内容，自动重试 ' + (attempt + 1) + '/3');
         }
         continue;
       }
@@ -688,7 +705,8 @@ const API = {
     if (!c || !String(c).trim()) {
       const used = b && b.usage && b.usage.completion_tokens;
       const rtok = b && b.usage && b.usage.completion_tokens_details && b.usage.completion_tokens_details.reasoning_tokens;
-      const why = rtok != null && rtok > 500
+      const exhausted = (rtok != null && rtok > 500) || (used != null && used > 500);
+      const why = exhausted
         ? '推理思考占满输出额度导致正文为空，请减少本次输出（镜头数 / 每镜分镜段数）或在「配置管理」切换非推理模型'
         : '多为上游模型/通道异常，请重试或在「配置管理」更换模型';
       Core.logError('AI对话', 'AI 未返回正文（已自动重试' + (rtok != null ? '，reasoning ' + rtok + ' token' : '') + '）', JSON.stringify(b).slice(0, 700));
@@ -1189,9 +1207,9 @@ ${compactReq}
     const list = segs.map(g => ({ id: g.id, start: g.start, end: g.end, dialogue: String(g.dialogue || '').trim(), scene: String(g.scene || '').trim(), shotSize: String(g.shotSize || '').trim(), camera: String(g.camera || '').trim(), lighting: String(g.lighting || '').trim() }));
     return `你是分镜师。请把镜头 ${shot.id}（${shot.duration} 秒）的每段分镜编排细化为 1–2 秒一拍的画面节拍。
 【硬规则】
-1. 每段 beats 拍数按段时长定：2 秒 1 拍、3 秒 2 拍（2+1）、4 秒 2 拍、5 秒 3 拍（2+2+1）、7 秒 4 拍（2+2+2+1），以此类推，每拍 1–2 秒；只需按顺序列出各拍，不要输出 start/end（系统自动分配 1–2 秒时间轴）。
+1. 每段 beats 拍数按段时长定：2 秒 1 拍、3 秒 2 拍（2+1）、4 秒 2 拍、5 秒 3 拍（2+2+1）、7 秒 4 拍（2+2+2+1），以此类推，每拍 1–2 秒；说话人切换需要更多拍时可增加拍数（每拍仍 1–2 秒、总时长不变，优先 2 秒、必要时 1 秒）；只需按顺序列出各拍，不要输出 start/end（系统自动分配 1–2 秒时间轴）。
 2. 每拍画面字段写 4 项：scene（该 1–2 秒的具体画面：主体动作起点→过程→落点，≤30 字，禁止笼统复述整段）、shotSize（景别中文全名+英文缩写，如：特写（CU））、camera（机位与运镜：中文名称（英文）+起幅→路径→落幅，固定镜头写观察对象与目的，≤25 字）、key（该段选 1 拍标 true 作为第七步分镜图定格关键帧，其余 false）。
-3. 台词按拍归属（dialogue 字段）：把段级台词按时间顺序分配到各拍——该拍时间窗内要说的话写进该拍 dialogue，说话人标注「角色名：」原样保留；一句台词跨多拍时按说话进度拆到各拍，每拍开头都带上该说话人标注；无台词的拍 dialogue 给空字符串 ""。整段台词必须全部分配完，不重复、不遗漏、不改写；旁白同样按拍归属。光影沿用段级，无需每拍重复写。
+3. 台词按拍归属（dialogue 字段）：【一拍仅一位说话人】同一拍 dialogue 严禁出现两位说话人的台词，说话人切换必须另起新拍（换人即换拍），宁可把拍拆成 1 秒也不混人。把段级台词按时间顺序分配到各拍——该拍时间窗内要说的话写进该拍 dialogue，说话人标注「角色名：」原样保留；一句台词跨多拍时按说话进度拆到各拍，每拍开头都带上该说话人标注；无台词的拍 dialogue 给空字符串 ""。整段台词必须全部分配完，不重复、不遗漏、不改写；旁白同样按拍归属，旁白与角色台词也不得同拍。光影沿用段级，无需每拍重复写。
 4. 拍间动作/视线/机位/道具位置连续承接，不硬切、不复位起手；景别机位按叙事有动机地变化，不整段一个景别到底，也不为凑技法每拍乱换。
 5. 只输出 JSON 数组，格式 [{"segId":"G01","beats":[{"scene":"该拍画面","shotSize":"特写（CU）","camera":"机位与运镜","key":true,"dialogue":"该拍台词（无则空字符串）"}]}]，不要其他文字。
 镜头段信息：\n${JSON.stringify(list)}`;

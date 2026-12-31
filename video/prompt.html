@@ -175,11 +175,12 @@ function bindSegEvents(segs) {
   box.querySelectorAll('[data-seg-ai]').forEach(b => b.onclick = async () => {
     const i = +b.dataset.segAi; if (!UI.needFdaiKey()) return;
     const base = taOf(i).value.trim() || segText(segs[i], i);
-    UI.busy(b, true, 'AI 优化中…');
-    try {
-      const out = await API.aiChat([{ role: 'user', content: API.segmentPromptOptimizePrompt(doc, shot(), segs[i], i, base) }]);
-      taOf(i).value = String(out || '').trim(); msg(i, 'AI 已优化，保存后生效');
-    } catch (e) { UI.toast(e.message, 'error'); } finally { UI.busy(b, false); }
+UI.busy(b, true, 'AI 优化中…');
+Core.setAction('AI 优化段提示词 ' + (segs[i].id || ''));
+try {
+const out = await API.aiChat([{ role: 'user', content: API.segmentPromptOptimizePrompt(doc, shot(), segs[i], i, base) }]);
+taOf(i).value = String(out || '').trim(); msg(i, 'AI 已优化，保存后生效');
+} catch (e) { UI.toast(e.message, 'error'); } finally { Core.setAction(''); UI.busy(b, false); }
   });
 }
 function renderStatus() {

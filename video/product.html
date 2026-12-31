@@ -208,8 +208,9 @@ document.getElementById('btn-gen-product').onclick = async (ev) => {
       btn.innerHTML = '<i data-lucide="loader-2" class="h-4 w-4 animate-spin" data-name="gen-product-spin"></i>生成第 ' + (i + 1) + '/' + n + ' 张…'; UI.icons();
       const useRefs = refs.length ? refs : (made.length ? [made[0]] : []);
       try {
-        const prompt = API.productImagePrompt(doc, { hasRefs: useRefs.length > 0, index: i, total: n, stage });
-        const url = await API.genImage(prompt, useRefs, '1:1');
+const prompt = API.productImagePrompt(doc, { hasRefs: useRefs.length > 0, index: i, total: n, stage });
+Core.setAction('AI 产品图生成 第' + (i + 1) + '/' + n + '张');
+const url = await API.genImage(prompt, useRefs, '1:1');
         const m = await Core.transferMedia(url, { projectId: doc.id, kind: 'product' });
         doc = Core.addAsset(doc, { url: m.url, source: 'url', stage, transferred: m.ok, srcUrl: m.srcUrl || '' });
         made.push(m.url); render();
@@ -222,8 +223,8 @@ document.getElementById('btn-gen-product').onclick = async (ev) => {
       if (a) { doc.product.selectedRefIds.push(a.id); doc = Core.save(doc); autoSel = true; render(); }
     }
     if (made.length) UI.toast('已生成 ' + made.length + '/' + n + ' 张' + (stage === 'product' ? '产品' : Core.stageLabel(stage)) + '图（' + (refs.length ? '基于参考图保外观' : '按名称+卖点设计') + '），已入库' + (autoSel ? '并自动设首张为主参考' : ''), 'success');
-    if (lastErr) UI.toast((n - made.length) + ' 张失败：' + lastErr, 'error');
-  } finally { UI.busy(btn, false); }
+if (lastErr) UI.toast((n - made.length) + ' 张失败：' + lastErr, 'error');
+} finally { Core.setAction(''); UI.busy(btn, false); }
 };
 document.getElementById('btn-confirm').onclick = async () => {
   if (doc.archived) { location.href = 'shots.html?id=' + encodeURIComponent(doc.id); return; } // 归档只读：纯浏览跳转，不写库

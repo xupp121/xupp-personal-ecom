@@ -1033,8 +1033,9 @@ document.getElementById('btn-voice-batch').onclick = async () => {
     btn.innerHTML = '<i data-lucide="loader-2" class="h-3.5 w-3.5 animate-spin"></i>补全中 ' + (done + failed + 1) + '/' + targets.length + ' · 点击取消';
     UI.icons();
     try {
-      const basics = { name: v.name, gender: v.gender, age: v.age, role: v.role || String(v.intro || '').slice(0, 40) };
-      const text = await API.aiChat([{ role: 'user', content: API.voiceExpandPrompt(basics) }], { maxTokens: 2000 });
+const basics = { name: v.name, gender: v.gender, age: v.age, role: v.role || String(v.intro || '').slice(0, 40) };
+Core.setAction('AI 批量补全音色 · ' + v.name);
+const text = await API.aiChat([{ role: 'user', content: API.voiceExpandPrompt(basics) }], { maxTokens: 2000 });
       const o = API.extractObject(text);
       const f = o.features || {};
       const design = {};
@@ -1052,9 +1053,10 @@ document.getElementById('btn-voice-batch').onclick = async () => {
       done++;
       if (done % 5 === 0) Core.savePrefs(p); // 增量落库：中途取消 / 异常也不丢已生成的
     } catch (e) { failed++; Core.logError('音色批量补全', '音色「' + v.name + '」生成失败：' + e.message); }
-  }
-  Core.savePrefs(p);
-  voiceBatchRunning = false;
+}
+Core.setAction('');
+Core.savePrefs(p);
+voiceBatchRunning = false;
   btn.innerHTML = oldHtml; addBtn.disabled = false; impBtn.disabled = false;
   renderVoices(); UI.icons();
   const skipped = Core.voiceList().length - targets.length;
@@ -1086,10 +1088,11 @@ document.getElementById('btn-vf-ai').onclick = async () => {
   };
   if (!basics.name && !basics.role) { UI.toast('请先填写音色名称或一句话定位', 'error'); return; }
   if (!Core.activeProfile()) { UI.toast('请先在「配置管理」添加并启用 AI 脚本配置', 'error'); return; }
-  const btn = document.getElementById('btn-vf-ai');
-  UI.busy(btn, true, '生成中…');
-  try {
-    const text = await API.aiChat([{ role: 'user', content: API.voiceExpandPrompt(basics) }], { maxTokens: 2000 });
+const btn = document.getElementById('btn-vf-ai');
+UI.busy(btn, true, '生成中…');
+Core.setAction('AI 生成音色明细');
+try {
+const text = await API.aiChat([{ role: 'user', content: API.voiceExpandPrompt(basics) }], { maxTokens: 2000 });
     const o = API.extractObject(text);
     const set = (id, val) => { document.getElementById(id).value = val == null ? '' : String(val); };
     if (o.intro) set('vf-intro', o.intro);
@@ -1107,9 +1110,10 @@ document.getElementById('btn-vf-ai').onclick = async () => {
     if (Array.isArray(o.keywords)) set('vf-keywords', o.keywords.map(k => String(k || '').trim()).filter(Boolean).slice(0, 12).join('，'));
     vfDescTouched = false;
     vfAutoCompose();
-    UI.toast('音色明细已生成，可手动修改后保存', 'success');
-  } catch (e) { UI.toast('AI 生成失败：' + e.message, 'error'); }
-  UI.busy(btn, false);
+UI.toast('音色明细已生成，可手动修改后保存', 'success');
+} catch (e) { UI.toast('AI 生成失败：' + e.message, 'error'); }
+Core.setAction('');
+UI.busy(btn, false);
 };
 /* 本地 MP3：仅本页试听，保存音色时才上传 R2 */
 document.getElementById('vf-file').onchange = ev => {
@@ -1295,10 +1299,11 @@ document.getElementById('btn-cf-ai').onclick = async () => {
   };
   if (!basics.name && !basics.role) { UI.toast('请先填写角色名称或一句话定位', 'error'); return; }
   if (!Core.activeProfile()) { UI.toast('请先在「配置管理」添加并启用 AI 脚本配置', 'error'); return; }
-  const btn = document.getElementById('btn-cf-ai');
-  UI.busy(btn, true, '生成中…');
-  try {
-    const text = await API.aiChat([{ role: 'user', content: API.charExpandPrompt(basics) }], { maxTokens: 2000 });
+const btn = document.getElementById('btn-cf-ai');
+UI.busy(btn, true, '生成中…');
+Core.setAction('AI 生成角色明细');
+try {
+const text = await API.aiChat([{ role: 'user', content: API.charExpandPrompt(basics) }], { maxTokens: 2000 });
     const o = API.extractObject(text);
     const set = (id, val) => { if (val) document.getElementById(id).value = String(val); };
     set('cf-intro', o.intro); set('cf-appearance', o.appearance); set('cf-personality', o.personality); set('cf-details', o.details);
@@ -1314,8 +1319,9 @@ document.getElementById('btn-cf-ai').onclick = async () => {
       if (!vt.value && o.voice) document.getElementById('cf-voice-desc').value = String(o.voice);
       UI.toast('角色明细已生成' + (o.voiceType ? '（AI 推荐音色「' + o.voiceType + '」未命中音色库，请手动选择）' : '') + '，可手动修改后保存', o.voiceType ? 'info' : 'success');
     }
-  } catch (e) { Core.logError('角色明细生成', e.message); UI.toast('AI 生成失败：' + e.message, 'error'); }
-  UI.busy(btn, false);
+} catch (e) { Core.logError('角色明细生成', e.message); UI.toast('AI 生成失败：' + e.message, 'error'); }
+Core.setAction('');
+UI.busy(btn, false);
 };
 /* 本地参考图：压缩到 ≤1200px 先预览，保存角色时才上传 R2 */
 document.getElementById('cf-file').onchange = ev => {
@@ -1358,9 +1364,10 @@ document.getElementById('btn-cf-sheet').onclick = async ev => {
   const btn = ev.currentTarget;
   if (!Core.activeImgProfile()) { UI.toast('请先在「配置管理」tab 添加并启用一个图片配置', 'error'); return; }
   if (cfImages.length >= 12) { UI.toast('参考图最多 12 张，请先移除部分图片', 'error'); return; }
-  UI.busy(btn, true, '三视图生成中（约 10-90 秒）…');
-  try {
-    // 参考图：勾选「照参考图生成」时，先把本地 / 外链图转存 R2（图片接口只接受 http URL），再随提示词下发
+UI.busy(btn, true, '三视图生成中（约 10-90 秒）…');
+Core.setAction('角色库三视图生成');
+try {
+// 参考图：勾选「照参考图生成」时，先把本地 / 外链图转存 R2（图片接口只接受 http URL），再随提示词下发
     const useRef = document.getElementById('cf-use-ref').checked;
     if (useRef) {
       for (let i = 0; i < cfImages.length; i++) {
@@ -1386,7 +1393,7 @@ document.getElementById('btn-cf-sheet').onclick = async ev => {
     UI.toast('三视图定妆图已生成' + (hasRefs ? '（照参考图）' : '') + (m.ok && !m.already ? '（已转存 R2 永久链接）' : '（只存 URL）') + '，点「保存角色」入库', 'success');
     if (!m.ok && !m.skipped) UI.toast('转存 R2 失败，已保留原链接：' + m.error + '（保存角色时会自动重试）', 'error');
   } catch (e) { Core.logError('定妆图生成', e.message); UI.toast(e.message, 'error'); }
-  finally { UI.busy(btn, false); }
+  finally { Core.setAction(''); UI.busy(btn, false); }
 };
 document.getElementById('cf-save').onclick = async ev => {
   const btn = ev.currentTarget;
@@ -1550,15 +1557,17 @@ document.getElementById('btn-ai-style').onclick = async () => {
   const name = document.getElementById('style-name').value.trim();
   if (!name) { UI.toast('请先填写风格名称', 'error'); return; }
   if (!Core.activeProfile()) { UI.toast('请先在「配置管理」添加并启用 AI 脚本配置', 'error'); return; }
-  const btn = document.getElementById('btn-ai-style');
-  UI.busy(btn, true, '生成中…');
-  try {
-    const text = await API.aiChat([{ role: 'user', content: API.styleExpandPrompt(name) }]);
+const btn = document.getElementById('btn-ai-style');
+UI.busy(btn, true, '生成中…');
+Core.setAction('AI 生成风格明细');
+try {
+const text = await API.aiChat([{ role: 'user', content: API.styleExpandPrompt(name) }]);
     document.getElementById('style-desc').value = String(text).replace(/^["「『]+|["」』]+$/g, '').slice(0, 300);
     updateStyleCount();
-    UI.toast('明细已生成，可手动修改后保存', 'success');
-  } catch (e) { UI.toast('AI 生成失败：' + e.message, 'error'); }
-  UI.busy(btn, false);
+UI.toast('明细已生成，可手动修改后保存', 'success');
+} catch (e) { UI.toast('AI 生成失败：' + e.message, 'error'); }
+Core.setAction('');
+UI.busy(btn, false);
 };
 /* AI 生成风格参考画面：按明细出一张空镜示意图存到该风格上；生成前先自动保存当前表单，保证图与明细一致 */
 document.getElementById('btn-ai-style-img').onclick = async (ev) => {
@@ -1578,13 +1587,14 @@ document.getElementById('btn-ai-style-img').onclick = async (ev) => {
     document.getElementById('style-form-title').textContent = '编辑风格「' + name + '」';
     renderStyles(); placeStyleFormAfter(name); // 先刷新列表再出图：即使生成失败，行名称也已同步，不会留下旧名
     const prompt = '生成一张用于直观展示画面风格的参考图。画面风格要求：' + desc + '。画面内容：一处简洁的生活场景空镜（街角、桌面静物或自然一角任选其一），无人物、无文字、无水印，重点呈现该风格的光影、色彩、材质与摄影质感。';
-    const url = await API.genImage(prompt, [], '16:9');
-    const m = await Core.transferMedia(url, { kind: 'image' });
-    Core.setStylePreview(name, m.url);
+Core.setAction('AI 生成风格画面');
+const url = await API.genImage(prompt, [], '16:9');
+const m = await Core.transferMedia(url, { kind: 'image' });
+Core.setStylePreview(name, m.url);
     renderStyles(); placeStyleFormAfter(name);
     UI.toast('风格参考画面已生成' + (m.ok && !m.already ? '（已转存永久链接）' : '（只存 URL）'), 'success');
     if (!m.ok && !m.skipped) UI.toast('转存失败，已保留原链接（可能有时效）：' + m.error, 'error');
-  } catch (e) { Core.logError('风格画面生成', e.message); UI.toast(e.message, 'error'); } finally { UI.busy(btn, false); }
+} catch (e) { Core.logError('风格画面生成', e.message); UI.toast(e.message, 'error'); } finally { Core.setAction(''); UI.busy(btn, false); }
 };
 
 /* ========== 云端存储（D1）：自动连接，无手动配置 ========== */
@@ -1732,7 +1742,8 @@ function renderErrLogs() {
   document.getElementById('errlog-list').innerHTML = logs.slice(0, 20).map(l =>
     '<div class="min-w-0 rounded-xl border border-rose-100 bg-rose-50/40 px-3 py-2">' +
     '<div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-400"><span>' + Core.fmt(l.at) + '</span>' +
-    (l.page ? '<span class="rounded bg-slate-100 px-1.5 py-0.5">' + Core.esc(l.page) + '</span>' : '') +
+    ((l.step || l.page) ? '<span class="rounded bg-indigo-50 px-1.5 py-0.5 text-indigo-600">' + Core.esc(l.step || l.page) + '</span>' : '') +
+    (l.action ? '<span class="rounded bg-sky-50 px-1.5 py-0.5 text-sky-600">' + Core.esc(l.action) + '</span>' : '') +
     '<span class="rounded bg-rose-100 px-1.5 py-0.5 text-rose-600">' + Core.esc(l.scope || '') + '</span></div>' +
     '<p class="mt-1 break-all text-xs leading-5 text-slate-600">' + Core.esc(l.message || '') + '</p>' +
     (l.extra ? '<p class="mt-0.5 break-all text-[11px] leading-4 text-slate-400">' + Core.esc(l.extra) + '</p>' : '') +
@@ -1742,7 +1753,7 @@ function renderErrLogs() {
 document.getElementById('btn-errlog-copy').onclick = async () => {
   const logs = Core.getErrLogs();
   if (!logs.length) { UI.toast('暂无错误日志', 'error'); return; }
-  const text = logs.map(l => '[' + new Date(l.at).toLocaleString() + '] [' + (l.page || '') + '] [' + (l.scope || '') + '] ' + l.message + (l.extra ? ' | ' + l.extra : '')).join('\n');
+  const text = logs.map(l => '[' + new Date(l.at).toLocaleString() + '] [' + (l.step || l.page || '') + ']' + (l.action ? ' [' + l.action + ']' : '') + ' [' + (l.scope || '') + '] ' + l.message + (l.extra ? ' | ' + l.extra : '')).join('\n');
   try { await navigator.clipboard.writeText(text); UI.toast('日志已复制，可直接粘贴反馈', 'success'); }
   catch (e) { Core.download('video-errlog.txt', text, 'text/plain'); UI.toast('剪贴板不可用，已改为下载日志文件', 'success'); }
 };
