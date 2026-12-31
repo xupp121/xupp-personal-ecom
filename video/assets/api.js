@@ -715,7 +715,7 @@ const API = {
       throw e;
     }
   },
-  /* AI 输出 JSON 自动修复：字符串值内未转义的英文双引号 / 裸控制字符 / 尾逗号 / 值内嵌套键（模型常见瑕疵）。
+  /* AI 输出 JSON 自动修复：字符串值内未转义的英文双引号 / 裸控制字符 / 尾逗号 / 值内嵌套键 / 漏闭合与错位闭合的括号（模型常见瑕疵）。
    * 用容器栈区分键/值字符串：键字符串后跟冒号属正常收尾；值字符串后跟冒号是模型把正文写成了嵌套键
    * （如 "details":"…；鞋子及配饰":"118"），遇 ":" 序列并入正文为中文冒号（→ …鞋子及配饰：118），信息不丢；
    * 其余「非结构性」引号（其后跳过空白不是 , } ] 的）视为正文引号转义，尾逗号仅在字符串外移除，
@@ -746,14 +746,26 @@ const API = {
       }
       if (ch === ',') { let j = i + 1; while (j < s.length && /\s/.test(s[j])) j++; if (s[j] === '}' || s[j] === ']') continue; out += ch; last = ','; continue; } // 去尾逗号
       if (ch === '{' || ch === '[') { stack.push(ch); out += ch; last = ch; continue; }
-      if (ch === '}' || ch === ']') { stack.pop(); out += ch; last = ch; continue; }
+      if (ch === '}' || ch === ']') {
+        /* 模型漏掉内层闭合（如 "reason":"…"] 少一个 }）：先按容器栈补齐未闭合的内层，再消费本层收尾；
+         * 直接 pop 会把栈错乱、输出仍是非法 JSON，导致整段有效内容被判废 */
+        const open = ch === '}' ? '{' : '[';
+        if (!stack.includes(open)) continue; // 多余的闭合符（栈里已无对应容器）：直接丢弃，不污染输出
+        while (stack[stack.length - 1] !== open) out += stack.pop() === '{' ? '}' : ']';
+        stack.pop();
+        out += ch; last = ch; continue;
+      }
       if (ch === '"') { inStr = true; isKey = stack[stack.length - 1] === '{' && (last === '{' || last === ','); out += ch; continue; }
       out += ch;
       if (!/\s/.test(ch)) last = ch;
     }
+    /* 输出被截断或模型忘收尾：闭合未完成的字符串，并按容器栈逆序补齐 } / ] */
+    if (inStr) out += '"';
+    while (stack.length) out += stack.pop() === '{' ? '}' : ']';
     return out;
   },
-  /* 截断兜底：扫描字符串，逐个提取数组中完整的顶层 {} 对象（正确处理嵌套与字符串内括号），丢弃残缺尾部 */
+  /* 截断兜底：扫描字符串，逐个提取数组中完整的顶层 {} 对象（正确处理嵌套与字符串内括号）；
+   * 末尾未闭合的残缺块再用补全括号重试救回，救不回才丢弃 */
   salvageJSONArray(s) {
     const out = [];
     let depth = 0, start = -1, inStr = false, esc = false;
@@ -763,6 +775,13 @@ const API = {
       if (ch === '"') { inStr = true; continue; }
       if (ch === '{') { if (depth === 0) start = i; depth++; }
       else if (ch === '}') { depth--; if (depth === 0 && start >= 0) { const blk = s.slice(start, i + 1); try { out.push(JSON.parse(blk)); } catch (e) { try { out.push(JSON.parse(this.repairJSON(blk))); } catch (e2) { /* 跳过坏块 */ } } start = -1; } }
+    }
+    /* 尾部有未闭合对象（输出截断 / 漏收尾括号）：补全括号再试一次，能救回的内容不丢 */
+    if (start >= 0) {
+      const tail = s.slice(start);
+      for (const cand of [this.repairJSON(tail), tail + '}', tail + '"}', tail + '"}]']) {
+        try { const o = JSON.parse(cand); if (o && typeof o === 'object') { out.push(o); break; } } catch (e) { /* 换下一种补全 */ }
+      }
     }
     return out;
   },

@@ -418,7 +418,7 @@ const KV_KEY_RE = /^alien:[A-Za-z0-9:._-]{1,180}$/;
 const KV_CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'content-type, x-access-token',
+  'Access-Control-Allow-Headers': 'content-type, x-access-token, x-body-encoding',
   'Access-Control-Max-Age': '86400'
 };
 const kvJson = (obj, status = 200) => json(obj, status, KV_CORS);
@@ -439,8 +439,21 @@ async function kvGuardStale(env, key, expect) {
 }
 const KV_STALE_MSG = '项目已在其他页面更新，请刷新本页后再操作，避免覆盖新数据';
 
+/* 读取 KV 请求体原文：支持 X-Body-Encoding: gzip。
+ * 浏览器 fetch keepalive 的请求体有约 64KB 配额，前端关页兜底会把超限的待写入 gzip 压缩后提交；
+ * Workers 不保证自动解压请求体，这里显式解压，解压失败（如边缘已解压）则按原文继续，保证两种情况都可用。 */
+async function kvBodyText(request) {
+  const enc = String(request.headers.get('X-Body-Encoding') || request.headers.get('Content-Encoding') || '').toLowerCase();
+  const buf = await request.arrayBuffer();
+  if (enc.indexOf('gzip') >= 0 && typeof DecompressionStream !== 'undefined') {
+    try { return await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text(); }
+    catch (e) { /* 可能已被边缘解压：回退按原文解析 */ }
+  }
+  return typeof buf === 'string' ? buf : new TextDecoder('utf-8').decode(buf);
+}
+
 async function kvReadBody(request) {
-  const raw = await request.text();
+  const raw = await kvBodyText(request);
   if (raw.length > MAX_BODY) { const e = new Error('请求过大'); e.status = 413; throw e; }
   try { return JSON.parse(raw); } catch (e) { const err = new Error('JSON 格式错误'); err.status = 400; throw err; }
 }
@@ -610,7 +623,7 @@ export default {
       if ((request.headers.get('X-Access-Token') || '') !== env.ACCESS_TOKEN) return kvJson({ error: '口令错误' }, 401);
       try {
         await ensureSchema(env);
-        if (url.pathname === '/api/health') return kvJson({ ok: true, service: 'video-studio-d1', time: Date.now(), media: !!env.MEDIA, mediaBase: String(env.R2_PUBLIC_BASE || '') });
+        if (url.pathname === '/api/health') return kvJson({ ok: true, service: 'video-studio-d1', time: Date.now(), media: !!env.MEDIA, gzip: true, mediaBase: String(env.R2_PUBLIC_BASE || '') });
         if (url.pathname === '/api/kv') {
           if (request.method === 'GET') {
             if (url.searchParams.has('keys')) return await handleKvMultiGet(request, url, env);
