@@ -343,8 +343,8 @@ function collectRows(strict) {
       segments.push({
         id: segEl.dataset.seg,
         start: Math.max(0, Math.round(Number(sf('start')) || 0)), end: Math.round(Number(sf('end')) || 0),
-        /* 台词按拍归属：段级口播＝各拍汇总（只读总览） */
-        dialogue: beats.map(b => b.dialogue).filter(Boolean).join(' '),
+        /* 台词按拍归属：段级口播＝各拍按行汇总（保留行结构，覆盖校验按行计数） */
+        dialogue: beats.map(b => b.dialogue).filter(Boolean).join('\n'),
         scene: sf('scene').trim(),
         shotSize: sf('shotSize').trim(), camera: sf('camera').trim(), lighting: sf('lighting').trim(), transition: sf('transition').trim(),
         emotion: sf('emotion'), ambient: sf('ambient').trim(), beats

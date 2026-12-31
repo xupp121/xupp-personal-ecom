@@ -2015,14 +2015,16 @@ const Core = {
     const full = beats.map(b => String(b.dialogue || '').trim()).filter(Boolean).join(' ');
     beats.forEach(b => { b.dialogue = ''; });
     this.spreadDialogue(beats, full);
-    seg.dialogue = beats.map(b => String(b.dialogue || '').trim()).filter(Boolean).join(' ');
+    /* 不回写 seg.dialogue：段级台词是按剧本行号构造的权威原文（一行一句，覆盖校验按行计数）；
+     * 拍级清洗只调整拍内归属，若用空格拼接回写会合并换行、导致覆盖校验误报（如 52 行被数成 49 行） */
     if (!beats.some(b => b.key)) beats[0].key = true;
     return seg;
   },
-  /* 段级口播＝各拍台词汇总（台词按拍维护，段级只做总览与下游配音/语速口径） */
+  /* 段级口播＝各拍台词按行汇总（一行一拍，保留「一行一句台词」的行结构，覆盖校验按行计数；空格拼接会把多行并成一行）；
+   * 台词按拍维护，段级只做总览与下游配音/语速口径 */
   syncSegDialogue(seg) {
     if (!seg) return seg;
-    seg.dialogue = this.beatsOf(seg).map(b => String(b.dialogue || '').trim()).filter(Boolean).join(' ');
+    seg.dialogue = this.beatsOf(seg).map(b => String(b.dialogue || '').trim()).filter(Boolean).join('\n');
     return seg;
   },
   /* 段级时间轴或字段变化后对齐节拍：拍数合法（每拍可落 1–2 秒）时保留逐拍内容与关键帧、仅重铺时间轴，
