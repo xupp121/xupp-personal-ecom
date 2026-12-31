@@ -485,9 +485,11 @@ document.getElementById('btn-split').onclick = async (ev) => {
     const segMax = Core.segMax(doc);
     const durCap = Core.shotDurMax(doc);
     const t = Number(doc.basics.durationTarget) || 30;
-    /* 可达总时长受「镜头数 × 单镜上限」约束：超出时按上限规划并提前告知 */
-    const tEff = Math.min(t, n * durCap);
-    if (tEff < t) UI.toast('目标总时长 ' + t + 's 超过「' + n + ' 镜 × 单镜上限 ' + durCap + 's = ' + tEff + 's」，本次按 ' + tEff + 's 规划；如需足长请增加镜头数或调高单镜上限', 'error');
+    /* 可达总时长受「镜头数 × 单镜下限 / 上限」双向约束：越界时按边界规划并提前告知 */
+    const tMin = n * Core.SHOT_DUR_MIN, tMax = n * durCap;
+    const tEff = Core.clamp(t, tMin, tMax);
+    if (tEff < t) UI.toast('目标总时长 ' + t + 's 超过「' + n + ' 镜 × 单镜上限 ' + durCap + 's = ' + tMax + 's」，本次按 ' + tMax + 's 规划；如需足长请增加镜头数或调高单镜上限', 'error');
+    if (tEff > t) UI.toast('目标总时长 ' + t + 's 低于「' + n + ' 镜 × 单镜下限 ' + Core.SHOT_DUR_MIN + 's = ' + tMin + 's」，本次按 ' + tMin + 's 规划；如需更短请减少镜头数', 'error');
     const lines = Core.scriptLines(doc);
     const process = Core.isProcess(doc);
     const clampDur = d => Core.clamp(Math.round(Number(d) || 0), Core.SHOT_DUR_MIN, durCap);
@@ -498,9 +500,32 @@ document.getElementById('btn-split').onclick = async (ev) => {
       for (let i = 0; i < cnt; i++) { const sz = base + (i < rem ? 1 : 0); out.push({ from: cur + 1, to: cur + sz }); cur += sz; }
       return out;
     };
-    /* 全局规划本地兜底：行号均分 + 时长均分，AI 失败也不中断流程 */
-    const fallbackPlan = () => partition(lines.length, n).map((r, i) => ({ no: i + 1, duration: clampDur(tEff / n), from: r.from, to: r.to, focus: '', stage: process ? 'product' : '' }));
-    /* 校验 AI 规划：恰好 n 镜、行号顺序首尾相接恰好覆盖 [1..N] 一次；时长按占比缩放到可达总时长 tEff 再钳制 */
+    /* 过程模式阶段本地兜底：按镜号均分 原材料→制作过程→成品，保证三阶段覆盖、顺序不回退、结尾成品 */
+    const fallbackStage = i => {
+      if (!process) return '';
+      if (n < 3) return 'product';
+      return PRODUCT_STAGES[Math.min(PRODUCT_STAGES.length - 1, Math.floor(i * PRODUCT_STAGES.length / n))].key;
+    };
+    /* 时长分配：按 AI 给的占比缩放到目标总时长，逐镜钳制到 [SHOT_DUR_MIN, durCap]；
+     * 再把钳制吞掉 / 多出的秒数逐秒摊回仍有余量的镜，保证各镜之和严格 = 目标。
+     * 语速（6 字/秒）只作展示提醒（Core.speechCheck），不参与时长分配：总时长服从用户设定，不为台词字数膨胀 */
+    const allocateDurations = (out, total) => {
+      const weights = out.map(p => Math.max(1, p.duration)), wsum = weights.reduce((a, v) => a + v, 0);
+      out.forEach((p, i) => { p.duration = clampDur(weights[i] / wsum * total); });
+      let diff = total - out.reduce((a, p) => a + p.duration, 0), guard = 0;
+      while (diff !== 0 && guard++ < 500) {
+        const idx = out.map((p, i) => ({ i, room: diff > 0 ? durCap - p.duration : p.duration - Core.SHOT_DUR_MIN }))
+          .filter(x => x.room > 0).sort((a, b) => b.room - a.room || a.i - b.i)[0];
+        if (!idx) break;
+        out[idx.i].duration += diff > 0 ? 1 : -1;
+        diff += diff > 0 ? -1 : 1;
+      }
+      return out;
+    };
+    /* 全局规划本地兜底：行号均分 + 时长 / 阶段均分，AI 失败也不中断流程 */
+    const fallbackPlan = () => allocateDurations(
+      partition(lines.length, n).map((r, i) => ({ no: i + 1, duration: 1, from: r.from, to: r.to, focus: '', stage: fallbackStage(i) })), tEff);
+    /* 校验 AI 规划：恰好 n 镜、行号顺序首尾相接恰好覆盖 [1..N] 一次；时长按占比缩放并二次归一到目标 */
     const normalizePlan = arr => {
       if (!Array.isArray(arr) || arr.length !== n) return null;
       const out = []; let expect = 1;
@@ -512,9 +537,18 @@ document.getElementById('btn-split').onclick = async (ev) => {
         expect = to + 1;
       }
       if (expect !== lines.length + 1) return null;
-      const sum = out.reduce((a, p) => a + p.duration, 0);
-      out.forEach(p => { p.duration = clampDur(p.duration / sum * tEff); });
-      return out;
+      /* 过程模式：stage 必须合法、顺序不回退、结尾成品、且三阶段全覆盖；否则按镜号均分修正（保留 AI 的行号 / 时长 / 重点） */
+      if (process) {
+        const keys = PRODUCT_STAGES.map(s => s.key), rank = s => keys.indexOf(s);
+        let bad = out.some(p => rank(p.stage) < 0) || out[out.length - 1].stage !== 'product';
+        for (let i = 1; i < out.length; i++) if (rank(out[i].stage) < rank(out[i - 1].stage)) bad = true;
+        if (n >= 3 && keys.some(k => !out.some(p => p.stage === k))) bad = true;
+        if (bad) {
+          out.forEach((p, i) => { p.stage = fallbackStage(i); });
+          Core.logError('AI分镜', '过程模式阶段标注不合法 / 顺序回退 / 三阶段未覆盖，已按镜号均分原材料→制作过程→成品', '');
+        }
+      }
+      return allocateDurations(out, tEff);
     };
     /* 阶段 A：全局规划（一次小请求；失败/结果非法本地均分兜底，不中断） */
     let plan = null;
@@ -649,7 +683,7 @@ document.getElementById('btn-split').onclick = async (ev) => {
       if (segs.length > segMax) { overSeg += segs.length - segMax; segs = Core.clampSegments(segs, doc); } // 防御：构造上已限段数，此处仅兜底
       let ids = process ? [] : idsFromDialogue([shotLines.join('\n')]);
       if (!process && !ids.length) ids = allIds.slice(); // 无说话人标注的旧格式：默认全部角色出镜
-      const stage = process ? (PRODUCT_STAGES.some(s => s.key === p.stage) ? p.stage : 'product') : ''; // 过程模式阶段非法时按成品兜底
+      const stage = process ? (PRODUCT_STAGES.some(s => s.key === p.stage) ? p.stage : fallbackStage(i)) : ''; // 过程模式阶段非法时按镜号均分兜底
       const shot = Core.newShot(i + 1, { duration: dur, characterIds: ids, stage, segments: segs });
       Core.normalizeSegmentTimes(shot); // 时间轴归一化到镜头时长（0 起连续覆盖）
       Core.syncShotFromSegments(shot); // 派生镜头层台词/画面供语速检查与摘要
@@ -657,12 +691,6 @@ document.getElementById('btn-split').onclick = async (ev) => {
       shotDone++;
       phase = 'AI 逐镜细化中… 已完成 ' + shotDone + '/' + plan.length; retryNote = ''; tick();
     });
-    /* 覆盖兜底校验：各段台词行数合计必须等于剧本行数（台词按行号构造，正常恒等；防意外截断/丢行） */
-    const covered = shots.reduce((a, s) => a + s.segments.reduce((x, g) => x + String(g.dialogue || '').split('\n').filter(Boolean).length, 0), 0);
-    if (covered !== lines.length) {
-      Core.logError('AI分镜', '台词覆盖校验不一致：剧本 ' + lines.length + ' 行，分镜合计 ' + covered + ' 行', '');
-      UI.toast('台词覆盖校验不一致（剧本 ' + lines.length + ' 行 / 分镜 ' + covered + ' 行），请核对分镜内容', 'error');
-    }
     /* 第二阶段：并发按「分镜段」逐段细化画面节拍（并发 AI_CONCURRENCY 段；一次调用只出一个段的 beats，一行一拍、每拍≤2 秒，输出极小不易截断）。
      * AI 已直接给 beats 时跳过；某段失败/截断则本地按段级字段生成 1–2 秒骨架，不中断整个拆分。 */
     let beatFallback = 0, beatDone = 0;
@@ -709,12 +737,12 @@ document.getElementById('btn-split').onclick = async (ev) => {
           const ki = beats.findIndex(b => b.key);
           beats.forEach((b, i) => { b.key = i === (ki < 0 ? 0 : ki); });
           g.beats = beats;
-          /* 段级台词是按行号取的权威原文：AI 拍级台词完整（可发音字数不少于原文）才采用按行汇总；
-           * 缺漏 / 拍数越界退回骨架只接位前几拍时，保留原文并本地按拍分配，杜绝静默丢台词；最后强制「一拍一说话人」 */
-          const aiDlg = beats.map(b => String(b.dialogue || '').trim()).filter(Boolean).join('\n');
-          if (aiDlg && Core.speechChars(aiDlg, doc) >= Core.speechChars(g.dialogue, doc)) Core.syncSegDialogue(g);
-          else Core.spreadDialogue(g.beats, g.dialogue);
+          /* 台词一律取段级权威原文（按剧本行号构造）：AI 逐拍只贡献画面字段 scene / shotSize / camera / key，
+           * 不再采纳 AI 的 dialogue —— 旧逻辑只比「可发音字数 ≥ 原文」，改写 / 扩写 / 重复台词都能蒙混过关并直接下发；
+           * 本地按说话人分拍 → 强制一拍一说话人 → 段级同步拍级汇总，段级与拍级口径统一不再分叉 */
+          Core.spreadDialogue(g.beats, g.dialogue);
           Core.sanitizeBeatSpeakers(g);
+          Core.syncSegDialogue(g);
           beatDone++;
         } catch (e) {
           if (e.cancelled) throw e; // 用户取消：中断整个拆分，不再逐段兜底
@@ -726,6 +754,19 @@ document.getElementById('btn-split').onclick = async (ev) => {
       });
     }
     shots.forEach(sh => Core.syncShotFromSegments(sh)); // 逐拍归属可能更新段台词，重新派生镜头层台词供语速检查
+    /* 最终覆盖校验：以实际下发的「拍级台词」为准，与剧本原文比对（两侧同样去说话人标注 / 舞台提示 / 标点 / 空白后逐字比），
+     * 放在 setShots 前才覆盖阶段 C 的全部台词改动；能抓出丢行 / 改写 / 重复 / 乱序，而不只是数行数 */
+    const plain = s => String(s || '')
+      .replace(/（[^）]*）|\([^)]*\)/g, '').replace(/[「」『』]/g, '')
+      .replace(/(^|[\s，。！？、；：,.!?;:\n])[\u4e00-\u9fa5A-Za-z·]{1,8}\s*[:：]/g, '$1')
+      .replace(/[\s，。！？、；：""''（）,.!?;:'"()\-—…·｜|]/g, '');
+    const coveredText = shots.reduce((a, s) => a + (s.segments || []).reduce(
+      (x, g) => x + Core.beatsOf(g).map(b => String(b.dialogue || '')).join('\n'), ''), '');
+    if (plain(coveredText) !== plain(lines.join('\n'))) {
+      const covered = coveredText.split('\n').filter(x => x.trim()).length;
+      Core.logError('AI分镜', '台词覆盖校验不一致：剧本 ' + lines.length + ' 行，实际下发 ' + covered + ' 行', '');
+      UI.toast('台词覆盖校验不一致（剧本 ' + lines.length + ' 行 / 实际下发 ' + covered + ' 行），请核对分镜内容或重新拆分', 'error');
+    }
     doc = Core.setShots(doc, shots);
     initOpen(); render(); UI.stepper(doc, 5);
     const beatTotal = shots.reduce((a, s) => a + s.segments.reduce((x, g) => x + Core.beatsOf(g).length, 0), 0);

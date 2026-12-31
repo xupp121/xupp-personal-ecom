@@ -1752,7 +1752,7 @@ ${compactReq}
       : '负面约束：禁止人物变脸、五官漂移、年龄/发型/服装变化' + (n > 1 ? '；禁止同镜多角色合并为同一张脸、变成双胞胎或互换角色形象' : '') + '；禁止肢体畸形、多余手指、动作瞬移断裂、穿模、物体无故消失；';
     const neg = negHead + '禁止背景闪烁、空间结构变化、道具位置无故改变、光线方向突变；禁止无意义镜头抖动、突然变焦、无目的环绕；' + (process ? '手部/工具与物体接触合理' : '人物与物体接触合理') + '，运动符合重力与惯性。音频负面约束：禁止' + VOICE_NEG + '。';
     const chars = Core.speechChars(shot.dialogue, doc);
-    const paceLine = chars ? `本镜台词共 ${chars} 字，按≤6字/秒含句读停顿至少需 ${(chars / 6).toFixed(1)} 秒，剩余时间完成动作与落幅，不为凑时长快放台词。` : '';
+    const paceLine = chars ? `本镜台词共 ${chars} 字，须在固定 ${shot.duration} 秒、按画面时间标记完整说完：台词原文与说话人不得删改、不跳句，语速可随情绪加快，动作与落幅安排在台词之外的时间，不让台词拖出本镜时长。` : '';
     const sidx = doc.shots.findIndex(x => x.id === shot.id);
     const prev = sidx > 0 ? doc.shots[sidx - 1] : null;
     const prevLine = prev ? '开场承接上一镜末态（位置/朝向/持物/动作阶段/持续声音），不重复已完成动作、不复位；' : '';
@@ -1815,7 +1815,7 @@ ${base}`;
     const chars = Core.speechChars(dlg, doc);
     const dur = (Number(g.end) || 0) - (Number(g.start) || 0);
     const lockLine = dlg
-      ? `台词原文与说话人不得增删改写；台词 ${chars} 字按≤6字/秒含停顿至少需 ${(chars / 6).toFixed(1)} 秒，本段 ${dur} 秒，动作与运镜安排在剩余时间内，不为凑时长快放。`
+      ? `台词原文与说话人不得增删改写；台词 ${chars} 字须在本段 ${dur} 秒内按拍点时间标记完整说完，语速可随情绪加快，动作与运镜安排在台词之外的时间，不让台词拖出段时间轴。`
       : `本段无口播，动作与运镜在 ${dur} 秒内完成，节奏稳。`;
     const beats = Core.beatsOf(g);
     const beatLineReq = `本段已拆成 ${beats.length} 个画面节拍（${beats.map(b => b.start + '–' + b.end + '秒').join('、')}），必须逐拍保留「· x–y秒：」时间标记、画面描述、该拍台词、景别、机位/运镜与光影，逐拍细化动作起点→过程→落幅与拍间承接；严禁把多个节拍合并成一句整段画面描述。`;
