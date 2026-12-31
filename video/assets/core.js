@@ -125,6 +125,7 @@ const DEFAULT_PREFS = {
   imgProfiles: [], activeImgProfile: '',
   videoProfiles: [],
   aiProfiles: [], activeAiProfile: '',
+  shotAiProfiles: [], activeShotAiProfile: '',
   styles: [], videoModels: [], voices: [], characters: []
 };
 /* 每次返回全新默认对象：避免浅拷贝共享数组被 save* 方法原地 push 污染（否则清空数据后会残留幽灵配置） */
@@ -925,6 +926,34 @@ const Core = {
     this.savePrefs(p);
   },
 
+  /* ---------- 分镜 AI 配置管理（第五步分镜排版专用；未启用任何配置时跟随脚本生成的生效配置） ---------- */
+  shotAiProfiles() { return this.prefs().shotAiProfiles || []; },
+  activeShotProfile() {
+    const p = this.prefs();
+    return (p.shotAiProfiles || []).find(x => x.id === p.activeShotAiProfile) || null;
+  },
+  /* 分镜实际使用的配置：分镜专用优先，未配置/未启用时回退脚本生成配置 */
+  shotProfile() { return this.activeShotProfile() || this.activeProfile(); },
+  saveShotProfile(profile) {
+    const p = this.prefs();
+    if (!p.shotAiProfiles) p.shotAiProfiles = [];
+    const idx = p.shotAiProfiles.findIndex(x => x.id === profile.id);
+    if (idx >= 0) p.shotAiProfiles[idx] = profile; else p.shotAiProfiles.push(profile);
+    if (!p.activeShotAiProfile) p.activeShotAiProfile = profile.id;
+    this.savePrefs(p);
+  },
+  deleteShotProfile(id) {
+    const p = this.prefs();
+    p.shotAiProfiles = (p.shotAiProfiles || []).filter(x => x.id !== id);
+    if (p.activeShotAiProfile === id) p.activeShotAiProfile = p.shotAiProfiles.length ? p.shotAiProfiles[0].id : '';
+    this.savePrefs(p);
+  },
+  activateShotProfile(id) {
+    const p = this.prefs();
+    p.activeShotAiProfile = id;
+    this.savePrefs(p);
+  },
+
   /* ---------- 图片配置管理 ---------- */
   imgProfiles() { return this.prefs().imgProfiles || []; },
   activeImgProfile() {
@@ -1427,6 +1456,12 @@ const Core = {
       if (m && !/^(旁白|主播|解说|画外音)$/.test(m[1]) && !seen.has(m[1])) { seen.add(m[1]); out.push(m[1]); }
     });
     return out;
+  },
+  /* 剧本正文行号视图（逐行 trim、去空行）：行号是台词的全局唯一坐标。
+   * 第五步「全局规划→逐镜细化」两阶段拆分只让 AI 输出行号区间，台词由系统按行号从原文取，
+   * 构造上保证全文覆盖不重不漏、节奏全局一致。 */
+  scriptLines(doc) {
+    return String((doc && doc.script && doc.script.text) || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
   },
   /* 剧本人物一致性体检（生成/保存后即时提醒，不拦截）：
    * ① 相邻台词行同一说话人 / 连续独白段；② 台词说话人与附录 characters 互相缺漏；

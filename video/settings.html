@@ -30,7 +30,7 @@
   </div>
   <div id="panel-services" class="space-y-4" data-name="panel-services">
     <section class="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm sm:p-6" data-name="ai-card">
-      <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="ai-card-title"><i data-lucide="sparkles" class="h-4 w-4 text-violet-600" data-name="ai-title-icon"></i>脚本生成</h2>
+      <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="ai-card-title"><i data-lucide="sparkles" class="h-4 w-4 text-violet-600" data-name="ai-title-icon"></i>文案模型</h2>
       <p class="mb-4 text-xs text-slate-400" data-name="ai-card-sub">项目文案生成配置。</p>
       <div id="ai-profile-list" class="mb-4 grid grid-cols-[minmax(0,1fr)] gap-2" data-name="ai-profile-list"></div>
       <button id="btn-add-profile" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-violet-400 hover:text-violet-600" data-name="add-profile-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-profile-icon"></i>添加配置</button>
@@ -50,8 +50,29 @@
         </div>
       </div>
     </section>
+    <section class="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm sm:p-6" data-name="shot-ai-card">
+      <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="shot-ai-card-title"><i data-lucide="clapperboard" class="h-4 w-4 text-amber-600" data-name="shot-ai-title-icon"></i>分镜模型</h2>
+      <p class="mb-4 text-xs text-slate-400" data-name="shot-ai-card-sub">项目分镜排版配置。未启用时跟随文案模型。</p>
+      <div id="shot-ai-profile-list" class="mb-4 grid grid-cols-[minmax(0,1fr)] gap-2" data-name="shot-ai-profile-list"></div>
+      <button id="btn-add-shot-profile" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-amber-400 hover:text-amber-600" data-name="add-shot-profile-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-shot-profile-icon"></i>添加配置</button>
+      <div id="shot-ai-profile-form" class="mt-4 hidden min-w-0 rounded-xl border border-amber-200 bg-amber-50 p-4" data-name="shot-ai-profile-form">
+        <h3 class="mb-3 text-xs font-bold text-amber-700" data-name="shot-form-title">新建 / 编辑配置</h3>
+        <div class="grid gap-3 sm:grid-cols-2" data-name="shot-form-fields">
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">厂商名称 *</span><input id="spf-name" type="text" placeholder="如：某某厂商" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-amber-400 focus:outline-none"></label>
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">模型 ID *</span><input id="spf-model" type="text" placeholder="deepseek-v4-pro" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-amber-400 focus:outline-none"></label>
+          <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">请求地址 *</span><input id="spf-baseUrl" type="text" placeholder="完整 URL，如 https://api.xxx.com/v1/chat/completions" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-amber-400 focus:outline-none"><span class="mt-1 block text-[11px] leading-4 text-slate-400" data-name="spf-baseurl-hint">OpenAI 兼容 chat/completions 格式，不支持 /v1/responses。中转站不允许浏览器直连（报 Failed to fetch）时，改填自己的 Worker 中转地址 …/api/ai/chat；上游由下方「中转上游地址」或 Worker 的 AI_UPSTREAM 变量指定，两者均空会报「未配置上游地址」</span></label>
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">API Key *</span><input id="spf-apiKey" type="password" autocomplete="new-password" placeholder="sk-..." class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-amber-400 focus:outline-none"></label>
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">Access Token（中转代理用，可选）</span><input id="spf-accessToken" type="text" placeholder="直连公网 API 请留空" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-amber-400 focus:outline-none"><span class="mt-1 block text-[11px] leading-4 text-slate-400" data-name="spf-token-hint">走 Worker / 本地代理中转时填对应访问口令（Worker 中转 = 云端存储的访问口令）；直连公网 API 请留空，填写会附加 X-Access-Token 请求头，可能被对方跨域白名单拦截</span></label>
+          <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">中转上游地址（仅走 Worker / 本地代理中转时生效）</span><input id="spf-upstream" type="text" placeholder="如 https://api.xxx.com/v1/chat/completions；留空 = 用 AI_UPSTREAM 变量，两者均空报错" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-amber-400 focus:outline-none"><span class="mt-1 block text-[11px] leading-4 text-slate-400" data-name="spf-upstream-hint">走中转必须指定上游：在此填供应商完整 https chat/completions 地址，或在 Worker 设置中配置变量 AI_UPSTREAM（本字段优先）。无内置默认上游，两者均空会报「未配置上游地址」。API Key 需填该供应商的 Key；直连公网 API 时此字段不生效</span></label>
+        </div>
+        <div class="mt-3 flex gap-2">
+          <button id="spf-save" type="button" class="rounded-lg bg-amber-600 px-4 py-2 text-xs font-medium text-white hover:bg-amber-700">保存配置</button>
+          <button id="spf-cancel" type="button" class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600 hover:border-slate-300">取消</button>
+        </div>
+      </div>
+    </section>
     <section class="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm sm:p-6" data-name="img-card">
-      <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="img-card-title"><i data-lucide="image" class="h-4 w-4 text-sky-600" data-name="img-title-icon"></i>图片生成</h2>
+      <h2 class="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="img-card-title"><i data-lucide="image" class="h-4 w-4 text-sky-600" data-name="img-title-icon"></i>图片模型</h2>
       <p class="mb-4 text-xs text-slate-400" data-name="img-card-sub">项目图生成配置。</p>
       <div id="img-profile-list" class="mb-4 grid grid-cols-[minmax(0,1fr)] gap-2" data-name="img-profile-list"></div>
       <button id="btn-add-img" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 hover:border-sky-400 hover:text-sky-600" data-name="add-img-btn"><i data-lucide="plus" class="h-4 w-4" data-name="add-img-icon"></i>添加图片配置</button>
@@ -387,7 +408,7 @@
 <script src="assets/ui.js"></script>
 <script data-name="page-logic">
 function fill() {
-  renderImgProfiles(); renderProfiles(); renderStyles(); renderModels(); renderVoices(); renderCharacters(); renderErrLogs(); renderCloud();
+  renderImgProfiles(); renderProfiles(); renderShotProfiles(); renderStyles(); renderModels(); renderVoices(); renderCharacters(); renderErrLogs(); renderCloud();
   updateBadges();
 }
 
@@ -1452,6 +1473,37 @@ document.getElementById('pf-save').onclick = () => {
   if (editingId) clearTestStatus(editingId); // 配置已修改，旧测试结果作废
   Core.saveProfile({ id: editingId || Core.uid('ai'), name, baseUrl, apiKey, model, accessToken, upstream });
   document.getElementById('ai-profile-form').classList.add('hidden'); editingId = null; fill(); UI.toast('AI 配置已保存', 'success');
+};
+
+/* ========== 分镜 AI 配置（第五步分镜排版专用；未启用时跟随脚本生成） ========== */
+function renderShotProfiles() {
+  renderList('shot-ai-profile-list', Core.shotAiProfiles(), Core.prefs().activeShotAiProfile, {
+    subFn: p => p.baseUrl + ' · ' + p.model,
+    activeClass: 'border-amber-300 bg-amber-50', badgeClass: 'bg-amber-600', activateClass: 'border-amber-200 text-amber-600 hover:bg-amber-100',
+    activateFn: id => Core.activateShotProfile(id), deleteFn: id => Core.deleteShotProfile(id),
+    editFn: id => openShotForm(id),
+    testFn: p => API.testProfile(p)
+  });
+}
+let shotEditingId = null;
+function openShotForm(id) {
+  shotEditingId = id || null;
+  document.getElementById('shot-ai-profile-form').classList.remove('hidden');
+  if (id) { const p = Core.shotAiProfiles().find(x => x.id === id); if (p) { document.getElementById('spf-name').value = p.name; document.getElementById('spf-baseUrl').value = p.baseUrl; document.getElementById('spf-apiKey').value = p.apiKey; document.getElementById('spf-model').value = p.model; document.getElementById('spf-accessToken').value = p.accessToken || ''; document.getElementById('spf-upstream').value = p.upstream || ''; } }
+  else { ['spf-name','spf-baseUrl','spf-apiKey','spf-model','spf-accessToken','spf-upstream'].forEach(i => document.getElementById(i).value = ''); }
+}
+document.getElementById('btn-add-shot-profile').onclick = () => openShotForm(null);
+document.getElementById('spf-cancel').onclick = () => { document.getElementById('shot-ai-profile-form').classList.add('hidden'); shotEditingId = null; };
+document.getElementById('spf-save').onclick = () => {
+  const name = document.getElementById('spf-name').value.trim(), baseUrl = document.getElementById('spf-baseUrl').value.trim(), apiKey = document.getElementById('spf-apiKey').value.trim(), model = document.getElementById('spf-model').value.trim(), accessToken = document.getElementById('spf-accessToken').value.trim(), upstream = document.getElementById('spf-upstream').value.trim();
+  if (!name || !baseUrl || !apiKey || !model) { UI.toast('厂商名称、URL、Key、模型必填', 'error'); return; }
+  if (upstream) {
+    if (!/^https:\/\//.test(upstream)) { UI.toast('中转上游地址必须是 https 完整 URL（如 https://api.xxx.com/v1/chat/completions）', 'error'); return; }
+    if (/\/responses\/?$/.test(upstream)) { UI.toast('中转上游地址不支持 /responses 端点，请填该供应商的 …/v1/chat/completions 地址', 'error'); return; }
+  }
+  if (shotEditingId) clearTestStatus(shotEditingId); // 配置已修改，旧测试结果作废
+  Core.saveShotProfile({ id: shotEditingId || Core.uid('shotai'), name, baseUrl, apiKey, model, accessToken, upstream });
+  document.getElementById('shot-ai-profile-form').classList.add('hidden'); shotEditingId = null; fill(); UI.toast('分镜配置已保存', 'success');
 };
 
 /* ========== 视觉风格（名称 + 明细提示词） ========== */

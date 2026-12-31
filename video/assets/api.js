@@ -640,7 +640,7 @@ const API = {
 
   /* ---------- AI 脚本（OpenAI 兼容） ---------- */
   async aiChat(messages, opts) {
-    const profile = Core.activeProfile();
+    const profile = (opts && opts.profile) || Core.activeProfile(); // 页面可指定专用配置（如分镜模型），未指定走脚本生成生效配置
     if (!profile) throw new Error('请先在设置页添加并启用一个 AI 配置');
     if (!profile.model) throw new Error('当前配置未填写模型 ID');
     if (!profile.apiKey) throw new Error('当前配置未填写 API Key');
@@ -1145,6 +1145,58 @@ ${process ? '' : CAST_CONSISTENCY_REQ}
 只输出 JSON 对象，格式 {"problems":[{"issue":"问题","reason":"原因","suggestion":"优化建议"}],"optimizedScript":"优化后的完整剧本正文","changes":["原版与优化版的主要差异"],"majorChanges":["重大剧情修改（无则空数组）"],"opinion":"导演最终审核意见"}，${JSON_SAFE}不要其他文字。
 原剧本：\n${doc.script.text}`;
   },
+  /* 第五步分镜·阶段一全局规划：只定每个镜头的「台词行号区间 + 时长 + 叙事重点」，不生成台词与画面。
+   * 台词由系统按行号从剧本原文取，AI 无法改写/漏句/重复，构造上保证全文覆盖、节奏全局一致；
+   * 输出仅 n 个小对象，重推理模型也不会耗尽输出预算。 */
+  planPrompt(doc, opts) {
+    const process = Core.isProcess(doc);
+    const knowledge = Core.isKnowledge(doc);
+    const lines = opts.lines, n = opts.n, t = opts.t;
+    const b = doc.basics;
+    const stageReq = process ? ',"stage":"material|process|product"' : '';
+    const stageRule = process ? '\n5. 本视频为过程展示模式（无人出镜，允许手部操作特写）：每镜必须给 stage（material=原材料 / process=制作过程 / product=成品展示），镜头顺序覆盖原材料→制作过程→成品全流程，结尾必须是成品展示。' : '';
+    return `你现在是一名资深影视导演。请把下面这个${knowledge ? '科普' : '带货'}短视频剧本全局规划成 ${n} 个「镜头」（每个镜头=一次视频生成产出的连续片段）。本步只做全局规划：给每个镜头分配它覆盖的台词行号区间、时长与叙事重点，【不要输出任何台词文本或画面描述】——台词由系统按行号从剧本原文取，画面由后续步骤逐镜细化。
+【基本信息】总时长约 ${t} 秒；画幅 ${b.ratio}；视觉风格 ${Core.stylePrompt(b.style)}；${knowledge ? '主题 ' + (b.topic || '待定') : '产品 ' + (b.productName || (doc.product && doc.product.name) || '待定')}。
+【硬规则】
+1. 恰好输出 ${n} 个对象（no 从 1 到 ${n} 递增）。剧本共 ${lines.length} 行台词（行号 1–${lines.length}），每个镜头用 from/to 给出它覆盖的闭区间行号，每镜至少 1 行。
+2. 行号必须顺序首尾相接、恰好覆盖每一行一次：第 1 镜 from=1，其后每镜 from=上一镜 to+1，最后一镜 to=${lines.length}；不得跳行、重复或乱序。
+3. duration 为整数秒，单镜 ${Core.SHOT_DUR_MIN}–${Core.SHOT_DUR_MAX} 秒，各镜 duration 之和接近 ${t} 秒；按剧情轻重与台词字数分配（开场钩子镜短促有力，冲突/反转/卖点长段可更长），不要机械均分。
+4. focus 为该镜叙事重点（≤20 字，如「开场质疑制造冲突」「现场验证反转」），供后续逐镜细化作导演意图。${stageRule}
+只输出 JSON 数组，格式 [{"no":1,"duration":12,"from":1,"to":5,"focus":"叙事重点"${stageReq}}]，${JSON_SAFE}不要其他文字。
+【剧本（带行号）】\n${lines.map((l, i) => (i + 1) + '. ' + l).join('\n')}`;
+  },
+  /* 第五步分镜·阶段二逐镜细化：只把本镜分到的台词行拆成分镜段并给导演字段，不输出台词。
+   * 台词同样由系统按「本镜行号区间」从原文取；每次调用只处理一个镜头，输出小不易截断；
+   * prevTail/nextHead 注入相邻镜头的边界行，保证切点不切在半句台词或未完成动作中段。 */
+  shotSegmentsPrompt(doc, shot, opts) {
+    const process = Core.isProcess(doc);
+    const knowledge = Core.isKnowledge(doc);
+    const lines = opts.lines;
+    const k = lines.length;
+    const maxSegs = Math.max(1, Math.min(opts.segMax, k, Math.round(Number(shot.duration) || 1)));
+    const sceneDesc = process ? '画面描述（工艺动作/手部操作/动作起点与过程/前中背景与道具，无人出镜）' : '画面描述（人物位置/动作起点与过程/表情/前中背景与道具）';
+    const bridge = [];
+    if (opts.prevTail) bridge.push('上一镜最后一句（本镜开场须承接其末态，不重复起手）：' + opts.prevTail);
+    if (opts.nextHead) bridge.push('下一镜第一句（本镜落幅须为其铺垫，不切在半句/未完成动作中段）：' + opts.nextHead);
+    /* 剧本设定附录（场景/音效/结尾设计）作导演参考；台词与剧情事实仍以台词行为准，不得据此新增台词 */
+    const brief = doc.script && doc.script.brief;
+    const briefParts = [];
+    if (brief) {
+      if (Array.isArray(brief.scenes) && brief.scenes.length) briefParts.push('场景设定：' + brief.scenes.join('；'));
+      if (Array.isArray(brief.sound) && brief.sound.length) briefParts.push('音效氛围参考：' + brief.sound.join('；'));
+      if (brief.endingHook && !opts.nextHead) briefParts.push('结尾设计（落实到本镜落幅）：' + brief.endingHook);
+    }
+    return `你是分镜师。镜头 ${shot.id}（时长 ${shot.duration} 秒${opts.focus ? '，叙事重点：' + opts.focus : ''}）负责全片中的以下 ${k} 句台词，请把它按叙事节拍拆成分镜编排段并给出导演字段。【不要输出任何台词文本】——台词由系统按行号原文填入，你只决定每段覆盖哪些行。
+【硬规则】
+1. 输出 1–${maxSegs} 段（项目上限每镜 ${opts.segMax} 段，内容简单可 1 段）。每段用 from/to 给出本镜行号（1–${k}）的闭区间，每段至少 1 行；各段顺序首尾相接、恰好覆盖每一行一次（首段 from=1，末段 to=${k}）。
+2. 不要输出 start/end 与 dialogue：段时长由系统按台词字数占比自动铺（共 ${shot.duration} 秒），台词由系统按行号原文填入。
+3. 每段字段严格控字：scene ≤ 48 字（${sceneDesc}）、shotSize 用「中文全名（缩写）」、camera ≤ 40 字（机位与运镜：中文名称（英文）+起幅→路径→落幅）、lighting ≤ 22 字（真实光源/方向/色温/硬柔，灯位随场景固定）、transition ≤ 22 字（上一段末态→本段开场的承接与切点）、emotion 从 愤怒/哭泣委屈/惊恐慌张/冷笑不屑/疲惫绝望/激昂热血 中选 1 个最贴合的（平静给空字符串）、ambient ≤ 18 字（贴合场景的环境音，可空）。
+4. 每段要有叙事目的：先定观众此刻要看懂什么再选景别机位，不按说话人逐句正反打；重要情绪给特写；固定与运动并重；复杂动作用同段内连续动作序列表达；段间用镜头内运镜/人物调度/焦点转移衔接，除非场景转换必要不硬切。${process ? '无人出镜（允许手部操作特写，禁止完整人脸）。' : ''}
+${bridge.length ? '【首尾承接】\n' + bridge.join('\n') + '\n' : ''}${briefParts.length ? '【剧本设定附录（导演参考，不得新增台词或改变事实）】\n' + briefParts.join('\n') + '\n' : ''}${CINE_TERMS}
+视觉风格：${Core.stylePrompt(doc.basics.style)}；画幅 ${doc.basics.ratio}${knowledge ? '；科普主体画面须与讲解内容一致' : ''}。
+只输出 JSON 数组，格式 [{"from":1,"to":2,"scene":"画面描述","shotSize":"中景（MS）","camera":"机位与运镜","lighting":"光影","transition":"承接","emotion":"","ambient":""}]，${JSON_SAFE}不要其他文字。
+【本镜台词（带行号）】\n${lines.map((l, i) => (i + 1) + '. ' + l).join('\n')}`;
+  },
   /* 模块四：电影级导演分镜生成（导演 / 摄影指导 / 分镜师 skill）
    * 景别 / 机位运镜 / 光影 / 转场存入镜头导演字段，向第六步提示词与导出清单传递 */
   splitPrompt(doc, opts) {
@@ -1209,19 +1261,22 @@ ${charReq}${appendixReq}
 ${compactReq}
 只输出 JSON 数组，格式 [{"duration":镜头总秒数,"characters":["出场角色名"]${stageField},"segments":[{"start":0,"end":10,"dialogue":"口播台词","scene":"${sceneDesc}","shotSize":"景别中文全名（英文缩写），如：中景（MS）","camera":"机位与运镜：中文名称（英文）+起幅→路径→落幅","lighting":"光影（真实光源/方向/色温/硬柔，灯位固定；须与场景室内/户外一致，户外用日光/天光/树影，严禁窗光/室内灯）","transition":"上一段末态→本段开场的承接与切点","emotion":"台词情绪","ambient":"环境音描述"}]}]，不要其他文字。剧本：\n${doc.script.text}`;
   },
-  /* 两阶段拆分的第二阶段：单镜头逐段生成 1–2 秒画面节拍（输出画面/景别/机位运镜/关键帧/该拍台词；
-   * 台词按拍归属，段级 dialogue 为各拍汇总；start/end 由 Core.splitBeats 按 1–2 秒自动分配，显著降低单次输出 token 与推理负担） */
-  beatsPrompt(doc, shot) {
-    const segs = (shot && Array.isArray(shot.segments) ? shot.segments : []).filter(g => g);
-    const list = segs.map(g => ({ id: g.id, start: g.start, end: g.end, dialogue: String(g.dialogue || '').trim(), scene: String(g.scene || '').trim(), shotSize: String(g.shotSize || '').trim(), camera: String(g.camera || '').trim(), lighting: String(g.lighting || '').trim() }));
-    return `你是分镜师。请把镜头 ${shot.id}（${shot.duration} 秒）的每段分镜编排细化为 1–2 秒一拍的画面节拍。
+  /* 两阶段拆分的第二阶段：按「分镜段」逐段生成画面节拍（一次调用只细化一个段，一行 = 一个画面节拍，输出极小不易截断）。
+   * 每拍 1–2 秒、不能超过 2 秒；拍数由该段内容节奏决定（不再按段时长套固定公式）；
+   * 台词按拍归属，段级 dialogue 为各拍汇总；start/end 由系统按 1–2 秒自动铺（Core.retimeBeats）。 */
+  beatsPrompt(doc, shot, seg) {
+    const g = seg || (shot && Array.isArray(shot.segments) ? shot.segments[0] : null) || {};
+    const span = Math.max(1, (Number(g.end) || 0) - (Number(g.start) || 0));
+    const minN = Math.max(1, Math.ceil(span / Core.BEAT_DUR_MAX));
+    const info = { id: g.id, start: g.start, end: g.end, dialogue: String(g.dialogue || '').trim(), scene: String(g.scene || '').trim(), shotSize: String(g.shotSize || '').trim(), camera: String(g.camera || '').trim(), lighting: String(g.lighting || '').trim() };
+    return `你是分镜师。请把镜头 ${shot.id} 的分镜段 ${g.id}（${g.start}–${g.end} 秒，共 ${span} 秒）细化为画面节拍。
 【硬规则】
-1. 每段 beats 拍数按段时长定：2 秒 1 拍、3 秒 2 拍（2+1）、4 秒 2 拍、5 秒 3 拍（2+2+1）、7 秒 4 拍（2+2+2+1），以此类推，每拍 1–2 秒；说话人切换需要更多拍时可增加拍数（每拍仍 1–2 秒、总时长不变，优先 2 秒、必要时 1 秒）；只需按顺序列出各拍，不要输出 start/end（系统自动分配 1–2 秒时间轴）。
+1. 按本段内容节奏拆分画面节拍：一行代表一个画面节拍，每拍 1–2 秒、【不能超过 2 秒】；各拍首尾相接铺满整段 ${span} 秒，不留缝不重叠。拍数由本段的动作变化/台词推进/说话人切换决定：最少 ${minN} 拍、最多 ${span} 拍（每拍≥1 秒）；说话人切换必须另起新拍（换人即换拍，宁可拆成 1 秒也不混人）。只需按顺序列出各拍，不要输出 start/end（系统自动按 1–2 秒铺时间轴）。
 2. 每拍画面字段写 4 项：scene（该 1–2 秒的具体画面：主体动作起点→过程→落点，≤30 字，禁止笼统复述整段）、shotSize（景别中文全名+英文缩写，如：特写（CU））、camera（机位与运镜：中文名称（英文）+起幅→路径→落幅，固定镜头写观察对象与目的，≤25 字）、key（该段选 1 拍标 true 作为第七步分镜图定格关键帧，其余 false）。
 3. 台词按拍归属（dialogue 字段）：【一拍仅一位说话人】同一拍 dialogue 严禁出现两位说话人的台词，说话人切换必须另起新拍（换人即换拍），宁可把拍拆成 1 秒也不混人。把段级台词按时间顺序分配到各拍——该拍时间窗内要说的话写进该拍 dialogue，说话人标注「角色名：」原样保留；一句台词跨多拍时按说话进度拆到各拍，每拍开头都带上该说话人标注；无台词的拍 dialogue 给空字符串 ""。整段台词必须全部分配完，不重复、不遗漏、不改写；旁白同样按拍归属，旁白与角色台词也不得同拍。光影沿用段级，无需每拍重复写。
 4. 拍间动作/视线/机位/道具位置连续承接，不硬切、不复位起手；景别机位按叙事有动机地变化，不整段一个景别到底，也不为凑技法每拍乱换。
-5. 只输出 JSON 数组，格式 [{"segId":"G01","beats":[{"scene":"该拍画面","shotSize":"特写（CU）","camera":"机位与运镜","key":true,"dialogue":"该拍台词（无则空字符串）"}]}]，不要其他文字。
-镜头段信息：\n${JSON.stringify(list)}`;
+5. 只输出 JSON 数组，每个元素代表一个画面节拍、独占一行，格式 [{"scene":"该拍画面","shotSize":"特写（CU）","camera":"机位与运镜","key":true,"dialogue":"该拍台词（无则空字符串）"}]，不要其他文字。
+分镜段信息：\n${JSON.stringify(info)}`;
   },
   characterPrompt(doc, char, hasRefs) {
     const c = char || (doc.characters && doc.characters[0]) || doc.character;

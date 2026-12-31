@@ -426,46 +426,64 @@ document.getElementById('btn-split').onclick = async (ev) => {
     cancelBtn.textContent = '取消';
     cancelBtn.onclick = () => { splitCtrl.abort(); cancelBtn.disabled = true; cancelBtn.textContent = '取消中…'; };
     btn.insertAdjacentElement('afterend', cancelBtn);
-    const chatOpts = extra => Object.assign({ signal: splitCtrl.signal, onStatus: s => { retryNote = s; tick(); } }, extra);
+    const chatOpts = extra => Object.assign({ signal: splitCtrl.signal, onStatus: s => { retryNote = s; tick(); }, profile: Core.shotProfile() }, extra); // 分镜排版走「分镜模型」专用配置，未配置时跟随脚本生成
     tick();
-    /* 两阶段拆分：① 分批出镜头+分镜编排段（每批 ≤2 镜且常规 ≤10 段，显式申请 max_tokens，彻底避开上游输出上限截断）；
-     * ② 再逐镜生成段内 1–2 秒逐拍画面节拍，每镜一次小请求，保证逐拍具体描述不丢。 */
+    /* 两阶段拆分（先全局规划、再逐镜细化）：① AI 一次性全局规划，只定每镜「台词行号区间 + 时长 + 叙事重点」；
+     * ② 逐镜把本镜台词行拆成分镜编排段（只给导演字段）。台词一律由系统按行号从剧本原文取，AI 不生成台词，
+     * 构造上保证全文覆盖不重不漏、节奏全局一致；每次输出都小，重推理模型不易耗尽/截断；
+     * ③ 最后逐段生成段内 1–2 秒逐拍画面节拍（下方第二阶段）。 */
     const n = Core.clamp(Math.round(Number(doc.basics.shotCount) || Core.shotCountRange().def), Core.shotCountRange().min, Core.shotCountRange().max);
     const segMax = Core.segMax(doc);
-    const perBatch = Math.max(1, Math.min(2, Math.floor(10 / segMax))); // 常规每批 2 镜；段上限调高时每批 1 镜
-    const durEach = Math.max(Core.SHOT_DUR_MIN, Math.round((Number(doc.basics.durationTarget) || 30) / n));
-    const batches = [];
-    for (let i = 0; i < n; i += perBatch) {
-      batches.push(Array.from({ length: Math.min(perBatch, n - i) }, (_, k) => ({ no: i + k + 1, dur: durEach })));
-    }
-    const arr = [];
-    for (let bi = 0; bi < batches.length; bi++) {
-      const b = batches[bi];
-      const stage1Tokens = Math.min(8192, 400 + b.length * segMax * 290);
-      phase = 'AI 分镜设计中… 第 ' + (bi + 1) + '/' + batches.length + ' 批'; retryNote = ''; tick();
-      Core.setAction('AI 分镜设计 第' + (bi + 1) + '/' + batches.length + '批');
-      const text = await API.aiChat([{ role: 'user', content: API.splitPrompt(doc, { batch: b }) }], chatOpts({ maxTokens: stage1Tokens }));
-      const part = API.extractJSON(text);
-      if (!Array.isArray(part) || !part.length) throw new Error('第 ' + (bi + 1) + ' 批未返回有效分镜数组');
-      arr.push(...part);
-    }
-    if (!arr.length) throw new Error('AI 未返回有效分镜数组');
-    const nameToId = {}; (doc.characters || []).forEach(c => { if (c.name) nameToId[c.name] = c.id; });
-    /* AI 返回的角色名容错：先精确（忽略空格/大小写），再仅「库内名包含输入」的唯一匹配；
-     * 禁止反向包含，避免「妈妈」被库内短名或「妈妈的朋友」劫持导致少一个角色 */
-    const normName = nm => String(nm || '').replace(/\s+/g, '').toLowerCase();
-    const matchCharId = nm => {
-      const s = normName(nm);
-      if (!s) return '';
-      const chars = doc.characters || [];
-      const exact = chars.find(c => normName(c.name) === s);
-      if (exact) return exact.id;
-      const hits = chars.filter(c => { const x = normName(c.name); return x && x.includes(s); });
-      return hits.length === 1 ? hits[0].id : '';
+    const t = Number(doc.basics.durationTarget) || 30;
+    const lines = Core.scriptLines(doc);
+    const process = Core.isProcess(doc);
+    const clampDur = d => Core.clamp(Math.round(Number(d) || 0), Core.SHOT_DUR_MIN, Core.SHOT_DUR_MAX);
+    /* 把 [1..N] 均分成 cnt 个连续闭区间（前 rem 组 +1）；N<cnt 时尾部允许空区间（from>to） */
+    const partition = (N, cnt) => {
+      const base = Math.floor(N / cnt), rem = N % cnt;
+      const out = []; let cur = 0;
+      for (let i = 0; i < cnt; i++) { const sz = base + (i < rem ? 1 : 0); out.push({ from: cur + 1, to: cur + sz }); cur += sz; }
+      return out;
     };
+    /* 全局规划本地兜底：行号均分 + 时长均分，AI 失败也不中断流程 */
+    const fallbackPlan = () => partition(lines.length, n).map((r, i) => ({ no: i + 1, duration: clampDur(t / n), from: r.from, to: r.to, focus: '', stage: process ? 'product' : '' }));
+    /* 校验 AI 规划：恰好 n 镜、行号顺序首尾相接恰好覆盖 [1..N] 一次；时长按占比缩放到总时长 t 再钳制 */
+    const normalizePlan = arr => {
+      if (!Array.isArray(arr) || arr.length !== n) return null;
+      const out = []; let expect = 1;
+      for (let i = 0; i < n; i++) {
+        const x = arr[i] || {};
+        const from = Math.round(Number(x.from)), to = Math.round(Number(x.to));
+        if (!Number.isFinite(from) || !Number.isFinite(to) || from !== expect || to < from || to > lines.length) return null;
+        out.push({ no: i + 1, duration: Math.max(1, Number(x.duration) || 1), from, to, focus: String(x.focus || '').trim(), stage: String(x.stage || '').trim() });
+        expect = to + 1;
+      }
+      if (expect !== lines.length + 1) return null;
+      const sum = out.reduce((a, p) => a + p.duration, 0);
+      out.forEach(p => { p.duration = clampDur(p.duration / sum * t); });
+      return out;
+    };
+    /* 阶段 A：全局规划（一次小请求；失败/结果非法本地均分兜底，不中断） */
+    let plan = null;
+    if (lines.length >= n) {
+      phase = 'AI 全局规划中…'; retryNote = ''; tick();
+      Core.setAction('AI 全局规划');
+      try {
+        const raw = await API.aiChat([{ role: 'user', content: API.planPrompt(doc, { lines, n, t }) }], chatOpts({ maxTokens: Math.min(4096, 400 + n * 90) }));
+        plan = normalizePlan(API.extractJSON(raw));
+        if (!plan) Core.logError('AI分镜', '全局规划结果非法（镜头数/行号覆盖不符），已按本地均分兜底', '');
+      } catch (e) {
+        if (e.cancelled) throw e; // 用户取消：中断整个拆分
+        Core.logError('AI分镜', '全局规划失败，已按本地均分兜底', e.message);
+      }
+    } else {
+      UI.toast('剧本台词仅 ' + lines.length + ' 行，少于目标镜头数 ' + n + '，多余镜头按空镜处理', 'error');
+    }
+    if (!plan) plan = fallbackPlan();
+    const nameToId = {}; (doc.characters || []).forEach(c => { if (c.name) nameToId[c.name] = c.id; });
     const allIds = (doc.characters || []).map(c => c.id);
-    /* 台词里出现「角色名：」时把对应角色补进出场清单：AI 常只填第一位说话人，
-     * 导致第二位角色没进 shotCast，分镜图与视频提示词都只画一个人 */
+    /* 台词里出现「角色名：」时把对应角色补进出场清单（台词标注是归属的唯一事实来源），
+     * 保证多说话人镜头的分镜图与视频提示词画全人物 */
     const idsFromDialogue = texts => {
       const out = [];
       texts.forEach(t => (Core.parseDialogue(doc, t) || []).forEach(p => {
@@ -473,104 +491,147 @@ document.getElementById('btn-split').onclick = async (ev) => {
       }));
       return out;
     };
-    const process = Core.isProcess(doc);
-    let overSeg = 0; // AI 返回的超额段数（超过项目配置的每镜上限被截断）
-    let aiHadBeats = false; // 第一阶段是否已直接输出 beats（兼容不遵守精简要求的模型）
-    const shots = arr.slice(0, 20).map((x, i) => {
-      let ids = process ? [] : (Array.isArray(x.characters) ? x.characters : []).map(matchCharId).filter(Boolean);
-      if (!process) {
-        const segTexts = [String(x.dialogue || '')].concat((Array.isArray(x.segments) ? x.segments : []).map(g => g && g.dialogue));
-        idsFromDialogue(segTexts).forEach(id => { if (!ids.includes(id)) ids.push(id); });
-        if (!ids.length && !Array.isArray(x.characters)) ids = allIds.slice(); // AI 未给出场角色时默认全部
-      }
-      const stage = process ? (PRODUCT_STAGES.some(p => p.key === x.stage) ? x.stage : 'product') : ''; // 过程模式阶段非法时按成品兜底
-      const dur = Core.clamp(Math.round(Number(x.duration) || 5), Core.SHOT_DUR_MIN, Core.SHOT_DUR_MAX);
-      let segs = (Array.isArray(x.segments) ? x.segments : []).filter(g => g && typeof g === 'object').map((g, gi) => {
-        if (Array.isArray(g.beats) && g.beats.length) aiHadBeats = true;
-        const emo = String(g.emotion || '').trim();
-        const seg = Core.newSegment(gi + 1, {
-          start: Math.max(0, Math.round(Number(g.start) || 0)), end: Math.round(Number(g.end) || 0),
-          dialogue: String(g.dialogue || '').trim(), scene: String(g.scene || '').trim(),
-          shotSize: String(g.shotSize || '').trim(), camera: String(g.camera || '').trim(), lighting: String(g.lighting || '').trim(), transition: String(g.transition || '').trim(),
-          emotion: EMOTION_DEFAULTS.some(e => e.name === emo) ? emo : '', ambient: String(g.ambient || '').trim(),
-          beats: (Array.isArray(g.beats) ? g.beats : []).filter(b => b && typeof b === 'object').map((b, bi) => ({
-            dialogue: String(b.dialogue || '').trim(),
-            scene: String(b.scene || '').trim(), shotSize: String(b.shotSize || '').trim(), camera: String(b.camera || '').trim(),
-            lighting: String(b.lighting || '').trim(), key: !!b.key || bi === 0
-          }))
-        });
-        /* AI 直给拍级台词但漏段级台词时，反向汇总段级，保证下游配音/语速口径有值 */
-        if (!String(seg.dialogue || '').trim() && Core.beatsOf(seg).some(b => String(b.dialogue || '').trim())) Core.syncSegDialogue(seg);
-        return seg;
+    /* 段时间轴按台词字数占比铺（每段 ≥1 秒，末段对齐镜头时长） */
+    const segTimes = (groups, dur) => {
+      const weights = groups.map(g => Math.max(1, Core.speechChars(g.dialogue, doc)));
+      const total = weights.reduce((a, w) => a + w, 0);
+      let acc = 0;
+      return groups.map((g, i) => {
+        const s = Math.round(acc);
+        acc += weights[i] / total * dur;
+        const e = i === groups.length - 1 ? dur : Math.round(acc);
+        return { start: s, end: Math.max(s + 1, e) };
       });
-      if (!segs.length) segs = [Core.newSegment(1, { start: 0, end: dur, dialogue: String(x.dialogue || '').trim(), scene: String(x.scene || '').trim() })]; // AI 未给分段时退化为单段
-      if (segs.length > segMax) overSeg += segs.length - segMax; // 统计被截断的段数供提示
-      segs = Core.clampSegments(segs, doc); // 每镜头最多项目配置的 segMax 段（AI 超额时兜底截断，重排编号）
+    };
+    /* 校验并组装 AI 逐镜结果：段数不超上限、行号恰好覆盖本镜台词一次；台词一律按行号从原文取 */
+    const buildSegments = (arr, shotLines, dur) => {
+      const k = shotLines.length, maxSegs = Math.max(1, Math.min(segMax, k, dur));
+      if (!Array.isArray(arr) || !arr.length || arr.length > maxSegs) return null;
+      const groups = []; let expect = 1;
+      for (const x of arr) {
+        if (!x || typeof x !== 'object') return null;
+        const from = Math.round(Number(x.from)), to = Math.round(Number(x.to));
+        if (!Number.isFinite(from) || !Number.isFinite(to) || from !== expect || to < from || to > k) return null;
+        const emo = String(x.emotion || '').trim();
+        groups.push({
+          dialogue: shotLines.slice(from - 1, to).join('\n'),
+          scene: String(x.scene || '').trim(), shotSize: String(x.shotSize || '').trim(), camera: String(x.camera || '').trim(),
+          lighting: String(x.lighting || '').trim(), transition: String(x.transition || '').trim(),
+          emotion: EMOTION_DEFAULTS.some(e => e.name === emo) ? emo : '', ambient: String(x.ambient || '').trim()
+        });
+        expect = to + 1;
+      }
+      if (expect !== k + 1) return null;
+      const times = segTimes(groups, dur);
+      return groups.map((g, i) => Core.newSegment(i + 1, Object.assign({ start: times[i].start, end: times[i].end }, g)));
+    };
+    /* 逐镜细化本地兜底：约每 10 秒一段均分行号，导演字段留空供手动补充 */
+    const fallbackSegments = (shotLines, dur) => {
+      const k = shotLines.length;
+      const cnt = Core.clamp(Math.round(dur / 10), 1, Math.min(segMax, k));
+      const groups = partition(k, cnt).map(r => ({ dialogue: shotLines.slice(r.from - 1, r.to).join('\n') }));
+      const times = segTimes(groups, dur);
+      return groups.map((g, i) => Core.newSegment(i + 1, { start: times[i].start, end: times[i].end, dialogue: g.dialogue }));
+    };
+    /* 阶段 B：逐镜细化（每镜一次小请求；单镜失败本地兜底，不中断整个拆分） */
+    const shots = [];
+    let overSeg = 0, segFallback = 0;
+    const aiHadBeats = false; // 新流程阶段一不再输出 beats，逐拍细化一律由下方第二阶段完成
+    for (let i = 0; i < plan.length; i++) {
+      const p = plan[i];
+      const shotLines = lines.slice(p.from - 1, p.to);
+      const dur = clampDur(p.duration);
+      const sid = 'S' + String(i + 1).padStart(2, '0');
+      let segs;
+      if (!shotLines.length) {
+        segs = [Core.newSegment(1, { start: 0, end: dur, scene: process ? '产品空镜' : '空镜过渡' })]; // 台词行数 < 镜头数时的空镜兜底
+      } else {
+        phase = 'AI 逐镜细化中… ' + sid + '（' + (i + 1) + '/' + plan.length + '）'; retryNote = ''; tick();
+        Core.setAction('AI 逐镜细化 ' + sid);
+        try {
+          const prevTail = i > 0 ? lines[plan[i - 1].to - 1] : '';
+          const nextHead = i < plan.length - 1 ? lines[plan[i + 1].from - 1] : '';
+          const raw = await API.aiChat([{ role: 'user', content: API.shotSegmentsPrompt(doc, { id: sid, duration: dur }, { lines: shotLines, focus: p.focus, segMax, prevTail, nextHead }) }], chatOpts({ maxTokens: Math.min(8192, 500 + segMax * 260) }));
+          segs = buildSegments(API.extractJSON(raw), shotLines, dur);
+          if (!segs) {
+            segs = fallbackSegments(shotLines, dur); segFallback++;
+            Core.logError('AI分镜', sid + ' 逐镜细化结果非法（段数/行号覆盖不符），已按本地均分兜底', '');
+          }
+        } catch (e) {
+          if (e.cancelled) throw e; // 用户取消：中断整个拆分，不再逐镜兜底
+          segs = fallbackSegments(shotLines, dur); segFallback++;
+          Core.logError('AI分镜', sid + ' 逐镜细化失败，已按本地均分兜底', e.message);
+        }
+      }
+      if (segs.length > segMax) { overSeg += segs.length - segMax; segs = Core.clampSegments(segs, doc); } // 防御：构造上已限段数，此处仅兜底
+      let ids = process ? [] : idsFromDialogue([shotLines.join('\n')]);
+      if (!process && !ids.length) ids = allIds.slice(); // 无说话人标注的旧格式：默认全部角色出镜
+      const stage = process ? (PRODUCT_STAGES.some(s => s.key === p.stage) ? p.stage : 'product') : ''; // 过程模式阶段非法时按成品兜底
       const shot = Core.newShot(i + 1, { duration: dur, characterIds: ids, stage, segments: segs });
       Core.normalizeSegmentTimes(shot); // 时间轴归一化到镜头时长（0 起连续覆盖）
       Core.syncShotFromSegments(shot); // 派生镜头层台词/画面供语速检查与摘要
-      return shot;
-    });
-    /* 第二阶段：逐镜细化 1–2 秒画面节拍（单次仅输出一镜的 beats，token 可控，避免上游默认上限截断）。
-     * AI 已直接给 beats 时跳过；某镜失败/截断则本地按段级字段生成 1–2 秒骨架，不中断整个拆分。 */
+      shots.push(shot);
+    }
+    /* 覆盖兜底校验：各段台词行数合计必须等于剧本行数（台词按行号构造，正常恒等；防意外截断/丢行） */
+    const covered = shots.reduce((a, s) => a + s.segments.reduce((x, g) => x + String(g.dialogue || '').split('\n').filter(Boolean).length, 0), 0);
+    if (covered !== lines.length) {
+      Core.logError('AI分镜', '台词覆盖校验不一致：剧本 ' + lines.length + ' 行，分镜合计 ' + covered + ' 行', '');
+      UI.toast('台词覆盖校验不一致（剧本 ' + lines.length + ' 行 / 分镜 ' + covered + ' 行），请核对分镜内容', 'error');
+    }
+    /* 第二阶段：按「分镜段」逐段细化画面节拍（一次调用只出一个段的 beats，一行一拍、每拍≤2 秒，输出极小不易截断）。
+     * AI 已直接给 beats 时跳过；某段失败/截断则本地按段级字段生成 1–2 秒骨架，不中断整个拆分。 */
     let beatFallback = 0, beatDone = 0;
-    if (aiHadBeats) beatDone = shots.length;
-    else for (let si = 0; si < shots.length; si++) {
-      const sh = shots[si];
+    const segJobs = [];
+    shots.forEach(sh => (sh.segments || []).forEach(g => segJobs.push({ sh, g })));
+    if (aiHadBeats) beatDone = segJobs.length;
+    else for (let ji = 0; ji < segJobs.length; ji++) {
+      const sh = segJobs[ji].sh, g = segJobs[ji].g;
       // 按钮已由 UI.busy 禁用（dataset.old 保存原始内容）：这里只更新文案，避免重复 busy 覆盖原始 HTML
-      phase = 'AI 逐拍细化中… ' + sh.id + '（' + (si + 1) + '/' + shots.length + '）'; retryNote = ''; tick();
-      Core.setAction('AI 逐拍细化 ' + sh.id);
+      phase = 'AI 逐拍细化中… ' + sh.id + '-' + g.id + '（' + (ji + 1) + '/' + segJobs.length + '）'; retryNote = ''; tick();
+      Core.setAction('AI 逐拍细化 ' + sh.id + '-' + g.id);
       try {
-        const beatCnt = sh.segments.reduce((a, g) => a + Core.splitBeats(g.start, g.end, g).length, 0);
-        const raw = await API.aiChat([{ role: 'user', content: API.beatsPrompt(doc, sh) }], chatOpts({ maxTokens: Math.min(4096, 500 + (beatCnt + sh.segments.length) * 160) }));
+        const span = Math.max(1, g.end - g.start);
+        const raw = await API.aiChat([{ role: 'user', content: API.beatsPrompt(doc, sh, g) }], chatOpts({ maxTokens: Math.min(8192, 400 + span * 160) }));
         const bArr = API.extractJSON(raw);
-        if (!Array.isArray(bArr) || !bArr.length) throw new Error('AI 未返回节拍数组');
-        const bySeg = {};
-        bArr.forEach(item => { if (item && item.segId) bySeg[String(item.segId).trim()] = Array.isArray(item.beats) ? item.beats : []; });
-        let filled = 0;
-        sh.segments.forEach(g => {
-          const src = (bySeg[g.id] || []).filter(b => b && typeof b === 'object');
-          if (!src.length) return;
-          const span = Math.max(1, g.end - g.start);
-          const minN = Math.max(1, Math.ceil(span / Core.BEAT_DUR_MAX));
-          let beats;
-          if (src.length >= minN && src.length <= span) {
-            /* AI 拍数合法（含说话人换拍加的 1 秒拍）：整段采纳并重铺 1–2 秒时间轴 */
-            beats = src.map((b, i) => Core.newBeat(i + 1, {
-              dialogue: String(b.dialogue || '').trim(),
-              scene: String(b.scene || '').trim() || String(g.scene || '').trim(),
-              shotSize: String(b.shotSize || '').trim() || String(g.shotSize || '').trim(),
-              camera: String(b.camera || '').trim() || String(g.camera || '').trim(),
-              lighting: String(g.lighting || '').trim(), key: !!b.key
-            }));
-            Core.retimeBeats(beats, g.start, g.end);
-          } else {
-            /* 拍数越界：退回固定骨架按位接收，超出骨架的拍丢弃 */
-            beats = Core.splitBeats(g.start, g.end, g);
-            src.forEach((b, bi) => {
-              const o = beats[bi];
-              if (!o) return;
-              o.dialogue = String(b.dialogue || '').trim() || o.dialogue;
-              o.scene = String(b.scene || '').trim() || o.scene;
-              o.shotSize = String(b.shotSize || '').trim() || o.shotSize;
-              o.camera = String(b.camera || '').trim() || o.camera;
-              if (b.key) o.key = true;
-            });
-          }
-          const ki = beats.findIndex(b => b.key);
-          beats.forEach((b, i) => { b.key = i === (ki < 0 ? 0 : ki); });
-          g.beats = beats;
-          /* AI 给了拍级台词→段级改为各拍汇总；没给（旧模型行为）→本地按拍时长分配；最后强制「一拍一说话人」 */
-          if (beats.some(x => String(x.dialogue || '').trim())) Core.syncSegDialogue(g);
-          else Core.spreadDialogue(g.beats, g.dialogue);
-          Core.sanitizeBeatSpeakers(g);
-          filled++;
-        });
-        if (filled) beatDone++; else beatFallback++;
+        const src = (Array.isArray(bArr) ? bArr : []).filter(b => b && typeof b === 'object');
+        if (!src.length) throw new Error('AI 未返回节拍数组');
+        const minN = Math.max(1, Math.ceil(span / Core.BEAT_DUR_MAX));
+        let beats;
+        if (src.length >= minN && src.length <= span) {
+          /* AI 拍数合法（每拍可落 1–2 秒，含说话人换拍加的 1 秒拍）：整段采纳并重铺 1–2 秒时间轴 */
+          beats = src.map((b, i) => Core.newBeat(i + 1, {
+            dialogue: String(b.dialogue || '').trim(),
+            scene: String(b.scene || '').trim() || String(g.scene || '').trim(),
+            shotSize: String(b.shotSize || '').trim() || String(g.shotSize || '').trim(),
+            camera: String(b.camera || '').trim() || String(g.camera || '').trim(),
+            lighting: String(g.lighting || '').trim(), key: !!b.key
+          }));
+          Core.retimeBeats(beats, g.start, g.end);
+        } else {
+          /* 拍数越界（会致 >2 秒或 <1 秒拍）：退回固定骨架按位接收，超出骨架的拍丢弃 */
+          beats = Core.splitBeats(g.start, g.end, g);
+          src.forEach((b, bi) => {
+            const o = beats[bi];
+            if (!o) return;
+            o.dialogue = String(b.dialogue || '').trim() || o.dialogue;
+            o.scene = String(b.scene || '').trim() || o.scene;
+            o.shotSize = String(b.shotSize || '').trim() || o.shotSize;
+            o.camera = String(b.camera || '').trim() || o.camera;
+            if (b.key) o.key = true;
+          });
+        }
+        const ki = beats.findIndex(b => b.key);
+        beats.forEach((b, i) => { b.key = i === (ki < 0 ? 0 : ki); });
+        g.beats = beats;
+        /* AI 给了拍级台词→段级改为各拍汇总；没给→本地按拍时长分配；最后强制「一拍一说话人」 */
+        if (beats.some(x => String(x.dialogue || '').trim())) Core.syncSegDialogue(g);
+        else Core.spreadDialogue(g.beats, g.dialogue);
+        Core.sanitizeBeatSpeakers(g);
+        beatDone++;
       } catch (e) {
-        if (e.cancelled) throw e; // 用户取消：中断整个拆分，不再逐镜兜底
+        if (e.cancelled) throw e; // 用户取消：中断整个拆分，不再逐段兜底
         beatFallback++;
-        Core.logError('AI分镜', sh.id + ' 逐拍细化失败，已按段级字段生成 1–2 秒骨架', e.message);
+        Core.logError('AI分镜', sh.id + '-' + g.id + ' 逐拍细化失败，已按段级字段生成 1–2 秒骨架', e.message);
       }
     }
     shots.forEach(sh => Core.syncShotFromSegments(sh)); // 逐拍归属可能更新段台词，重新派生镜头层台词供语速检查
@@ -578,7 +639,8 @@ document.getElementById('btn-split').onclick = async (ev) => {
     initOpen(); render(); UI.stepper(doc, 5);
     const beatTotal = shots.reduce((a, s) => a + s.segments.reduce((x, g) => x + Core.beatsOf(g).length, 0), 0);
     UI.toast('已生成 ' + shots.length + ' 个镜头（每个镜头 = 1 段视频），共 ' + shots.reduce((a, s) => a + s.segments.length, 0) + ' 段分镜编排、' + beatTotal + ' 个 1–2 秒画面节拍（每镜最多 ' + segMax + ' 段），请核对时长与内容', 'success');
-    if (beatFallback) UI.toast('有 ' + beatFallback + ' 镜逐拍细化未成功，已按段级字段生成 1–2 秒骨架，可在分镜编排页点「按 1–2 秒重拆」或手动补充', 'error');
+    if (segFallback) UI.toast('有 ' + segFallback + ' 个镜头逐镜细化未成功，已按台词行均分为段（导演字段留空），可手动补充或重新拆分', 'error');
+    if (beatFallback) UI.toast('有 ' + beatFallback + ' 段逐拍细化未成功，已按段级字段生成 1–2 秒骨架，可在分镜编排页点「按 1–2 秒重拆」或手动补充', 'error');
     if (overSeg) UI.toast('AI 有 ' + overSeg + ' 段超出每镜头 ' + segMax + ' 段上限，已自动截断，请核对镜头内容是否完整', 'error');
   } catch (e) {
     if (e.cancelled) UI.toast('已取消 AI 分镜，未保存任何镜头', 'success');
