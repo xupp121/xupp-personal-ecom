@@ -235,19 +235,43 @@ const UI = {
     wrap.appendChild(panel);
     const search = panel.querySelector('[data-name="combo-search"]');
     const listEl = panel.querySelector('[data-name="combo-list"]');
-    let items = [], active = -1;
+    let items = [], active = -1, searchTimer = 0;
     const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, '');
-    const meta = (name) => Core.voiceList().find(v => v.name === name) || null;
+    /* 音色索引每次渲染只建一次：旧实现对每个选项各调一次 voiceList()（每次全量 JSON.parse prefs + 规范化排序 + O(n) find），
+     * 500+ 音色时一次开面板要上千次全量解析，主线程卡死数秒（用户报「点击半天没反应」） */
+    let voiceMap = new Map();
+    const meta = (name) => voiceMap.get(name) || null;
+    /* 行内试听：播该音色样本但不改变选中值；再点停止；切换 / 关面板自动停 */
+    let previewAudio = null, playingName = '';
+    const playBtnEl = (name) => Array.from(listEl.querySelectorAll('[data-play]')).find(b => b.getAttribute('data-play') === name) || null;
+    const refreshPlayBtn = (name) => { const b = playBtnEl(name); if (b) b.textContent = playingName === name ? '停止' : '试听'; };
+    const stopPreview = () => { if (previewAudio) { try { previewAudio.pause(); } catch (e) { } previewAudio = null; } const old = playingName; playingName = ''; if (old) refreshPlayBtn(old); };
+    const togglePlay = (name) => {
+      if (playingName === name) { stopPreview(); return; }
+      stopPreview();
+      const m = meta(name);
+      const url = m && m.sample && m.sample.url;
+      if (!url) { this.toast('音色「' + name + '」没有试音样本，请到音色库上传后再试听', 'error'); return; }
+      const a = new Audio(url);
+      previewAudio = a; playingName = name; refreshPlayBtn(name);
+      a.onended = () => { if (previewAudio === a) stopPreview(); };
+      a.onerror = () => { if (previewAudio === a) { stopPreview(); this.toast('试听失败：样本链接不可访问或不是音频直链', 'error'); } };
+      a.play().catch(() => { if (previewAudio === a) { stopPreview(); this.toast('试听失败：样本链接不可访问或浏览器拦截了播放', 'error'); } });
+    };
     const label = () => { const o = select.options[select.selectedIndex]; return o ? o.textContent : (select.options[0] ? select.options[0].textContent : '请选择'); };
-    const syncBtn = () => { btn.innerHTML = '<span class="min-w-0 truncate">' + Core.esc(label()) + '</span><i data-lucide="chevron-down" class="h-4 w-4 shrink-0 text-slate-400" data-name="combo-chevron"></i>'; this.icons(); };
+    const syncBtn = () => { btn.innerHTML = '<span class="min-w-0 truncate">' + Core.esc(label()) + '</span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4 shrink-0 text-slate-400" data-name="combo-chevron"><path d="m6 9 6 6 6-6"/></svg>'; };
+    const CAP = 100; /* 渲染行数上限：500+ 音色全量渲染慢；置顶已排最前，其余靠搜索缩小 */
     const render = () => {
+      voiceMap = new Map(Core.voiceList().map(v => [v.name, v]));
       const tokens = String(search.value || '').trim().split(/\s+/).filter(Boolean).map(norm);
-      items = Array.from(select.options).filter(o => {
+      const matched = Array.from(select.options).filter(o => {
         if (!o.value) return true; /* 「未设置」始终可见 */
         const m = meta(o.value);
         const hay = norm([o.value, m && m.role, m && m.intro, m && m.gender, m && m.age, (m && m.keywords || []).join(' ')].join(' '));
         return tokens.every(t => hay.includes(t));
       });
+      const total = matched.length;
+      items = matched.slice(0, CAP);
       if (active < 0 || active >= items.length) active = items.length ? 0 : -1;
       const noHit = tokens.length && items.every(o => !o.value); /* 有关键词但无任何音色命中：保留「未设置」并提示 */
       listEl.innerHTML = (items.length ? items.map((o, i) => {
@@ -255,12 +279,21 @@ const UI = {
         const hint = m ? [m.role, m.intro].filter(Boolean).join(' · ') : '';
         const pin = m && m.pinned ? '<span class="ml-1 rounded bg-amber-100 px-1 py-0.5 text-[10px] text-amber-700">置顶</span>' : '';
         const sel = o.value === select.value;
-        return '<button type="button" data-i="' + i + '" data-name="combo-item" class="block w-full px-3 py-2 text-left text-xs ' + (i === active ? 'bg-sky-50 ' : '') + (sel ? 'font-medium text-sky-700' : 'text-slate-700') + ' hover:bg-sky-50"><span class="block truncate">' + Core.esc(o.textContent) + pin + '</span>' + (hint ? '<span class="block truncate text-[10px] text-slate-400">' + Core.esc(hint.slice(0, 50)) + '</span>' : '') + '</button>';
-      }).join('') : '') + (noHit || !items.length ? '<p class="px-3 py-3 text-center text-xs text-slate-400">无匹配音色，换个关键词试试</p>' : '');
+        const play = m && m.sample && m.sample.url ? '<button type="button" data-play="' + Core.esc(o.value) + '" data-name="combo-play" title="试听该音色样本（不改变选择）" class="ml-auto shrink-0 rounded border border-emerald-200 px-1.5 py-0.5 text-[10px] font-normal text-emerald-600 hover:bg-emerald-50">' + (playingName === o.value ? '停止' : '试听') + '</button>' : '';
+        return '<div data-i="' + i + '" data-name="combo-item" class="block w-full cursor-pointer px-3 py-2 text-left text-xs ' + (i === active ? 'bg-sky-50 ' : '') + (sel ? 'font-medium text-sky-700' : 'text-slate-700') + ' hover:bg-sky-50"><span class="flex items-center gap-1.5"><span class="min-w-0 truncate">' + Core.esc(o.textContent) + pin + '</span>' + play + '</span>' + (hint ? '<span class="block truncate text-[10px] text-slate-400">' + Core.esc(hint.slice(0, 50)) + '</span>' : '') + '</div>';
+      }).join('') : '') + (noHit || !items.length ? '<p class="px-3 py-3 text-center text-xs text-slate-400">无匹配音色，换个关键词试试</p>' : '') + (total > items.length ? '<p class="border-t border-slate-100 px-3 py-2 text-center text-[10px] text-slate-400">共 ' + total + ' 个匹配，仅显示前 ' + items.length + ' 个，输入关键词缩小范围</p>' : '');
     };
-    const scrollActive = () => { const el = listEl.querySelector('[data-i="' + active + '"]'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); };
-    const open = () => { panel.classList.remove('hidden'); search.value = ''; active = -1; render(); search.focus(); };
-    const close = () => { panel.classList.add('hidden'); };
+    /* 方向键只移动高亮，不重建整列表（每按一键重建数百行是卡顿来源之一） */
+    const setActive = (i) => {
+      if (i === active || i < 0 || i >= items.length) return;
+      const prev = listEl.querySelector('[data-i="' + active + '"]');
+      if (prev && prev.classList) prev.classList.remove('bg-sky-50');
+      active = i;
+      const el = listEl.querySelector('[data-i="' + active + '"]');
+      if (el) { if (el.classList) el.classList.add('bg-sky-50'); if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); }
+    };
+    const open = () => { clearTimeout(searchTimer); searchTimer = 0; panel.classList.remove('hidden'); search.value = ''; active = -1; render(); search.focus(); };
+    const close = () => { stopPreview(); panel.classList.add('hidden'); };
     const pick = (i) => {
       const o = items[i]; if (!o) return;
       select.value = o.value; /* 经 value 拦截器同步显示 */
@@ -268,14 +301,18 @@ const UI = {
       close(); btn.focus();
     };
     btn.onclick = () => { panel.classList.contains('hidden') ? open() : close(); };
-    search.addEventListener('input', () => { active = -1; render(); });
+    search.addEventListener('input', () => { active = -1; clearTimeout(searchTimer); searchTimer = setTimeout(render, 120); });
     search.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowDown') { e.preventDefault(); active = Math.min(active + 1, items.length - 1); render(); scrollActive(); }
-      else if (e.key === 'ArrowUp') { e.preventDefault(); active = Math.max(active - 1, 0); render(); scrollActive(); }
-      else if (e.key === 'Enter') { e.preventDefault(); if (active >= 0) pick(active); }
+      if (e.key === 'ArrowDown') { e.preventDefault(); setActive(Math.min(active + 1, items.length - 1)); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(Math.max(active - 1, 0)); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (searchTimer) { clearTimeout(searchTimer); searchTimer = 0; render(); } if (active >= 0) pick(active); }
       else if (e.key === 'Escape') { close(); btn.focus(); }
     });
-    listEl.addEventListener('click', (e) => { const b = e.target.closest ? e.target.closest('[data-i]') : null; if (b) pick(Number(b.getAttribute('data-i'))); });
+    listEl.addEventListener('click', (e) => {
+      const p = e.target.closest ? e.target.closest('[data-play]') : null;
+      if (p) { togglePlay(p.getAttribute('data-play')); return; } /* 行内试听：不选中该行 */
+      const b = e.target.closest ? e.target.closest('[data-i]') : null; if (b) pick(Number(b.getAttribute('data-i')));
+    });
     document.addEventListener('click', (e) => { if (!wrap.contains(e.target)) close(); });
     /* value 属性拦截：页面代码直接 select.value=xx 时同步按钮显示 */
     const d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(select), 'value');
