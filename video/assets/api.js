@@ -1160,7 +1160,7 @@ ${process ? '' : CAST_CONSISTENCY_REQ}
 【硬规则】
 1. 恰好输出 ${n} 个对象（no 从 1 到 ${n} 递增）。剧本共 ${lines.length} 行台词（行号 1–${lines.length}），每个镜头用 from/to 给出它覆盖的闭区间行号，每镜至少 1 行。
 2. 行号必须顺序首尾相接、恰好覆盖每一行一次：第 1 镜 from=1，其后每镜 from=上一镜 to+1，最后一镜 to=${lines.length}；不得跳行、重复或乱序。
-3. duration 为整数秒，单镜 ${Core.SHOT_DUR_MIN}–${Core.SHOT_DUR_MAX} 秒，各镜 duration 之和接近 ${t} 秒；按剧情轻重与台词字数分配（开场钩子镜短促有力，冲突/反转/卖点长段可更长），不要机械均分。
+3. duration 为整数秒，单镜 ${Core.SHOT_DUR_MIN}–${Core.shotDurMax(doc)} 秒（单镜硬上限，不得超过），各镜 duration 之和接近 ${t} 秒；按剧情轻重与台词字数分配（开场钩子镜短促有力，冲突/反转/卖点长段可更长），不要机械均分。
 4. focus 为该镜叙事重点（≤20 字，如「开场质疑制造冲突」「现场验证反转」），供后续逐镜细化作导演意图。${stageRule}
 只输出 JSON 数组，格式 [{"no":1,"duration":12,"from":1,"to":5,"focus":"叙事重点"${stageReq}}]，${JSON_SAFE}不要其他文字。
 【剧本（带行号）】\n${lines.map((l, i) => (i + 1) + '. ' + l).join('\n')}`;

@@ -1377,6 +1377,22 @@ const Core = {
     while (list.length < this.SEG_MIN) list.push(this.newSegment(list.length + 1, { start: 0, end: 5 }));
     return list.map((g, i) => Object.assign({}, g, { id: 'G' + String(i + 1).padStart(2, '0') }));
   },
+  /* 单镜时长上限（项目级可配置，doc.basics.shotDurMax，范围 4–120 秒，默认 30）：
+   * AI 拆分、手动加镜头、时长编辑与保存统一不得超过；调小后超限镜头保存时自动压缩并重铺段时间轴 */
+  shotDurMaxRange() { return { min: this.SHOT_DUR_MIN, max: this.SHOT_DUR_MAX, def: 30 }; },
+  shotDurMax(doc) {
+    const r = this.shotDurMaxRange();
+    const n = Math.round(Number(doc && doc.basics && doc.basics.shotDurMax) || r.def);
+    return this.clamp(n, r.min, r.max);
+  },
+  /* AI 分镜并发数（项目级可配置，doc.basics.aiConcurrency，范围 1–10，默认 3）：
+   * 第 5 步 AI 拆分的逐镜细化与逐拍细化共用此并发上限；调大提速但可能触发上游限流 */
+  aiConcRange() { return { min: 1, max: 10, def: 3 }; },
+  aiConc(doc) {
+    const r = this.aiConcRange();
+    const n = Math.round(Number(doc && doc.basics && doc.basics.aiConcurrency) || r.def);
+    return this.clamp(n, r.min, r.max);
+  },
   esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); },
   fmt(ts) { if (!ts) return '—'; const d = new Date(ts); const p = n => String(n).padStart(2, '0'); return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; },
   uid(prefix) { return prefix + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); },
@@ -1820,7 +1836,7 @@ const Core = {
     return {
       schemaVersion: 1, id: this.newId(), name: basics.name || '未命名项目',
       status: 'draft', archived: false, createdAt: now, updatedAt: now,
-      basics: { ratio: basics.ratio || '9:16', platform: basics.platform || '视频号', style: basics.style || this.styles()[0] || '写实', videoMode: ['process', 'knowledge'].includes(basics.videoMode) ? basics.videoMode : 'character', sellingPoints: basics.sellingPoints || '', durationTarget: Number(basics.durationTarget) || 30, productName: basics.productName || '', topic: basics.topic || '', audience: basics.audience || '', positioning: basics.positioning || '', ideaCount: Math.min(20, Math.max(1, Math.round(Number(basics.ideaCount) || 5))), targetChars: (n => n > 0 ? n : Math.floor((Number(basics.durationTarget) || 30) * 6))(Math.max(0, Math.round(Number(basics.targetChars !== undefined ? basics.targetChars : basics.minChars) || 0))), shotCount: scn >= scr.min && scn <= scr.max ? scn : scr.def, segMax: this.segMax({ basics: { segMax: basics.segMax } }) },
+      basics: { ratio: basics.ratio || '9:16', platform: basics.platform || '视频号', style: basics.style || this.styles()[0] || '写实', videoMode: ['process', 'knowledge'].includes(basics.videoMode) ? basics.videoMode : 'character', sellingPoints: basics.sellingPoints || '', durationTarget: Number(basics.durationTarget) || 30, productName: basics.productName || '', topic: basics.topic || '', audience: basics.audience || '', positioning: basics.positioning || '', ideaCount: Math.min(20, Math.max(1, Math.round(Number(basics.ideaCount) || 5))), targetChars: (n => n > 0 ? n : Math.floor((Number(basics.durationTarget) || 30) * 6))(Math.max(0, Math.round(Number(basics.targetChars !== undefined ? basics.targetChars : basics.minChars) || 0))), shotCount: scn >= scr.min && scn <= scr.max ? scn : scr.def, segMax: this.segMax({ basics: { segMax: basics.segMax } }), shotDurMax: this.shotDurMax({ basics: { shotDurMax: basics.shotDurMax } }), aiConcurrency: this.aiConc({ basics: { aiConcurrency: basics.aiConcurrency } }) },
       idea: null, ideas: [],
       charRecos: [],
       operation: null, audit: null,
@@ -3345,7 +3361,9 @@ const Core = {
     let segments = hasSeg ? shot.segments.map((g, gi) => this.newSegment(gi + 1, g)) : (old.segments || []).slice();
     if (segments.length > this.segMax(doc)) segments = this.clampSegments(segments, doc);
     const segChanged = hasSeg && JSON.stringify(old.segments || []) !== JSON.stringify(segments);
-    const durChanged = old.duration !== shot.duration;
+    // 单镜时长上限：任何入口（AI 拆分/手动/导入）统一钳制，超限自动压缩并重铺段时间轴
+    const dur = this.clamp(Math.round(Number(shot.duration) || old.duration || 5), this.SHOT_DUR_MIN, this.shotDurMax(doc));
+    const durChanged = old.duration !== dur;
     const changed = durChanged || segChanged || old.note !== shot.note
       || JSON.stringify(old.characterIds || []) !== JSON.stringify(ids) || (old.stage || '') !== stage;
     if (changed && (old.storyboard.url || old.video.url)) {
@@ -3360,7 +3378,7 @@ const Core = {
       const keepIds = new Set(segments.map(g => g.id));
       old.storyboards.forEach(sb => { if (sb && sb.url && !keepIds.has(sb.segId)) { removedSbUrls.push(sb.url); if (sb.prevUrl) removedSbUrls.push(sb.prevUrl); } });
     }
-    Object.assign(old, { duration: shot.duration, note: shot.note, characterIds: ids, stage, segments });
+    Object.assign(old, { duration: dur, note: shot.note, characterIds: ids, stage, segments });
     if (durChanged || segChanged) this.normalizeSegmentTimes(old); // 时长微调 / 分段变化后归一化时间轴到镜头时长
     this.syncShotFromSegments(old); // 派生镜头层台词/画面，重新编号 Gxx
     if (segChanged) { this.alignStoryboards(old); this.alignPrompts(old); } // 段变化：分镜图与提示词都按新段对齐（按位置保留，新段补空）

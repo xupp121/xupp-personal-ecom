@@ -25,9 +25,17 @@
         <input id="f-count" type="number" min="1" max="20" value="1" title="每个镜头 = 一次视频生成产出的连续片段；镜头内分镜编排段数由 AI 按文案定，上限见右侧「每镜最多分镜段数」；镜头越少越省生成费用" class="w-16 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-600 focus:border-sky-400 focus:outline-none" data-name="count-input">
         <span id="count-hint" class="text-[11px] text-slate-400" data-name="count-hint"></span>
       </label>
+      <label class="inline-flex items-center gap-1.5 text-xs text-slate-500" data-name="durmax-label">单镜时长上限
+        <input id="f-durmax" type="number" min="4" max="120" value="30" title="单个镜头的最大秒数（硬上限）：AI 拆分、手动加镜头与时长编辑都遵守；调小后超限镜头在保存时自动压缩并重铺分镜时间轴" class="w-16 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-600 focus:border-sky-400 focus:outline-none" data-name="durmax-input">
+        <span id="durmax-hint" class="text-[11px] text-slate-400" data-name="durmax-hint"></span>
+      </label>
       <label class="inline-flex items-center gap-1.5 text-xs text-slate-500" data-name="segmax-label">每镜最多分镜段数
         <input id="f-segmax" type="number" min="1" max="20" value="4" title="单个镜头内最多拆分的分镜编排段数（1-20），AI 拆分与手动加段都遵守；调小后已存在的超额段在保存时自动截断" class="w-16 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-600 focus:border-sky-400 focus:outline-none" data-name="segmax-input">
         <span id="segmax-hint" class="text-[11px] text-slate-400" data-name="segmax-hint"></span>
+      </label>
+      <label class="inline-flex items-center gap-1.5 text-xs text-slate-500" data-name="conc-label">AI 并发数
+        <input id="f-conc" type="number" min="1" max="10" value="3" title="AI 拆分时同时发起的细化请求数（逐镜/逐拍共用）：调大更快，但可能触发模型上游限流；默认 3" class="w-16 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-600 focus:border-sky-400 focus:outline-none" data-name="conc-input">
+        <span id="conc-hint" class="text-[11px] text-slate-400" data-name="conc-hint"></span>
       </label>
     </div>
     <button id="btn-split" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-medium text-white hover:bg-violet-700" data-name="split-btn"><i data-lucide="sparkles" class="h-4 w-4" data-name="split-btn-icon"></i>AI 导演分镜</button>
@@ -171,7 +179,7 @@ function rowHtml(s) {
     </div>
     <div data-name="shot-body-${s.id}" class="${open ? '' : 'hidden'}">
     <div class="mt-3 grid gap-3 md:grid-cols-6" data-name="shot-fields-${s.id}">
-      <label class="block" data-name="dur-label-${s.id}"><span class="mb-1 block text-[11px] font-medium text-slate-500" data-name="dur-text-${s.id}">镜头时长（${Core.SHOT_DUR_MIN}-${Core.SHOT_DUR_MAX} 秒）</span><input type="number" min="${Core.SHOT_DUR_MIN}" max="${Core.SHOT_DUR_MAX}" value="${s.duration}" data-f="duration" class="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="dur-input-${s.id}"></label>
+      <label class="block" data-name="dur-label-${s.id}"><span class="mb-1 block text-[11px] font-medium text-slate-500" data-name="dur-text-${s.id}">镜头时长（${Core.SHOT_DUR_MIN}-${Core.shotDurMax(doc)} 秒）</span><input type="number" min="${Core.SHOT_DUR_MIN}" max="${Core.shotDurMax(doc)}" value="${s.duration}" data-f="duration" class="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="dur-input-${s.id}"></label>
       ${castFields}
       ${stageField}
       <label class="block ${process ? 'md:col-span-4' : 'md:col-span-6'}" data-name="note-label-${s.id}"><span class="mb-1 block text-[11px] font-medium text-slate-500" data-name="note-text-${s.id}">备注（道具 / 注意事项，可空）</span><input type="text" value="${Core.esc(s.note)}" data-f="note" class="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="note-input-${s.id}"></label>
@@ -197,7 +205,9 @@ function renderSummary() {
   const dur = rows.reduce((a, r) => a + r.duration, 0);
   const target = doc.basics.durationTarget;
   const sd = document.getElementById('sum-duration');
-  sd.textContent = '共 ' + rows.length + ' 个镜头 · 总时长 ' + dur + 's / 目标 ' + target + 's' + (Math.abs(dur - target) > target * 0.2 ? '（偏差 >20% ⚠）' : '');
+  const cap = Core.shotDurMax(doc);
+  const overCap = doc.shots.filter(s => s.duration > cap);
+  sd.textContent = '共 ' + rows.length + ' 个镜头 · 总时长 ' + dur + 's / 目标 ' + target + 's' + (Math.abs(dur - target) > target * 0.2 ? '（偏差 >20% ⚠）' : '') + (overCap.length ? ' ⚠ ' + overCap.map(s => s.id).join('、') + ' 超单镜上限 ' + cap + 's，保存或重新拆分后自动压缩' : '');
   let max = 0; rows.forEach(r => { if (r.duration > 0) max = Math.max(max, Core.speechChars(r.dialogue, doc) / r.duration); });
   const ss = document.getElementById('sum-speech');
   ss.textContent = '最高语速 ' + max.toFixed(2) + ' / 6 字/秒' + (max > 6 ? '（超速 ⚠）' : ' ✓');
@@ -316,7 +326,7 @@ function collectRows(strict) {
   const rows = [];
   document.querySelectorAll('[data-row]').forEach(row => {
     const get = f => { const el = row.querySelector('[data-f="' + f + '"]'); return el ? el.value : ''; };
-    const dur = Core.clamp(Math.round(Number(get('duration')) || 5), Core.SHOT_DUR_MIN, Core.SHOT_DUR_MAX);
+    const dur = Core.clamp(Math.round(Number(get('duration')) || 5), Core.SHOT_DUR_MIN, Core.shotDurMax(doc));
     const segments = [];
     row.querySelectorAll('[data-seg]').forEach(segEl => {
       const sf = k => { const el = segEl.querySelector('[data-sf="' + k + '"]'); return el ? el.value : ''; };
@@ -364,6 +374,30 @@ countInput.onchange = () => {
   syncCountHint();
   UI.toast('目标镜头数已保存：' + n + ' 个，下次 AI 拆分按此数量设计', 'success');
 };
+/* 单镜时长上限（项目级配置，跟随项目存 D1）：调小后现有超限镜头立即压缩并重铺段时间轴 */
+const durMaxInput = document.getElementById('f-durmax');
+function syncDurMaxHint() {
+  const r = Core.shotDurMaxRange();
+  durMaxInput.min = r.min; durMaxInput.max = r.max;
+  document.getElementById('durmax-hint').textContent = r.min + '-' + r.max + ' 秒';
+}
+durMaxInput.onchange = () => {
+  const r = Core.shotDurMaxRange();
+  const n = Core.clamp(Math.round(Number(durMaxInput.value) || r.def), r.min, r.max);
+  durMaxInput.value = n;
+  const overN = doc.shots.filter(s => s.duration > n).length;
+  doc.basics.shotDurMax = n;
+  // 先把当前页面编辑写回：saveShot 统一按新上限钳制时长并重铺段时间轴
+  try {
+    collectRows(false).forEach(row => { doc = Core.saveShot(doc, row); });
+  } catch (e) { /* 编辑中的草稿不因调上限而中断 */ }
+  doc.shots.forEach(s => {
+    if (s.duration > n) doc = Core.saveShot(doc, { id: s.id, duration: s.duration, note: s.note, segments: s.segments });
+  });
+  doc = Core.save(doc);
+  syncDurMaxHint(); render(); UI.stepper(doc, 5);
+  UI.toast('单镜时长上限已保存：' + n + ' 秒' + (overN ? '，' + overN + ' 个超限镜头已自动压缩' : '') + '，AI 拆分与手动编辑均按此上限', 'success');
+};
 /* 每镜最多分镜段数（项目级配置，跟随项目存 D1）：调小后现有超额段在下次保存时截断 */
 const segMaxInput = document.getElementById('f-segmax');
 function syncSegMaxHint() {
@@ -387,6 +421,21 @@ segMaxInput.onchange = () => {
   syncSegMaxHint(); render(); UI.stepper(doc, 5);
   UI.toast('每镜最多分镜段数已保存：' + n + ' 段，AI 拆分与手动加段均按此上限', 'success');
 };
+/* AI 并发数（项目级配置，跟随项目存 D1）：下次 AI 拆分的逐镜/逐拍并发上限，默认 3 */
+const concInput = document.getElementById('f-conc');
+function syncConcHint() {
+  const r = Core.aiConcRange();
+  concInput.min = r.min; concInput.max = r.max;
+  document.getElementById('conc-hint').textContent = r.min + '-' + r.max + ' 路';
+}
+concInput.onchange = () => {
+  const r = Core.aiConcRange();
+  const n = Core.clamp(Math.round(Number(concInput.value) || r.def), r.min, r.max);
+  concInput.value = n;
+  doc.basics.aiConcurrency = n; doc = Core.save(doc);
+  syncConcHint();
+  UI.toast('AI 并发数已保存：' + n + ' 路，下次 AI 拆分按此并发', 'success');
+};
 document.getElementById('btn-save').onclick = () => {
   try {
     collectRows(true).forEach(r => { doc = Core.saveShot(doc, r); });
@@ -398,7 +447,7 @@ document.getElementById('btn-add').onclick = () => {
     collectRows(false).forEach(r => { doc = Core.saveShot(doc, r); });
     const r = Core.shotCountRange();
     const n = Core.clamp(Math.round(Number(doc.basics.shotCount) || r.def), r.min, r.max);
-    const defDur = Core.clamp(Math.round((Number(doc.basics.durationTarget) || 30) / n), Core.SHOT_DUR_MIN, Core.SHOT_DUR_MAX);
+    const defDur = Core.clamp(Math.round((Number(doc.basics.durationTarget) || 30) / n), Core.SHOT_DUR_MIN, Core.shotDurMax(doc));
     const shots = doc.shots.concat([Core.newShot(doc.shots.length + 1, { duration: defDur, characterIds: Core.isProcess(doc) ? [] : (doc.characters || []).map(c => c.id), stage: Core.isProcess(doc) ? 'product' : '', segments: [Core.newSegment(1, { start: 0, end: defDur })] })]);
     doc = Core.setShots(doc, shots); render(); UI.stepper(doc, 5);
   } catch (e) { UI.toast(e.message, 'error'); }
@@ -434,10 +483,14 @@ document.getElementById('btn-split').onclick = async (ev) => {
      * ③ 最后逐段生成段内 1–2 秒逐拍画面节拍（下方第二阶段）。 */
     const n = Core.clamp(Math.round(Number(doc.basics.shotCount) || Core.shotCountRange().def), Core.shotCountRange().min, Core.shotCountRange().max);
     const segMax = Core.segMax(doc);
+    const durCap = Core.shotDurMax(doc);
     const t = Number(doc.basics.durationTarget) || 30;
+    /* 可达总时长受「镜头数 × 单镜上限」约束：超出时按上限规划并提前告知 */
+    const tEff = Math.min(t, n * durCap);
+    if (tEff < t) UI.toast('目标总时长 ' + t + 's 超过「' + n + ' 镜 × 单镜上限 ' + durCap + 's = ' + tEff + 's」，本次按 ' + tEff + 's 规划；如需足长请增加镜头数或调高单镜上限', 'error');
     const lines = Core.scriptLines(doc);
     const process = Core.isProcess(doc);
-    const clampDur = d => Core.clamp(Math.round(Number(d) || 0), Core.SHOT_DUR_MIN, Core.SHOT_DUR_MAX);
+    const clampDur = d => Core.clamp(Math.round(Number(d) || 0), Core.SHOT_DUR_MIN, durCap);
     /* 把 [1..N] 均分成 cnt 个连续闭区间（前 rem 组 +1）；N<cnt 时尾部允许空区间（from>to） */
     const partition = (N, cnt) => {
       const base = Math.floor(N / cnt), rem = N % cnt;
@@ -446,8 +499,8 @@ document.getElementById('btn-split').onclick = async (ev) => {
       return out;
     };
     /* 全局规划本地兜底：行号均分 + 时长均分，AI 失败也不中断流程 */
-    const fallbackPlan = () => partition(lines.length, n).map((r, i) => ({ no: i + 1, duration: clampDur(t / n), from: r.from, to: r.to, focus: '', stage: process ? 'product' : '' }));
-    /* 校验 AI 规划：恰好 n 镜、行号顺序首尾相接恰好覆盖 [1..N] 一次；时长按占比缩放到总时长 t 再钳制 */
+    const fallbackPlan = () => partition(lines.length, n).map((r, i) => ({ no: i + 1, duration: clampDur(tEff / n), from: r.from, to: r.to, focus: '', stage: process ? 'product' : '' }));
+    /* 校验 AI 规划：恰好 n 镜、行号顺序首尾相接恰好覆盖 [1..N] 一次；时长按占比缩放到可达总时长 tEff 再钳制 */
     const normalizePlan = arr => {
       if (!Array.isArray(arr) || arr.length !== n) return null;
       const out = []; let expect = 1;
@@ -460,7 +513,7 @@ document.getElementById('btn-split').onclick = async (ev) => {
       }
       if (expect !== lines.length + 1) return null;
       const sum = out.reduce((a, p) => a + p.duration, 0);
-      out.forEach(p => { p.duration = clampDur(p.duration / sum * t); });
+      out.forEach(p => { p.duration = clampDur(p.duration / sum * tEff); });
       return out;
     };
     /* 阶段 A：全局规划（一次小请求；失败/结果非法本地均分兜底，不中断） */
@@ -469,7 +522,7 @@ document.getElementById('btn-split').onclick = async (ev) => {
       phase = 'AI 全局规划中…'; retryNote = ''; tick();
       Core.setAction('AI 全局规划');
       try {
-        const raw = await API.aiChat([{ role: 'user', content: API.planPrompt(doc, { lines, n, t }) }], chatOpts({ maxTokens: Math.min(4096, 400 + n * 90) }));
+        const raw = await API.aiChat([{ role: 'user', content: API.planPrompt(doc, { lines, n, t: tEff }) }], chatOpts({ maxTokens: Math.min(4096, 400 + n * 90) }));
         plan = normalizePlan(API.extractJSON(raw));
         if (!plan) Core.logError('AI分镜', '全局规划结果非法（镜头数/行号覆盖不符），已按本地均分兜底', '');
       } catch (e) {
@@ -535,7 +588,7 @@ document.getElementById('btn-split').onclick = async (ev) => {
     };
     /* 并发池：同时最多跑 limit 个任务，按完成进度刷新按钮文案；
      * 任一任务被用户取消即停止派发新任务，等在途任务收尾后整体抛 cancelled。单任务业务失败由 worker 内部兜底，不抛出。 */
-    const AI_CONCURRENCY = 3; // 并发上限：提速又不打爆上游限流
+    const AI_CONCURRENCY = Core.aiConc(doc); // 并发上限：项目级可配置（1-10，默认 3），提速又不打爆上游限流
     const runPool = async (items, limit, worker) => {
       let idx = 0, cancelled = false;
       const runners = Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, async () => {
@@ -552,8 +605,8 @@ document.getElementById('btn-split').onclick = async (ev) => {
     const shots = new Array(plan.length);
     let overSeg = 0, segFallback = 0, shotDone = 0;
     const aiHadBeats = false; // 新流程阶段一不再输出 beats，逐拍细化一律由下方第二阶段完成
-    Core.setAction('AI 逐镜细化（并发 ' + AI_CONCURRENCY + '）');
-    phase = 'AI 逐镜细化中… 已完成 0/' + plan.length + '（并发 ' + AI_CONCURRENCY + '）'; retryNote = ''; tick();
+    Core.setAction('AI 逐镜细化');
+    phase = 'AI 逐镜细化中… 已完成 0/' + plan.length; retryNote = ''; tick();
     await runPool(plan, AI_CONCURRENCY, async (p, i) => {
       const shotLines = lines.slice(p.from - 1, p.to);
       const dur = clampDur(p.duration);
@@ -586,7 +639,7 @@ document.getElementById('btn-split').onclick = async (ev) => {
       Core.syncShotFromSegments(shot); // 派生镜头层台词/画面供语速检查与摘要
       shots[i] = shot; // 按镜号落位，保证并发完成后顺序仍与规划一致
       shotDone++;
-      phase = 'AI 逐镜细化中… 已完成 ' + shotDone + '/' + plan.length + '（并发 ' + AI_CONCURRENCY + '）'; retryNote = ''; tick();
+      phase = 'AI 逐镜细化中… 已完成 ' + shotDone + '/' + plan.length; retryNote = ''; tick();
     });
     /* 覆盖兜底校验：各段台词行数合计必须等于剧本行数（台词按行号构造，正常恒等；防意外截断/丢行） */
     const covered = shots.reduce((a, s) => a + s.segments.reduce((x, g) => x + String(g.dialogue || '').split('\n').filter(Boolean).length, 0), 0);
@@ -601,8 +654,8 @@ document.getElementById('btn-split').onclick = async (ev) => {
     shots.forEach(sh => (sh.segments || []).forEach(g => segJobs.push({ sh, g })));
     if (aiHadBeats) beatDone = segJobs.length;
     else {
-      Core.setAction('AI 逐拍细化（并发 ' + AI_CONCURRENCY + '）');
-      phase = 'AI 逐拍细化中… 已完成 0/' + segJobs.length + '（并发 ' + AI_CONCURRENCY + '）'; retryNote = ''; tick();
+      Core.setAction('AI 逐拍细化');
+      phase = 'AI 逐拍细化中… 已完成 0/' + segJobs.length; retryNote = ''; tick();
       await runPool(segJobs, AI_CONCURRENCY, async (job) => {
         const sh = job.sh, g = job.g;
         try {
@@ -650,7 +703,7 @@ document.getElementById('btn-split').onclick = async (ev) => {
           Core.logError('AI分镜', sh.id + '-' + g.id + ' 逐拍细化失败，已按段级字段生成 1–2 秒骨架', e.message);
         }
         // 按钮已由 UI.busy 禁用（dataset.old 保存原始内容）：这里只更新文案，避免重复 busy 覆盖原始 HTML
-        phase = 'AI 逐拍细化中… 已完成 ' + (beatDone + beatFallback) + '/' + segJobs.length + '（并发 ' + AI_CONCURRENCY + '）'; retryNote = ''; tick();
+        phase = 'AI 逐拍细化中… 已完成 ' + (beatDone + beatFallback) + '/' + segJobs.length; retryNote = ''; tick();
       });
     }
     shots.forEach(sh => Core.syncShotFromSegments(sh)); // 逐拍归属可能更新段台词，重新派生镜头层台词供语速检查
@@ -674,9 +727,13 @@ document.getElementById('btn-next').onclick = () => {
 };
 if (doc) {
   countInput.value = doc.basics.shotCount;
+  durMaxInput.value = Core.shotDurMax(doc);
   segMaxInput.value = Core.segMax(doc);
+  concInput.value = Core.aiConc(doc);
   syncCountHint();
+  syncDurMaxHint();
   syncSegMaxHint();
+  syncConcHint();
   document.getElementById('link-back').href = (Core.isKnowledge(doc) ? 'character.html' : 'product.html') + '?id=' + encodeURIComponent(doc.id);
   if (Core.isKnowledge(doc)) document.getElementById('back-label').textContent = '上一步：角色档案';
   if (Core.isProcess(doc)) document.getElementById('sum-hint').textContent = '镜头时长 / 分镜编排（旁白台词、画面、导演字段）/ 所属阶段修改后，对应镜头的分镜图与视频会失效';
