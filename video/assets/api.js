@@ -676,7 +676,11 @@ const API = {
       } catch (e) {
         if (e.cancelled) throw e;
         if (attempt === 1 && [502, 503, 504, 524].includes(e.httpStatus)) {
-          Core.logError('AI对话', '上游网关异常 HTTP ' + e.httpStatus + '，2 秒后自动重试一次（model=' + profile.model + '）', e.message);
+          /* 524 = 生成超过网关约 100 秒时限：重试时压低思考强度（若未设置），缩短思考避免原样重发再次超时；
+           * 上游不认该参数会报 400，由下方去参数分支兜底 */
+          const lowered = e.httpStatus === 524 && !payload.reasoning_effort;
+          if (lowered) payload.reasoning_effort = 'low';
+          Core.logError('AI对话', '上游网关异常 HTTP ' + e.httpStatus + '，2 秒后自动重试一次' + (lowered ? '（已压低思考强度）' : '') + '（model=' + profile.model + '）', e.message);
           if (onStatus) onStatus('上游网关异常，2 秒后重试');
           await new Promise(r => setTimeout(r, 2000));
           continue;
@@ -693,7 +697,8 @@ const API = {
           attempt--; // 降档适配不占用正常重试次数
           continue;
         }
-        if (attempt === 1 && e.httpStatus === 400 && payload.reasoning_effort) {
+        if (e.httpStatus === 400 && payload.reasoning_effort) {
+          /* 去参数兜底不限首次尝试：524 重试时新加的 reasoning_effort 若被上游拒绝，同样在此去掉再试 */
           delete payload.reasoning_effort;
           Core.logError('AI对话', '上游不支持 reasoning_effort，已去掉该参数重试（model=' + profile.model + '）', e.message);
           if (onStatus) onStatus('上游不支持思考强度参数，已去掉重试');
