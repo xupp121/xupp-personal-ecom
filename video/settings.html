@@ -1805,7 +1805,7 @@ function renderErrLogs() {
 document.getElementById('btn-errlog-copy').onclick = async () => {
   const logs = Core.getErrLogs();
   if (!logs.length) { UI.toast('暂无错误日志', 'error'); return; }
-  const text = logs.map(l => '[' + new Date(l.at).toLocaleString() + '] [' + (l.step || l.page || '') + ']' + (l.action ? ' [' + l.action + ']' : '') + ' [' + (l.scope || '') + '] ' + l.message + (l.extra ? ' | ' + l.extra : '')).join('\n');
+  const text = Core.errLogsText();
   try { await navigator.clipboard.writeText(text); UI.toast('日志已复制，可直接粘贴反馈', 'success'); }
   catch (e) { Core.download('video-errlog.txt', text, 'text/plain'); UI.toast('剪贴板不可用，已改为下载日志文件', 'success'); }
 };

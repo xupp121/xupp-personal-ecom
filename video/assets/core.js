@@ -1569,6 +1569,11 @@ const Core = {
   },
   getErrLogs() { try { return JSON.parse(localStorage.getItem('alien:errlog') || '[]'); } catch (e) { return []; } },
   clearErrLogs() { localStorage.removeItem('alien:errlog'); },
+  /* 错误日志文本统一口径（设置页「复制日志」与全局异常详情弹框「复制异常」共用）：
+   * [时间] [步骤/页面] [动作] [类型] 消息 | 详情，逐条一行，可直接粘贴反馈 */
+  errLogsText() {
+    return this.getErrLogs().map(l => '[' + new Date(l.at).toLocaleString() + '] [' + (l.step || l.page || '') + ']' + (l.action ? ' [' + l.action + ']' : '') + ' [' + (l.scope || '') + '] ' + l.message + (l.extra ? ' | ' + l.extra : '')).join('\n');
+  },
 
   /* ---------- 云端存储（D1）管理 ---------- */
   cloudState() {

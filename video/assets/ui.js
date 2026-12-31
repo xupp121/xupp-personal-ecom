@@ -185,7 +185,7 @@ const UI = {
   showErrModal() {
     const logs = Core.getErrLogs().slice().reverse();
     const rows = logs.length ? logs.map(l => '<div class="rounded-lg border border-slate-100 bg-slate-50/60 px-3 py-2" data-name="errlog-row"><div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-400"><span>' + Core.fmt(l.at) + '</span><span class="text-indigo-600">' + Core.esc(l.step || l.page || '') + '</span>' + (l.action ? '<span class="text-sky-600">' + Core.esc(l.action) + '</span>' : '') + '<span class="font-medium text-rose-600">' + Core.esc(l.scope || '') + '</span></div><div class="mt-0.5 text-xs leading-5 text-slate-700">' + Core.esc(l.message || '') + '</div>' + (l.extra ? '<div class="mt-0.5 break-all text-[10px] leading-4 text-slate-400">' + Core.esc(l.extra) + '</div>' : '') + '</div>').join('') : '<p class="py-6 text-center text-xs text-slate-400">暂无异常记录</p>';
-    this.modal('<h3 class="mb-1 text-sm font-bold text-slate-800">异常详情（最近 ' + logs.length + ' 条，本机记录）</h3><p class="mb-3 text-[11px] leading-4 text-slate-400">写明「已自动重试 / 已修复 / 已保留」的异常系统已自行处理，可放心继续；其余请按提示操作或重试。</p><div class="grid max-h-[55vh] gap-2 overflow-y-auto" data-name="errlog-list">' + rows + '</div><div class="mt-3 flex justify-end"><button type="button" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs text-rose-600 hover:bg-rose-100" data-name="errlog-clear">清空日志</button></div>');
+    this.modal('<h3 class="mb-1 text-sm font-bold text-slate-800">异常详情（最近 ' + logs.length + ' 条，本机记录）</h3><p class="mb-3 text-[11px] leading-4 text-slate-400">写明「已自动重试 / 已修复 / 已保留」的异常系统已自行处理，可放心继续；其余请按提示操作或重试。</p><div class="grid max-h-[55vh] gap-2 overflow-y-auto" data-name="errlog-list">' + rows + '</div><div class="mt-3 flex justify-end gap-2"><button type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-600 hover:border-sky-300" data-name="errlog-copy"><i data-lucide="copy" class="h-3.5 w-3.5" data-name="errlog-copy-icon"></i>复制异常</button><button type="button" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs text-rose-600 hover:bg-rose-100" data-name="errlog-clear">清空日志</button></div>');
   },
   _onError(detail) {
     this._errSeen++;
@@ -456,8 +456,8 @@ document.addEventListener('click', ev => {
   const archivedNet = (err) => !!(err && err.code === 'ARCHIVED_READONLY');
   window.addEventListener('error', (e) => { if (archivedNet(e.error)) { e.preventDefault(); UI.toast(e.error.message, 'error'); } });
   window.addEventListener('unhandledrejection', (e) => { if (archivedNet(e.reason)) { e.preventDefault(); UI.toast(e.reason.message, 'error'); } });
-  document.addEventListener('click', (e) => {
-    const t = e.target && e.target.closest ? e.target.closest('[data-name="error-chip"],[data-name="errlog-clear"],[data-name="error-banner-detail"],[data-name="error-banner-dismiss"]') : null;
+  document.addEventListener('click', async (e) => {
+    const t = e.target && e.target.closest ? e.target.closest('[data-name="error-chip"],[data-name="errlog-clear"],[data-name="errlog-copy"],[data-name="error-banner-detail"],[data-name="error-banner-dismiss"]') : null;
     if (!t) return;
     const name = t.getAttribute('data-name');
     if (name === 'error-chip' || name === 'error-banner-detail') {
@@ -465,6 +465,12 @@ document.addEventListener('click', ev => {
       UI.showErrModal();
     } else if (name === 'error-banner-dismiss') {
       const bar = document.getElementById('ui-error-banner'); if (bar) bar.remove();
+    } else if (name === 'errlog-copy') {
+      /* 复制异常：与设置页「复制日志」同一文本口径；剪贴板不可用（权限/非安全上下文）降级下载 txt */
+      if (!Core.getErrLogs().length) { UI.toast('暂无异常记录', 'error'); return; }
+      const text = Core.errLogsText();
+      try { await navigator.clipboard.writeText(text); UI.toast('异常已复制，可直接粘贴反馈', 'success'); }
+      catch (err) { Core.download('video-errlog.txt', text, 'text/plain'); UI.toast('剪贴板不可用，已改为下载日志文件', 'success'); }
     } else if (name === 'errlog-clear') {
       Core.clearErrLogs(); UI.refreshErrorChip(); UI.closeModal();
       const bar = document.getElementById('ui-error-banner'); if (bar) bar.remove();
