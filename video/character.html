@@ -74,7 +74,7 @@
     <div class="grid min-w-0 content-start gap-4 lg:col-span-2" data-name="char-detail-col">
       <section id="profile-card" class="rounded-2xl border border-sky-100 bg-white p-5 shadow-sm" data-name="profile-card">
         <div class="mb-3 flex items-center justify-between gap-2">
-          <h2 class="flex min-w-0 items-center gap-2 text-sm font-bold text-slate-800"><i data-lucide="bot" class="h-4 w-4 shrink-0 text-indigo-600"></i><span id="char-title" class="truncate">角色设定</span><span id="char-role-badge" class="shrink-0" data-name="char-role-badge"></span></h2>
+          <h2 class="flex min-w-0 items-center gap-2 text-sm font-bold text-slate-800"><i data-lucide="bot" class="h-4 w-4 shrink-0 text-indigo-600"></i><span id="char-title" class="truncate">角色设定</span><span id="char-role-badge" class="inline-flex shrink-0 items-center gap-1.5" data-name="char-role-badge"></span></h2>
           <div class="flex shrink-0 items-center gap-2" data-name="profile-head-right">
             <span id="save-state" class="text-[11px] text-slate-400" data-name="save-state">修改会自动保存</span>
             <button id="btn-save-lib" type="button" title="把当前角色的档案 / 音色 / 定妆图存入 系统设置 → 角色管理，供其他项目「从角色库导入」复用；同名库角色将覆盖更新" class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-sky-200 bg-white px-2 py-1 text-[11px] font-medium text-sky-700 hover:bg-sky-50" data-name="save-lib-btn"><i data-lucide="library" class="h-3.5 w-3.5" data-name="save-lib-icon"></i>存入角色管理</button>
@@ -187,6 +187,22 @@ function castRoleBadge(name) {
   const cls = r === '主角' ? 'bg-sky-600 font-bold text-white' : 'bg-slate-200 font-medium text-slate-600';
   return '<span class="shrink-0 rounded px-1.5 py-0.5 text-[10px] ' + cls + '" title="主角/配角标注来自第 2 步剧本人物表，改剧本后自动同步">' + Core.esc(r) + '</span>';
 }
+/* 台词段数：剧本正文行首「姓名：」标注、去掉括号动作描述后仍有台词内容的行数；纯动作行 / 空行不计 */
+function castLineCount(name) {
+  const n = String(name || '').trim();
+  if (!n) return 0;
+  let cnt = 0;
+  String((doc.script && doc.script.text) || '').split(/\r?\n/).forEach(l => {
+    const m = l.match(/^\s*([一-龥A-Za-z·]{1,8})\s*[：:]\s*(.*)$/);
+    if (m && m[1] === n && !/^(旁白|主播|解说|画外音)$/.test(m[1]) && m[2].replace(/（[^）]*）|\([^)]*\)/g, '').trim()) cnt++;
+  });
+  return cnt;
+}
+function castLinesBadge(name) {
+  const n = castLineCount(name);
+  if (!n && !castRoleOf(name)) return '';
+  return '<span class="shrink-0 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] text-slate-500" title="剧本正文中该角色的台词段数（按行首姓名标注统计，纯动作行不计）">台词 ' + n + ' 段</span>';
+}
 
 function renderCharList() {
   const chars = doc.characters || [];
@@ -197,10 +213,11 @@ function renderCharList() {
     const badge = imgOk ? '<span class="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-700">就绪</span>' : '<span class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">缺定妆图</span>';
     /* 角色位徽标：剧本说话人按列表顺序对应（第 1 个 = 第 1 位说话人），与第五步分镜清单顺序一致 */
     const slot = ci < 26 ? '<span class="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600" title="按列表顺序对应剧本说话人：本角色 = 第' + (ci + 1) + '位说话人">' + String.fromCharCode(65 + ci) + ' 位</span>' : '';
+    const lineCnt = castLineCount(c.name);
     return '<div class="flex items-center gap-2 rounded-xl border px-3 py-2.5 ' + (active ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 bg-white') + '">' +
       '<button data-switch="' + c.id + '" class="flex-1 text-left"><div class="flex items-center gap-2">' + slot + badge + '<span class="text-sm font-medium text-slate-800 truncate">' + Core.esc(c.name || '未命名') + '</span>' + castRoleBadge(c.name) +
       (c.locked ? '<span class="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-700">已锁定</span>' : '') + '</div>' +
-      '<div class="mt-0.5 text-xs text-slate-400">' + (c.refImages || []).length + ' 张定妆图</div></button>' +
+      '<div class="mt-0.5 text-xs text-slate-400">' + (c.refImages || []).length + ' 张定妆图' + (lineCnt || castRoleOf(c.name) ? ' · 台词 ' + lineCnt + ' 段' : '') + '</div></button>' +
       (chars.length > 1 ? '<button data-delchar="' + c.id + '" class="rounded-md border border-rose-200 px-2 py-1 text-[10px] text-rose-500 hover:bg-rose-50">删除</button>' : '') +
       '</div>';
   }).join('');
@@ -244,7 +261,7 @@ function renderMeta() {
     : '<span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-500">未全部锁定</span>';
   if (!c) return;
   document.getElementById('char-title').textContent = c.name ? '角色设定 · ' + c.name : '角色设定';
-  document.getElementById('char-role-badge').innerHTML = castRoleBadge(c.name);
+  document.getElementById('char-role-badge').innerHTML = castRoleBadge(c.name) + castLinesBadge(c.name);
   document.getElementById('char-lock-badge').innerHTML = c.locked
     ? '<span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs text-emerald-700"><i data-lucide="lock" class="h-3 w-3"></i>已锁定</span>'
     : '<span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-500">未锁定</span>';
@@ -555,7 +572,7 @@ function renderRecos() {
     return '<div class="min-w-0 rounded-xl border border-violet-100 bg-white px-3 py-2.5">' +
       '<div class="flex min-w-0 items-center gap-1.5">' +
       '<span class="truncate text-sm font-bold text-slate-800">' + Core.esc(r.name || '未命名') + '</span>' +
-      (r.slot ? '<span class="shrink-0 rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600" title="对应剧本说话人角色' + Core.esc(r.slot) + '">' + Core.esc(r.slot) + ' 位</span>' : '') + castRoleBadge(r.name) +
+      (r.slot ? '<span class="shrink-0 rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600" title="对应剧本说话人角色' + Core.esc(r.slot) + '">' + Core.esc(r.slot) + ' 位</span>' : '') + castRoleBadge(r.name) + castLinesBadge(r.name) +
       (isAlt ? '<span class="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-700" title="该角色位已有采纳角色，此候选为备选方案">备选</span>' : '') +
       (r.role ? '<span class="max-w-[110px] shrink-0 truncate rounded bg-violet-50 px-1.5 py-0.5 text-[10px] text-violet-600" title="' + Core.esc(r.role) + '">' + Core.esc(r.role) + '</span>' : '') +
       '<span class="ml-auto shrink-0">' +
