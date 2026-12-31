@@ -125,7 +125,12 @@ const API = {
       const errObj = body && body.error;
       const errText = errObj && typeof errObj === 'object' ? (errObj.message || errObj.code) : (errObj != null ? String(errObj) : '');
       let msg = errText || (typeof body === 'string' ? body.slice(0, 160) : 'HTTP ' + r.status);
-      if (r.status === 401) msg = 'API Key 无效或已过期（401）：' + msg;
+      if (r.status === 401) {
+        /* 走自有 Worker 中转时，401「口令错误」是访问口令（Access Token）没填/填错，与厂商 API Key 无关，分开提示避免误导 */
+        msg = /口令/.test(msg)
+          ? '访问口令错误或未填（401）：此地址走自有 Worker 中转，请在配置的「Access Token」栏填登录口令（与厂商 API Key 是两回事）：' + msg
+          : 'API Key 无效或已过期（401）：' + msg;
+      }
       if (r.status === 402) msg = '账户额度不足（402），请到厂商控制台充值后再试；本次未扣费、不会自动重试：' + msg;
       if (r.status === 429) msg = '请求过于频繁（429），请稍后重试';
       /* 网关级 5xx 且响应非 JSON（如 Cloudflare 纯文本 error code: 502）：多为中转站/上游网关瞬时故障，翻译为可读提示 */
