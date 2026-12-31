@@ -691,9 +691,13 @@ const API = {
       const reasoningOut = rtok != null ? rtok > 500 : (used > 500 || String(reason).length > 300);
       if (attempt < 3) {
         if (reasoningOut) {
-          payload.max_tokens = Math.min(16384, Math.max(8192, (Number(payload.max_tokens) || 4096) * 2));
+          /* 按已观察到的思考量自适应提预算：思考 token + 正文余量。固定 8192 装不下重思考模型
+           * （如 opus 单批思考 2 万+ token），会导致重试仍空正文；这里让预算真正覆盖思考+正文。 */
+          const observed = Math.max(Number(used) || 0, Number(rtok) || 0);
+          const headroom = Math.max(4096, Number(payload.max_tokens) || 4096);
+          payload.max_tokens = Math.min(32768, Math.max(8192, observed + headroom, (Number(payload.max_tokens) || 4096) * 2));
           /* 保留 reasoning_effort=low：去掉只会让思考更重，加剧耗尽 */
-          Core.logError('AI对话', '推理思考耗尽输出（' + (rtok != null ? 'reasoning ' + rtok + ' token' : '输出 ' + used + ' token') + '），正文为空；已提高 max_tokens 至 ' + payload.max_tokens + ' 重试（model=' + profile.model + '）', String(reason).slice(-200));
+          Core.logError('AI对话', '推理思考耗尽输出（' + (rtok != null ? 'reasoning ' + rtok + ' token' : '输出 ' + used + ' token') + '），正文为空；已按思考量提高 max_tokens 至 ' + payload.max_tokens + ' 重试（model=' + profile.model + '）', String(reason).slice(-200));
           if (onStatus) onStatus('模型思考耗尽输出，提高预算重试 ' + (attempt + 1) + '/3');
         } else {
           Core.logError('AI对话', 'AI 返回空内容，自动重试一次（model=' + profile.model + '）', JSON.stringify(b).slice(0, 800));
