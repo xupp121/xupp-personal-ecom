@@ -240,11 +240,11 @@ function render() {
   document.getElementById('shot-empty').classList.toggle('hidden', doc.shots.length > 0);
   list.innerHTML = doc.shots.map(rowHtml).join('');
   list.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
-    const ok = await UI.confirm({ title: '删除镜头 ' + b.dataset.del + '？', body: doc.shots.some(s => s.storyboard.url || s.video.url) ? '删除后镜头重新编号，<b>已有分镜图 / 视频将失效</b>。' : '删除后镜头将重新编号。', ok: '删除', danger: true });
+    const ok = await UI.confirm({ title: '删除镜头 ' + b.dataset.del + '？', body: doc.shots.some(s => (s.storyboard && s.storyboard.url) || (s.video && s.video.url)) ? '删除后镜头重新编号，<b>已有分镜图 / 视频将失效</b>。' : '删除后镜头将重新编号。', ok: '删除', danger: true });
     if (!ok) return;
     const shots = doc.shots.filter(s => s.id !== b.dataset.del).map((s, i) => { s.seq = i + 1; s.id = 'S' + String(i + 1).padStart(2, '0'); return s; });
     const added = shots[shots.length - 1];
-    openShots.add(added.id); (added.segments || []).forEach((g, gi) => { if (gi === 0) openSegs.add(segKey(added.id, g.id)); });
+    if (added) { openShots.add(added.id); (added.segments || []).forEach((g, gi) => { if (gi === 0) openSegs.add(segKey(added.id, g.id)); }); }
     doc = Core.setShots(doc, shots); render(); UI.stepper(doc, 5);
   });
   list.querySelectorAll('[data-f]').forEach(el => el.addEventListener('input', renderSummary));
