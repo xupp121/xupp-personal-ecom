@@ -25,7 +25,7 @@ const CINE_RULES = `【镜头写作铁律】
 6. 光影物理：光源位置/方向/色温随空间固定，切换机位绝不重置灯位与影子；低照度写明真实光源与可见范围，不凭空补光、不用无来源轮廓光。`;
 
 /* JSON 输出防解析失败约束：模型常在字符串值内写未转义英文双引号导致 JSON.parse 失败 */
-const JSON_SAFE = '所有字符串值内如需引用词语一律用中文引号「」，禁止出现未转义的英文双引号；字符串内不要换行。';
+const JSON_SAFE = '严格输出可被 JSON.parse 直接解析的合法 JSON：字符串值内如需引用词语一律用中文引号「」，禁止未转义的英文双引号、裸换行与控制字符；键名按示例固定，不得在值内嵌套新键；每个字段按示例顺序完整写完再写下一个，不得省略字段、漏写引号或括号；数组/对象末尾不要多逗号；不要用 Markdown 代码块包裹。';
 
 /* 视频提示词安全长度上限（字符）：上游视频模型提示词上限 10000 字，留约 5% 余量防尾部约束被截断；
  * 早期按 muse 单段模型约 4000 字上限设为 3800，现已放宽到 10000，故默认值改为 9500。
@@ -663,9 +663,15 @@ const API = {
     let maxCap = this.AI_MAX_TOKENS, clampTries = 0; // 模型硬上限自动降档后的有效上限，避免后续重试又把预算抬回去
     const onStatus = (opts && opts.onStatus) || null; // 页面实时进度回调（重试 / 提高预算等事件）
     const signal = (opts && opts.signal) || null; // 页面取消信号
+    /* 全站 JSON 提示词统一以「只输出 JSON 数组/对象」声明：自动识别本次调用要求的结构，
+     * 在源头上做保真校验 + 失败重试，任何页面都拿不到「需要改写式修复」的正文（也可用 opts.jsonShape 显式指定） */
+    const lastMsg = messages && messages[messages.length - 1];
+    const reqText = String((lastMsg && lastMsg.content) || '');
+    const jsonShape = (opts && opts.jsonShape) || (/只输出 JSON 数组/.test(reqText) ? 'array' : /只输出 JSON 对象/.test(reqText) ? 'object' : '');
     /* 自动重试：① 网关级 502/503/504/524 瞬时故障 2 秒后重试；
      * ② 上游不认 reasoning_effort 报 400 时去掉该字段重试；
-     * ③ 空正文：若 reasoning/completion token 很大说明思考耗尽预算，自动提高 max_tokens 再试，不盲目原样重试 */
+     * ③ 空正文：若 reasoning/completion token 很大说明思考耗尽预算，自动提高 max_tokens 再试，不盲目原样重试；
+     * ④ 声明 JSON 输出的调用：正文必须能无损解析，否则重发（保护文案完整性，绝不采用改写式修复） */
     for (let attempt = 1; attempt <= 3; attempt++) {
       if (signal && signal.aborted) { const e = new Error('已取消请求'); e.cancelled = true; throw e; }
       const body = JSON.stringify(payload);
@@ -711,7 +717,23 @@ const API = {
       /* 兼容部分中转直接透传 Claude 原生块数组 content: [{type:'text',text:'…'}] */
       if (Array.isArray(c)) c = c.map(x => typeof x === 'string' ? x : (x && x.text) || '').join('');
       reason = (ch && ch.message && ch.message.reasoning_content) || '';
-      if (c && String(c).trim()) break;
+      if (c && String(c).trim()) {
+        /* ④ JSON 结构保真校验：结构损坏或需要会改写/截断文案的修复，一律重发而不采用本次正文；
+         * 重试过程记诊断日志（不弹横幅），3 次都失败才升级为真异常并丢弃结果 */
+        if (jsonShape) {
+          const verdict = this.checkJSONShape(String(c), jsonShape);
+          if (!verdict.ok) {
+            if (attempt < 3) {
+              Core.logNotice('AI对话', 'AI 输出 JSON 结构异常' + (verdict.lossy ? '（修复会改写/截断文案，已拒绝采用）' : '') + '，自动重试 ' + (attempt + 1) + '/3（model=' + profile.model + '）', verdict.reason);
+              if (onStatus) onStatus('AI 输出格式异常，自动重试 ' + (attempt + 1) + '/3');
+              continue;
+            }
+            Core.logError('AI对话', 'AI 连续 3 次返回不可无损解析的 JSON，已丢弃本次结果以保护文案完整性（model=' + profile.model + '）', verdict.reason);
+            throw new Error('AI 返回的 JSON 结构损坏且自动重试 3 次未恢复；为避免改写或截断文案，本次结果已丢弃，请重试或更换模型');
+          }
+        }
+        break;
+      }
       const used = b && b.usage && b.usage.completion_tokens;
       const rtok = b && b.usage && b.usage.completion_tokens_details && b.usage.completion_tokens_details.reasoning_tokens;
       const reasoningOut = rtok != null ? rtok > 500 : (used > 500 || String(reason).length > 300);
@@ -763,14 +785,16 @@ const API = {
       throw e;
     }
   },
-  /* AI 输出 JSON 自动修复：字符串值内未转义的英文双引号 / 裸控制字符 / 尾逗号 / 值内嵌套键 / 漏闭合与错位闭合的括号（模型常见瑕疵）。
-   * 用容器栈区分键/值字符串：键字符串后跟冒号属正常收尾；值字符串后跟冒号是模型把正文写成了嵌套键
-   * （如 "details":"…；鞋子及配饰":"118"），遇 ":" 序列并入正文为中文冒号（→ …鞋子及配饰：118），信息不丢；
-   * 其余「非结构性」引号（其后跳过空白不是 , } ] 的）视为正文引号转义，尾逗号仅在字符串外移除，
-   * 对合法 JSON 恒等返回，不会破坏正常内容 */
-  repairJSON(s) {
+  /* AI 输出 JSON 保真修复：只允许「可证明不改动任何文案字符」的变换——
+   * 值内未转义英文双引号转义、裸控制字符转义、字符串外尾逗号删除（解析后字符串值逐字等价）。
+   * 其余变换会改写正文或掩盖截断（值内嵌套键合并为中文冒号、补齐/丢弃括号、闭合未完成字符串），
+   * 全部通过 diag.lossy 标记，由调用方拒绝采用；宁可重试 / 抢救 / 本地兜底，也不拿可疑文案冒充完整原文。
+   * 用容器栈区分键/值字符串：键字符串后跟冒号属正常收尾；其余「非结构性」引号按正文引号转义。
+   * diag 可选：{ lossy, reasons }；对合法 JSON 恒等返回。 */
+  repairJSON(s, diag) {
     let out = '', inStr = false, isKey = false, last = '';
     const stack = []; // 容器栈：'{' 对象 / '[' 数组，用于判定当前字符串是键还是值
+    const mark = r => { if (!diag) return; diag.lossy = true; if (diag.reasons.indexOf(r) < 0) diag.reasons.push(r); };
     for (let i = 0; i < s.length; i++) {
       const ch = s[i];
       if (inStr) {
@@ -782,7 +806,7 @@ const API = {
           if (next === ':' && isKey) { out += ch; inStr = false; last = '"'; continue; } // 键的正常收尾
           if (next === ':') {
             let k = j + 1; while (k < s.length && /\s/.test(s[k])) k++;
-            if (s[k] === '"') { out += '：'; i = k; continue; } // 值内嵌套键 X":"Y → 并入正文 X：Y
+            if (s[k] === '"') { mark('值内嵌套键合并会改写正文'); out += '：'; i = k; continue; } // 有损：模型把正文写成嵌套键，合并会改写文案
             out += '\\"'; continue; // 值后孤立冒号：按正文引号转义
           }
           out += '\\"'; continue; // 正文内引号 → 转义
@@ -798,7 +822,8 @@ const API = {
         /* 模型漏掉内层闭合（如 "reason":"…"] 少一个 }）：先按容器栈补齐未闭合的内层，再消费本层收尾；
          * 直接 pop 会把栈错乱、输出仍是非法 JSON，导致整段有效内容被判废 */
         const open = ch === '}' ? '{' : '[';
-        if (!stack.includes(open)) continue; // 多余的闭合符（栈里已无对应容器）：直接丢弃，不污染输出
+        if (!stack.includes(open)) { mark('丢弃多余闭合符'); continue; } // 有损：结构已错乱，丢弃后结果不可信
+        if (stack[stack.length - 1] !== open) mark('补齐漏掉的内层闭合'); // 有损：可能改变字段归属
         while (stack[stack.length - 1] !== open) out += stack.pop() === '{' ? '}' : ']';
         stack.pop();
         out += ch; last = ch; continue;
@@ -807,13 +832,14 @@ const API = {
       out += ch;
       if (!/\s/.test(ch)) last = ch;
     }
-    /* 输出被截断或模型忘收尾：闭合未完成的字符串，并按容器栈逆序补齐 } / ] */
-    if (inStr) out += '"';
+    /* 输出被截断或模型忘收尾：标记有损（可能吞字符 / 掩盖尾部缺失），仍产出文本供诊断，但调用方必须拒绝采用 */
+    if (inStr) { mark('闭合未完成字符串'); out += '"'; }
+    if (stack.length) mark('末尾补齐未闭合容器');
     while (stack.length) out += stack.pop() === '{' ? '}' : ']';
     return out;
   },
-  /* 截断兜底：扫描字符串，逐个提取数组中完整的顶层 {} 对象（正确处理嵌套与字符串内括号）；
-   * 末尾未闭合的残缺块再用补全括号重试救回，救不回才丢弃 */
+  /* 截断兜底（保真口径）：只提取「完整闭合」的顶层 {} 对象，且只允许无损修复；
+   * 未闭合的残缺尾部一律丢弃，不再猜测补括号 / 补引号救回——截断文案可能少字，绝不拼成看似完整的结果 */
   salvageJSONArray(s) {
     const out = [];
     let depth = 0, start = -1, inStr = false, esc = false;
@@ -822,16 +848,53 @@ const API = {
       if (inStr) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; continue; }
       if (ch === '"') { inStr = true; continue; }
       if (ch === '{') { if (depth === 0) start = i; depth++; }
-      else if (ch === '}') { depth--; if (depth === 0 && start >= 0) { const blk = s.slice(start, i + 1); try { out.push(JSON.parse(blk)); } catch (e) { try { out.push(JSON.parse(this.repairJSON(blk))); } catch (e2) { /* 跳过坏块 */ } } start = -1; } }
-    }
-    /* 尾部有未闭合对象（输出截断 / 漏收尾括号）：补全括号再试一次，能救回的内容不丢 */
-    if (start >= 0) {
-      const tail = s.slice(start);
-      for (const cand of [this.repairJSON(tail), tail + '}', tail + '"}', tail + '"}]']) {
-        try { const o = JSON.parse(cand); if (o && typeof o === 'object') { out.push(o); break; } } catch (e) { /* 换下一种补全 */ }
+      else if (ch === '}') {
+        depth--;
+        if (depth === 0 && start >= 0) {
+          const blk = s.slice(start, i + 1);
+          try { out.push(JSON.parse(blk)); }
+          catch (e) {
+            const diag = { lossy: false, reasons: [] };
+            try { const o = JSON.parse(this.repairJSON(blk, diag)); if (!diag.lossy) out.push(o); } catch (e2) { /* 跳过需有损修复的坏块 */ }
+          }
+          start = -1;
+        }
       }
     }
     return out;
+  },
+  /* JSON 修复诊断：原解析错误 + 首个修复差异点前后文，说明模型到底违反哪条约束；
+   * 仅作 logNotice 的 extra（上限 300 字），不参与解析流程 */
+  /* AI 调用源头的保真校验：判断正文能否在「不改写任何文案字符」的前提下解析成目标 JSON 结构。
+   * 合法 JSON / 无损修复 → ok；需要改写式修复或结构损坏 → 不 ok，由 aiChat 自动重试而不是交给页面。 */
+  checkJSONShape(text, shape) {
+    const s = String(text), isObj = shape === 'object';
+    const m = isObj ? s.match(/\{[\s\S]*\}/) : s.match(/\[[\s\S]*\]/);
+    if (!m) return { ok: false, lossy: false, reason: '未找到' + (isObj ? 'JSON 对象' : 'JSON 数组') };
+    const fits = v => isObj ? (!!v && typeof v === 'object' && !Array.isArray(v)) : Array.isArray(v);
+    try { const v = JSON.parse(m[0]); if (fits(v)) return { ok: true, lossy: false, reason: '' }; } catch (e) { /* 再试无损修复 */ }
+    const diag = { lossy: false, reasons: [] };
+    const fixed = this.repairJSON(m[0], diag);
+    if (diag.lossy) return { ok: false, lossy: true, reason: diag.reasons.join('、') + ' | ' + this.jsonFixHint(m[0], fixed, null).slice(0, 180) };
+    try { const v = JSON.parse(fixed); if (fits(v)) return { ok: true, lossy: false, reason: '' }; }
+    catch (e) { return { ok: false, lossy: false, reason: '无损修复后仍无法解析：' + e.message }; }
+    return { ok: false, lossy: false, reason: '解析结果与目标结构不符' };
+  },
+  jsonFixHint(raw, fixed, err) {
+    const R = String(raw), F = String(fixed);
+    const em = String(err && err.message || '').replace(/\s+/g, ' ').trim().slice(0, 90);
+    const pm = /position\s+(\d+)/i.exec(em);
+    let d = -1;
+    const n = Math.min(R.length, F.length);
+    for (let i = 0; i < n; i++) if (R[i] !== F[i]) { d = i; break; }
+    if (d < 0) d = n;
+    const at = pm ? Math.max(0, Math.min(Number(pm[1]), R.length)) : d;
+    const flat = x => x.replace(/[\r\n\t]/g, ' ');
+    return [
+      em ? '原错误: ' + em : '',
+      '位置 ' + d + ' 附近: …' + flat(R.slice(Math.max(0, at - 40), at + 40)) + '…',
+      '修复为: …' + flat(F.slice(Math.max(0, d - 16), d + 32)) + '…'
+    ].filter(Boolean).join(' | ').slice(0, 280);
   },
   extractJSON(text) {
     const s = String(text);
@@ -839,8 +902,20 @@ const API = {
     if (start < 0) { Core.logError('JSON解析', 'AI 返回中未找到 JSON 数组', s.slice(0, 300)); throw new Error('AI 返回中未找到 JSON 数组，请重试或手动拆分'); }
     const m = s.match(/\[[\s\S]*\]/);
     if (m) {
-      try { return JSON.parse(m[0]); } catch (e) { /* 解析失败先尝试自动修复 */ }
-      try { const obj = JSON.parse(this.repairJSON(m[0])); Core.logError('JSON解析', 'JSON 数组经自动修复后解析成功（修复未转义引号/控制字符/尾逗号/值内嵌套键）', m[0].slice(0, 200)); return obj; } catch (e) { /* 修复仍失败走截断抢救 */ }
+      let rawErr;
+      try { return JSON.parse(m[0]); } catch (e) { rawErr = e; /* 合法 JSON 直接返回，绝不经过任何改写 */ }
+      const diag = { lossy: false, reasons: [] };
+      const fixed = this.repairJSON(m[0], diag);
+      if (diag.lossy) {
+        /* 需要的修复会改写正文或掩盖截断：拒绝采用，宁可抢救完整对象 / 本地兜底，也不让脏文案进入产物 */
+        Core.logError('JSON解析', 'AI 输出需会改写/截断文案的修复（' + diag.reasons.join('、') + '），已拒绝采用，改走完整对象抢救 / 本地兜底', this.jsonFixHint(m[0], fixed, rawErr));
+      } else {
+        try {
+          const obj = JSON.parse(fixed);
+          Core.logNotice('JSON解析', 'JSON 数组经无损修复后解析成功（仅转义引号/控制字符、去尾逗号，文案一字未改）', this.jsonFixHint(m[0], fixed, rawErr));
+          return obj;
+        } catch (e) { /* 无损修复仍失败：走截断抢救 */ }
+      }
     }
     const salvaged = this.salvageJSONArray(s.slice(start));
     if (salvaged.length) {
@@ -854,13 +929,23 @@ const API = {
   extractObject(text) {
     const m = String(text).match(/\{[\s\S]*\}/);
     if (!m) { Core.logError('JSON解析', 'AI 返回中未找到 JSON 对象', String(text).slice(0, 300)); throw new Error('AI 返回中未找到 JSON 对象'); }
-    try { return JSON.parse(m[0]); } catch (e) {
-      try { const obj = JSON.parse(this.repairJSON(m[0])); Core.logError('JSON解析', 'JSON 对象经自动修复后解析成功（原错误：' + e.message + '）', m[0].slice(0, 200)); return obj; }
-      catch (e2) {
-        const cut = this.lastFinishReason === 'length';
-        Core.logError('JSON解析', cut ? 'JSON 对象解析失败（输出达到 token 上限被截断）：' + e2.message : 'JSON 对象解析失败：' + e2.message, m[0].slice(0, 300));
-        throw new Error(cut ? 'AI 输出达到 token 上限被截断，JSON 不完整：请重试一次（输出预算已按剧本长度自动加大）；若仍截断请缩短剧本字数' : 'AI 返回的 JSON 对象不完整（' + e2.message + '），请重试');
-      }
+    let rawErr;
+    try { return JSON.parse(m[0]); } catch (e) { rawErr = e; /* 合法 JSON 直接返回，绝不经过任何改写 */ }
+    const diag = { lossy: false, reasons: [] };
+    const fixed = this.repairJSON(m[0], diag);
+    if (diag.lossy) {
+      /* 剧本文案等长文本绝不接受改写式修复：丢弃本次结果，由页面提示重试 */
+      Core.logError('JSON解析', 'AI 输出需会改写/截断文案的修复（' + diag.reasons.join('、') + '），已拒绝采用，本次结果丢弃以保护文案完整性', this.jsonFixHint(m[0], fixed, rawErr));
+      throw new Error('AI 返回的 JSON 结构损坏，且修复可能改写或截断文案，已拒绝采用；请重试一次或更换模型');
+    }
+    try {
+      const obj = JSON.parse(fixed);
+      Core.logNotice('JSON解析', 'JSON 对象经无损修复后解析成功（仅转义引号/控制字符、去尾逗号，文案一字未改）', this.jsonFixHint(m[0], fixed, rawErr));
+      return obj;
+    } catch (e2) {
+      const cut = this.lastFinishReason === 'length';
+      Core.logError('JSON解析', cut ? 'JSON 对象解析失败（输出达到 token 上限被截断）：' + e2.message : 'JSON 对象解析失败：' + e2.message, m[0].slice(0, 300));
+      throw new Error(cut ? 'AI 输出达到 token 上限被截断，JSON 不完整：请重试一次（输出预算已按剧本长度自动加大）；若仍截断请缩短剧本字数' : 'AI 返回的 JSON 对象不完整（' + e2.message + '），请重试');
     }
   },
 

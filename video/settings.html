@@ -385,14 +385,14 @@
     </section>
     <section class="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm sm:p-6" data-name="errlog-card">
       <div class="mb-3 flex flex-wrap items-center gap-2" data-name="errlog-toolbar">
-        <h2 class="flex items-center gap-2 text-sm font-bold text-slate-800" data-name="errlog-title"><i data-lucide="bug" class="h-4 w-4 text-rose-500" data-name="errlog-title-icon"></i>错误日志</h2>
+        <h2 class="flex items-center gap-2 text-sm font-bold text-slate-800" data-name="errlog-title"><i data-lucide="bug" class="h-4 w-4 text-rose-500" data-name="errlog-title-icon"></i>日志</h2>
         <span id="errlog-count" class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500" data-name="errlog-count">0 条</span>
         <button id="btn-errlog-copy" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-600 hover:border-sky-300" data-name="errlog-copy-btn"><i data-lucide="copy" class="h-3.5 w-3.5" data-name="errlog-copy-icon"></i>复制日志</button>
         <button id="btn-errlog-clear" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs text-rose-600 hover:bg-rose-50" data-name="errlog-clear-btn"><i data-lucide="trash-2" class="h-3.5 w-3.5" data-name="errlog-clear-icon"></i>清空</button>
-        <p class="w-full text-xs text-slate-400" data-name="errlog-note">接口报错自动记录于此（仅存本机，最多 50 条），便于排查；页面显示最新 20 条。</p>
+        <p class="w-full text-xs text-slate-400" data-name="errlog-note">红色「异常」是接口报错等真异常（会弹横幅、计入页头异常数）；蓝色「提示」是系统已自动处理且不影响结果的诊断记录（如 AI 输出 JSON 自动修复，含原错误与坏点位置），不打扰操作。仅存本机，各最多 50 条；页面显示最新 20 条。</p>
       </div>
 <div id="errlog-list" class="grid grid-cols-[minmax(0,1fr)] gap-2" data-name="errlog-list"></div>
-      <p id="errlog-empty" class="rounded-xl bg-slate-50 px-4 py-6 text-center text-xs text-slate-400" data-name="errlog-empty">暂无错误记录</p>
+      <p id="errlog-empty" class="rounded-xl bg-slate-50 px-4 py-6 text-center text-xs text-slate-400" data-name="errlog-empty">暂无日志记录</p>
     </section>
   </div>
   <footer class="mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-sky-100 bg-white px-5 py-4 shadow-sm" data-name="action-bar">
@@ -1786,34 +1786,37 @@ document.getElementById('btn-media-orphan').onclick = async () => {
   UI.busy(btn, false); renderMedia();
 };
 
-/* ========== 错误日志 ========== */
+/* ========== 日志（异常 + 诊断提示） ========== */
 function renderErrLogs() {
-  const logs = Core.getErrLogs().slice().reverse();
-  document.getElementById('errlog-count').textContent = logs.length + ' 条';
+  const logs = Core.allLogs().slice().reverse();
+  const nErr = Core.getErrLogs().length;
+  document.getElementById('errlog-count').textContent = logs.length + ' 条（异常 ' + nErr + ' · 提示 ' + (logs.length - nErr) + '）';
   document.getElementById('errlog-empty').classList.toggle('hidden', logs.length > 0);
-  document.getElementById('errlog-list').innerHTML = logs.slice(0, 20).map(l =>
-    '<div class="min-w-0 rounded-xl border border-rose-100 bg-rose-50/40 px-3 py-2">' +
+  document.getElementById('errlog-list').innerHTML = logs.slice(0, 20).map(l => {
+    const notice = l.level === 'notice';
+    return '<div class="min-w-0 rounded-xl border px-3 py-2 ' + (notice ? 'border-sky-100 bg-sky-50/40' : 'border-rose-100 bg-rose-50/40') + '">' +
     '<div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-400"><span>' + Core.fmt(l.at) + '</span>' +
+    '<span class="rounded px-1.5 py-0.5 ' + (notice ? 'bg-sky-100 text-sky-600' : 'bg-rose-100 text-rose-600') + '">' + (notice ? '提示' : '异常') + '</span>' +
     ((l.step || l.page) ? '<span class="rounded bg-indigo-50 px-1.5 py-0.5 text-indigo-600">' + Core.esc(l.step || l.page) + '</span>' : '') +
     (l.action ? '<span class="rounded bg-sky-50 px-1.5 py-0.5 text-sky-600">' + Core.esc(l.action) + '</span>' : '') +
-    '<span class="rounded bg-rose-100 px-1.5 py-0.5 text-rose-600">' + Core.esc(l.scope || '') + '</span></div>' +
+    '<span class="rounded bg-slate-100 px-1.5 py-0.5 text-slate-600">' + Core.esc(l.scope || '') + '</span></div>' +
     '<p class="mt-1 break-all text-xs leading-5 text-slate-600">' + Core.esc(l.message || '') + '</p>' +
     (l.extra ? '<p class="mt-0.5 break-all text-[11px] leading-4 text-slate-400">' + Core.esc(l.extra) + '</p>' : '') +
-    '</div>').join('');
+    '</div>';
+  }).join('');
   updateBadges();
 }
 document.getElementById('btn-errlog-copy').onclick = async () => {
-  const logs = Core.getErrLogs();
-  if (!logs.length) { UI.toast('暂无错误日志', 'error'); return; }
-  const text = Core.errLogsText();
+  if (!Core.allLogs().length) { UI.toast('暂无日志记录', 'error'); return; }
+  const text = Core.allLogsText();
   try { await navigator.clipboard.writeText(text); UI.toast('日志已复制，可直接粘贴反馈', 'success'); }
   catch (e) { Core.download('video-errlog.txt', text, 'text/plain'); UI.toast('剪贴板不可用，已改为下载日志文件', 'success'); }
 };
 document.getElementById('btn-errlog-clear').onclick = async () => {
-  if (!Core.getErrLogs().length) { UI.toast('暂无错误日志', 'info'); return; }
-  const ok = await UI.confirm({ title: '清空错误日志？', body: '将删除本机浏览器记录的全部错误日志，不影响云端数据与已生成内容。', ok: '确认清空', danger: true });
+  if (!Core.allLogs().length) { UI.toast('暂无日志记录', 'info'); return; }
+  const ok = await UI.confirm({ title: '清空日志？', body: '将删除本机浏览器记录的全部异常与诊断提示，不影响云端数据与已生成内容。', ok: '确认清空', danger: true });
   if (!ok) return;
-  Core.clearErrLogs(); renderErrLogs(); UI.icons(); UI.toast('错误日志已清空', 'success');
+  Core.clearErrLogs(); Core.clearDiagLogs(); renderErrLogs(); UI.refreshErrorChip(); UI.icons(); UI.toast('日志已清空', 'success');
 };
 
 UI.header();

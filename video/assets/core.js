@@ -1553,27 +1553,49 @@ const Core = {
    * 操作结束（finally）清空；logError 自动带上，便于定位「哪一步、哪个调用」出错 */
   action: '',
   setAction(s) { this.action = String(s || ''); },
-  /* 错误日志：alien:errlog（上限 50 条），本机诊断数据，不上传云端（避免云端故障→写日志→再写云端 的死循环） */
+  /* 本机日志：alien:errlog（异常）/ alien:diaglog（诊断提示），各上限 50 条，均不上传云端
+   * （避免云端故障→写日志→再写云端 的死循环）。两者分开存：诊断只记录不广播，
+   * 因此不会弹异常横幅、也不会计入页头「异常 N」，但设置页与异常详情仍可回看。 */
+  _logSeq: 0, // 同毫秒内的写入次序，供两份日志合并时还原真实先后（_logLine 不输出）
+  _pushLog(key, scope, message, extra) {
+    const list = JSON.parse(localStorage.getItem(key) || '[]');
+    const page = (typeof location !== 'undefined' && location.pathname || '').split('/').pop() || '';
+    const st = STEPS.find(s => s.href === page);
+    const step = st ? '第' + st.n + '步 ' + st.short : (page === 'settings.html' ? '系统设置' : page === 'list.html' ? '项目列表' : '');
+    const entry = { at: Date.now(), seq: ++this._logSeq, page, step, action: this.action || '', scope: String(scope || ''), message: String(message || '').slice(0, 500), extra: extra ? String(extra).slice(0, 300) : '' };
+    list.push(entry);
+    localStorage.setItem(key, JSON.stringify(list.slice(-50)));
+    return entry;
+  },
+  /* 异常：即时广播给 UI 层弹持久横幅 + 页头异常计数，不让异常只躺在日志里等用户翻 */
   logError(scope, message, extra) {
     try {
-      const list = JSON.parse(localStorage.getItem('alien:errlog') || '[]');
-      const page = (typeof location !== 'undefined' && location.pathname || '').split('/').pop() || '';
-      const st = STEPS.find(s => s.href === page);
-      const step = st ? '第' + st.n + '步 ' + st.short : (page === 'settings.html' ? '系统设置' : page === 'list.html' ? '项目列表' : '');
-      const entry = { at: Date.now(), page, step, action: this.action || '', scope: String(scope || ''), message: String(message || '').slice(0, 500), extra: extra ? String(extra).slice(0, 300) : '' };
-      list.push(entry);
-      localStorage.setItem('alien:errlog', JSON.stringify(list.slice(-50)));
-      /* 异常即时可见：广播给 UI 层弹持久横幅 + 页头异常计数，不让异常只躺在日志里等用户翻 */
+      const entry = this._pushLog('alien:errlog', scope, message, extra);
       if (typeof window !== 'undefined' && window.dispatchEvent && typeof CustomEvent !== 'undefined') window.dispatchEvent(new CustomEvent('alien-error', { detail: entry }));
     } catch (e) { /* 日志失败不影响主流程 */ }
   },
-  getErrLogs() { try { return JSON.parse(localStorage.getItem('alien:errlog') || '[]'); } catch (e) { return []; } },
-  clearErrLogs() { localStorage.removeItem('alien:errlog'); },
-  /* 错误日志文本统一口径（设置页「复制日志」与全局异常详情弹框「复制异常」共用）：
-   * [时间] [步骤/页面] [动作] [类型] 消息 | 详情，逐条一行，可直接粘贴反馈 */
-  errLogsText() {
-    return this.getErrLogs().map(l => '[' + new Date(l.at).toLocaleString() + '] [' + (l.step || l.page || '') + ']' + (l.action ? ' [' + l.action + ']' : '') + ' [' + (l.scope || '') + '] ' + l.message + (l.extra ? ' | ' + l.extra : '')).join('\n');
+  /* 诊断提示：系统已自动处理且不影响结果（如 AI 输出 JSON 自动修复），只入日志供回看，不打断操作 */
+  logNotice(scope, message, extra) {
+    try { this._pushLog('alien:diaglog', scope, message, extra); } catch (e) { /* 日志失败不影响主流程 */ }
   },
+  getErrLogs() { try { return JSON.parse(localStorage.getItem('alien:errlog') || '[]'); } catch (e) { return []; } },
+  getDiagLogs() { try { return JSON.parse(localStorage.getItem('alien:diaglog') || '[]'); } catch (e) { return []; } },
+  clearErrLogs() { localStorage.removeItem('alien:errlog'); },
+  clearDiagLogs() { localStorage.removeItem('alien:diaglog'); },
+  /* 异常 + 诊断按时间混排，供设置页日志卡片与全局异常详情弹框共用（level: error / notice） */
+  allLogs() {
+    return this.getErrLogs().map(l => Object.assign({ level: 'error' }, l))
+      .concat(this.getDiagLogs().map(l => Object.assign({ level: 'notice' }, l)))
+      .sort((a, b) => (a.at - b.at) || ((a.seq || 0) - (b.seq || 0)));
+  },
+  /* 日志文本统一口径（设置页「复制日志」与全局日志详情弹框「复制日志」共用 allLogsText）：
+   * [时间] [步骤/页面] [动作] [类型] [异常/提示] 消息 | 详情，逐条一行，可直接粘贴反馈；
+   * errLogsText 保留旧口径（仅异常、不带级别标签）供兼容调用 */
+  _logLine(l, tag) {
+    return '[' + new Date(l.at).toLocaleString() + '] [' + (l.step || l.page || '') + ']' + (l.action ? ' [' + l.action + ']' : '') + ' [' + (l.scope || '') + ']' + (tag ? ' [' + tag + ']' : '') + ' ' + l.message + (l.extra ? ' | ' + l.extra : '');
+  },
+  errLogsText() { return this.getErrLogs().map(l => this._logLine(l, '')).join('\n'); },
+  allLogsText() { return this.allLogs().map(l => this._logLine(l, l.level === 'notice' ? '提示' : '异常')).join('\n'); },
 
   /* ---------- 云端存储（D1）管理 ---------- */
   cloudState() {

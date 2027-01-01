@@ -754,18 +754,24 @@ document.getElementById('btn-split').onclick = async (ev) => {
       });
     }
     shots.forEach(sh => Core.syncShotFromSegments(sh)); // 逐拍归属可能更新段台词，重新派生镜头层台词供语速检查
-    /* 最终覆盖校验：以实际下发的「拍级台词」为准，与剧本原文比对（两侧同样去说话人标注 / 舞台提示 / 标点 / 空白后逐字比），
-     * 放在 setShots 前才覆盖阶段 C 的全部台词改动；能抓出丢行 / 改写 / 重复 / 乱序，而不只是数行数 */
+    /* 最终覆盖校验：以实际下发的「拍级台词」为准，与剧本原文比「去掉说话人标注 / 舞台提示 / 标点 / 空白后的纯内容字符流」，
+     * 放在 setShots 前才覆盖阶段 C 的全部台词改动；能抓出丢行 / 改写 / 重复 / 乱序，而不只是一拍一句的划分差异。
+     * 逐条归一化后再拼接（不能先拼成一个大字符串再跑正则）：段与段 / 镜头与镜头之间没有换行，
+     * 上一段末尾若不是标点，「刘丽：」这类说话人标注紧贴上一句汉字时去标注正则会失效，造成内容其实完整却误报不一致。 */
     const plain = s => String(s || '')
       .replace(/（[^）]*）|\([^)]*\)/g, '').replace(/[「」『』]/g, '')
       .replace(/(^|[\s，。！？、；：,.!?;:\n])[\u4e00-\u9fa5A-Za-z·]{1,8}\s*[:：]/g, '$1')
       .replace(/[\s，。！？、；：""''（）,.!?;:'"()\-—…·｜|]/g, '');
-    const coveredText = shots.reduce((a, s) => a + (s.segments || []).reduce(
-      (x, g) => x + Core.beatsOf(g).map(b => String(b.dialogue || '')).join('\n'), ''), '');
-    if (plain(coveredText) !== plain(lines.join('\n'))) {
-      const covered = coveredText.split('\n').filter(x => x.trim()).length;
-      Core.logError('AI分镜', '台词覆盖校验不一致：剧本 ' + lines.length + ' 行，实际下发 ' + covered + ' 行', '');
-      UI.toast('台词覆盖校验不一致（剧本 ' + lines.length + ' 行 / 实际下发 ' + covered + ' 行），请核对分镜内容或重新拆分', 'error');
+    const textFlow = arr => arr.map(x => plain(x)).join('');
+    const beatLines = [];
+    shots.forEach(s => (s.segments || []).forEach(g => Core.beatsOf(g).forEach(b => beatLines.push(String(b.dialogue || '')))));
+    const srcFlow = textFlow(lines), outFlow = textFlow(beatLines);
+    if (srcFlow !== outFlow) {
+      let at = 0; while (at < Math.min(srcFlow.length, outFlow.length) && srcFlow[at] === outFlow[at]) at++;
+      const near = (f) => (f.slice(Math.max(0, at - 12), at) + '⟦' + f.slice(at, at + 24) + '⟧');
+      const msg = '台词覆盖校验不一致：纯内容第 ' + at + ' 字起不符（剧本 ' + lines.length + ' 行 / 拍级台词 ' + beatLines.filter(x => x.trim()).length + ' 条，两者划分口径不同，条数不等属正常）';
+      Core.logError('AI分镜', msg, '剧本附近: ' + near(srcFlow) + ' | 下发附近: ' + near(outFlow));
+      UI.toast('台词覆盖校验不一致（纯内容第 ' + at + ' 字起不符），请核对分镜内容或重新拆分', 'error');
     }
     doc = Core.setShots(doc, shots);
     initOpen(); render(); UI.stepper(doc, 5);

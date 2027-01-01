@@ -172,9 +172,10 @@ const UI = {
   },
 
   /* ---------- 全局异常提示：logError 即时横幅（不自动消失）+ 页头异常入口 ----------
-   * 任何被系统捕获的异常（AI 截断/空返回、JSON 修复、请求失败、转存失败等）都会：
+   * 只有真异常（AI 截断/空返回、请求失败、转存失败等）才会：
    * ① 页面顶部弹琥珀色横幅，写明异常内容，点「查看详情」看完整记录，点「知道了」才消失；
-   * ② 页头出现「异常 N」红色计数，随时可点开回看，不用去设置页翻日志。 */
+   * ② 页头出现「异常 N」红色计数，随时可点开回看，不用去设置页翻日志。
+   * 已自动处理且不影响结果的诊断（如 JSON 自动修复）走 Core.logNotice，只入日志供回看，不打扰。 */
   _errSeen: 0,
   errorChipHTML() {
     const n = Core.getErrLogs().length;
@@ -183,9 +184,13 @@ const UI = {
   },
   refreshErrorChip() { const el = document.getElementById('ui-error-chip'); if (el) { el.innerHTML = this.errorChipHTML(); this.icons(); } },
   showErrModal() {
-    const logs = Core.getErrLogs().slice().reverse();
-    const rows = logs.length ? logs.map(l => '<div class="rounded-lg border border-slate-100 bg-slate-50/60 px-3 py-2" data-name="errlog-row"><div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-400"><span>' + Core.fmt(l.at) + '</span><span class="text-indigo-600">' + Core.esc(l.step || l.page || '') + '</span>' + (l.action ? '<span class="text-sky-600">' + Core.esc(l.action) + '</span>' : '') + '<span class="font-medium text-rose-600">' + Core.esc(l.scope || '') + '</span></div><div class="mt-0.5 text-xs leading-5 text-slate-700">' + Core.esc(l.message || '') + '</div>' + (l.extra ? '<div class="mt-0.5 break-all text-[10px] leading-4 text-slate-400">' + Core.esc(l.extra) + '</div>' : '') + '</div>').join('') : '<p class="py-6 text-center text-xs text-slate-400">暂无异常记录</p>';
-    this.modal('<h3 class="mb-1 text-sm font-bold text-slate-800">异常详情（最近 ' + logs.length + ' 条，本机记录）</h3><p class="mb-3 text-[11px] leading-4 text-slate-400">写明「已自动重试 / 已修复 / 已保留」的异常系统已自行处理，可放心继续；其余请按提示操作或重试。</p><div class="grid max-h-[55vh] gap-2 overflow-y-auto" data-name="errlog-list">' + rows + '</div><div class="mt-3 flex justify-end gap-2"><button type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-600 hover:border-sky-300" data-name="errlog-copy"><i data-lucide="copy" class="h-3.5 w-3.5" data-name="errlog-copy-icon"></i>复制异常</button><button type="button" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs text-rose-600 hover:bg-rose-100" data-name="errlog-clear">清空日志</button></div>');
+    const logs = Core.allLogs().slice().reverse();
+    const nErr = Core.getErrLogs().length;
+    const rows = logs.length ? logs.map(l => {
+      const notice = l.level === 'notice';
+      return '<div class="rounded-lg border ' + (notice ? 'border-sky-100 bg-sky-50/50' : 'border-slate-100 bg-slate-50/60') + ' px-3 py-2" data-name="errlog-row"><div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-400"><span>' + Core.fmt(l.at) + '</span><span class="' + (notice ? 'text-sky-600' : 'text-rose-600') + '">' + (notice ? '提示' : '异常') + '</span><span class="text-indigo-600">' + Core.esc(l.step || l.page || '') + '</span>' + (l.action ? '<span class="text-sky-600">' + Core.esc(l.action) + '</span>' : '') + '<span class="font-medium text-slate-500">' + Core.esc(l.scope || '') + '</span></div><div class="mt-0.5 text-xs leading-5 text-slate-700">' + Core.esc(l.message || '') + '</div>' + (l.extra ? '<div class="mt-0.5 break-all text-[10px] leading-4 text-slate-400">' + Core.esc(l.extra) + '</div>' : '') + '</div>';
+    }).join('') : '<p class="py-6 text-center text-xs text-slate-400">暂无日志记录</p>';
+    this.modal('<h3 class="mb-1 text-sm font-bold text-slate-800">日志详情（最近 ' + logs.length + ' 条：异常 ' + nErr + ' / 提示 ' + (logs.length - nErr) + '，本机记录）</h3><p class="mb-3 text-[11px] leading-4 text-slate-400">蓝色「提示」是系统已自动处理、不影响结果的诊断记录（如 AI 输出 JSON 自动修复），不弹横幅、不计入页头异常数；红色「异常」请按提示操作或重试。</p><div class="grid max-h-[55vh] gap-2 overflow-y-auto" data-name="errlog-list">' + rows + '</div><div class="mt-3 flex justify-end gap-2"><button type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-600 hover:border-sky-300" data-name="errlog-copy"><i data-lucide="copy" class="h-3.5 w-3.5" data-name="errlog-copy-icon"></i>复制日志</button><button type="button" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs text-rose-600 hover:bg-rose-100" data-name="errlog-clear">清空日志</button></div>');
   },
   _onError(detail) {
     this._errSeen++;
@@ -466,15 +471,15 @@ document.addEventListener('click', ev => {
     } else if (name === 'error-banner-dismiss') {
       const bar = document.getElementById('ui-error-banner'); if (bar) bar.remove();
     } else if (name === 'errlog-copy') {
-      /* 复制异常：与设置页「复制日志」同一文本口径；剪贴板不可用（权限/非安全上下文）降级下载 txt */
-      if (!Core.getErrLogs().length) { UI.toast('暂无异常记录', 'error'); return; }
-      const text = Core.errLogsText();
-      try { await navigator.clipboard.writeText(text); UI.toast('异常已复制，可直接粘贴反馈', 'success'); }
+      /* 复制日志：异常 + 诊断提示混排，与设置页「复制日志」同一文本口径；剪贴板不可用时降级下载 txt */
+      if (!Core.allLogs().length) { UI.toast('暂无日志记录', 'error'); return; }
+      const text = Core.allLogsText();
+      try { await navigator.clipboard.writeText(text); UI.toast('日志已复制，可直接粘贴反馈', 'success'); }
       catch (err) { Core.download('video-errlog.txt', text, 'text/plain'); UI.toast('剪贴板不可用，已改为下载日志文件', 'success'); }
     } else if (name === 'errlog-clear') {
-      Core.clearErrLogs(); UI.refreshErrorChip(); UI.closeModal();
+      Core.clearErrLogs(); Core.clearDiagLogs(); UI.refreshErrorChip(); UI.closeModal();
       const bar = document.getElementById('ui-error-banner'); if (bar) bar.remove();
-      UI.toast('异常日志已清空', 'success');
+      UI.toast('日志已清空', 'success');
     }
   });
 })();
