@@ -663,6 +663,9 @@ const API = {
     let maxCap = this.AI_MAX_TOKENS, clampTries = 0; // 模型硬上限自动降档后的有效上限，避免后续重试又把预算抬回去
     const onStatus = (opts && opts.onStatus) || null; // 页面实时进度回调（重试 / 提高预算等事件）
     const signal = (opts && opts.signal) || null; // 页面取消信号
+    const baseMessages = messages; // 原始提示词：格式重试时在其后追加「纠正指令」，不改动调用方传入的数组
+    /* 按钮状态文案只放短标签；完整原因（含模型实际吐出的正文片段）留在诊断日志 */
+    const shortReason = r => /未找到/.test(r) ? '未输出JSON' : /无损修复后仍无法解析/.test(r) ? '无法解析' : /会改写|截断/.test(r) ? '需改写式修复' : '结构不符';
     /* 全站 JSON 提示词统一以「只输出 JSON 数组/对象」声明：自动识别本次调用要求的结构，
      * 在源头上做保真校验 + 失败重试，任何页面都拿不到「需要改写式修复」的正文（也可用 opts.jsonShape 显式指定） */
     const lastMsg = messages && messages[messages.length - 1];
@@ -724,8 +727,19 @@ const API = {
           const verdict = this.checkJSONShape(String(c), jsonShape);
           if (!verdict.ok) {
             if (attempt < 3) {
-              Core.logNotice('AI对话', 'AI 输出 JSON 结构异常' + (verdict.lossy ? '（修复会改写/截断文案，已拒绝采用）' : '') + '，自动重试 ' + (attempt + 1) + '/3（model=' + profile.model + '）', verdict.reason);
-              if (onStatus) onStatus('AI 输出格式异常，自动重试 ' + (attempt + 1) + '/3');
+              /* 原样重发对「稳定不按格式输出」的模型无效（同一提示词同一模型，3 次只是重复同样的失败）。
+               * 逐次升级格式纠正指令：第 2 次明确首末字符 + 禁止说明文字，第 3 次给出最强约束；
+               * 每次只保留一条最新的 user 纠正消息，不改原始提示词内容、不碰剧本 / 台词文案。 */
+              const isObjShape = jsonShape === 'object';
+              const label = isObjShape ? 'JSON 对象' : 'JSON 数组';
+              const open = isObjShape ? '{' : '[', close = isObjShape ? '}' : ']';
+              /* 用 attempt 而非格式失败次数判定：若前面被网关异常 / 空正文占过重试，最后一次仍必须给最强约束 */
+              const tighten = attempt === 1
+                ? `【格式纠正】上一次回复不是${label}。请严格按原始提示词的字段与格式，只输出一个${label}：回复第一个字符必须是 ${open}，最后一个字符必须是 ${close}；禁止输出任何说明文字、思考过程、分析、前后缀或 Markdown 代码块。`
+                : `【格式纠正·最后一次】仍不是可直接解析的${label}。现在直接以 ${open} 开头输出，按原始提示词示例把每个字段按顺序写全，并以 ${close} 结尾；除这个${label}外不输出任何字符。`;
+              payload.messages = baseMessages.concat([{ role: 'user', content: tighten }]);
+              Core.logNotice('AI对话', 'AI 输出 JSON 结构异常' + (verdict.lossy ? '（修复会改写/截断文案，已拒绝采用）' : '') + '，已加强格式约束后重试 ' + (attempt + 1) + '/3（model=' + profile.model + '）', verdict.reason);
+              if (onStatus) onStatus('格式异常·' + shortReason(verdict.reason) + '，带约束重试 ' + (attempt + 1) + '/3');
               continue;
             }
             Core.logError('AI对话', 'AI 连续 3 次返回不可无损解析的 JSON，已丢弃本次结果以保护文案完整性（model=' + profile.model + '）', verdict.reason);
@@ -870,7 +884,9 @@ const API = {
   checkJSONShape(text, shape) {
     const s = String(text), isObj = shape === 'object';
     const m = isObj ? s.match(/\{[\s\S]*\}/) : s.match(/\[[\s\S]*\]/);
-    if (!m) return { ok: false, lossy: false, reason: '未找到' + (isObj ? 'JSON 对象' : 'JSON 数组') };
+    /* 只说「未找到」无法判断模型到底吐了什么（思考过程 / 道歉 / Markdown / 空壳）：
+     * 附压平后的正文前 120 字到诊断日志，本机可查，不参与解析、不改文案 */
+    if (!m) return { ok: false, lossy: false, reason: '未找到' + (isObj ? 'JSON 对象' : 'JSON 数组') + '；正文前 120 字：' + s.replace(/[\r\n\t]+/g, ' ').slice(0, 120) };
     const fits = v => isObj ? (!!v && typeof v === 'object' && !Array.isArray(v)) : Array.isArray(v);
     try { const v = JSON.parse(m[0]); if (fits(v)) return { ok: true, lossy: false, reason: '' }; } catch (e) { /* 再试无损修复 */ }
     const diag = { lossy: false, reasons: [] };
@@ -1400,7 +1416,7 @@ ${compactReq}
 2. 每拍画面字段写 4 项：scene（该拍时间窗内的具体画面：主体动作起点→过程→落点，≤30 字，禁止笼统复述整段）、shotSize（景别中文全名+英文缩写，如：特写（CU））、camera（机位与运镜：中文名称（英文）+起幅→路径→落幅，固定镜头写观察对象与目的，≤25 字）、key（该段选 1 拍标 true 作为第七步分镜图定格关键帧，其余 false）。
 3. 台词按拍归属（dialogue 字段）：【一拍仅一位说话人】同一拍 dialogue 严禁出现两位说话人的台词，说话人切换必须另起新拍（换人即换拍），宁可拆短拍也不混人（极密集段按规则 1 的例外执行）。把段级台词按时间顺序分配到各拍——该拍时间窗内要说的话写进该拍 dialogue，说话人标注「角色名：」原样保留；一句台词跨多拍时按说话进度拆到各拍，每拍开头都带上该说话人标注；无台词的拍 dialogue 给空字符串 ""。整段台词必须全部分配完，不重复、不遗漏、不改写；旁白同样按拍归属，旁白与角色台词也不得同拍。光影沿用段级，无需每拍重复写。
 4. 拍间动作/视线/机位/道具位置连续承接，不硬切、不复位起手；景别机位按叙事有动机地变化，不整段一个景别到底，也不为凑技法每拍乱换。
-5. 只输出 JSON 数组，每个元素代表一个画面节拍、独占一行，格式 [{"scene":"该拍画面","shotSize":"特写（CU）","camera":"机位与运镜","key":true,"dialogue":"该拍台词（无则空字符串）"}]，不要其他文字。
+5. 只输出 JSON 数组，每个元素代表一个画面节拍、独占一行，格式 [{"scene":"该拍画面","shotSize":"特写（CU）","camera":"机位与运镜","key":true,"dialogue":"该拍台词（无则空字符串）"}]，${JSON_SAFE}回复第一个字符必须是 [、最后一个字符必须是 ]，不要其他文字。
 分镜段信息：\n${JSON.stringify(info)}`;
   },
   characterPrompt(doc, char, hasRefs) {
