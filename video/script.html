@@ -28,7 +28,7 @@
         <h2 class="flex items-center gap-2 text-sm font-bold text-slate-800" data-name="editor-title"><i data-lucide="file-text" class="h-4 w-4 text-sky-600" data-name="editor-title-icon"></i>口播脚本</h2>
         <span id="script-source" class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-500" data-name="script-source-chip"></span>
         <button id="btn-ai" type="button" class="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-medium text-white hover:bg-violet-700" data-name="ai-btn"><i data-lucide="sparkles" class="h-4 w-4" data-name="ai-btn-icon"></i>AI 文案剧本</button>
-        <button id="btn-replicate" type="button" title="粘贴已验证的爆款文案，AI 复刻其钩子/冲突/节奏/反转结构，用本项目产品与卖点全新重写台词" class="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50" data-name="replicate-btn"><i data-lucide="flame" class="h-4 w-4" data-name="replicate-btn-icon"></i>AI 爆款复刻</button>
+        <button id="btn-replicate" type="button" title="粘贴已验证的爆款文案，按「原创复刻比例」复刻其钩子/冲突/节奏/反转结构与句式，产品与卖点始终用本项目内容" class="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50" data-name="replicate-btn"><i data-lucide="flame" class="h-4 w-4" data-name="replicate-btn-icon"></i>AI 爆款复刻</button>
         <button id="btn-director" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-violet-300 bg-white px-3 py-2 text-xs font-medium text-violet-700 hover:bg-violet-50" data-name="director-btn"><i data-lucide="clapperboard" class="h-4 w-4" data-name="director-btn-icon"></i>AI 导演优化</button>
         <button id="btn-snap" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="snap-btn"><i data-lucide="bookmark-plus" class="h-4 w-4" data-name="snap-btn-icon"></i>存快照</button>
       </div>
@@ -279,13 +279,18 @@ async function genScript(btn, prompt, busyLabel, okLabel, source) {
 document.getElementById('btn-ai').onclick = (ev) => {
   genScript(ev.currentTarget, API.screenplayPrompt(doc), 'AI 编剧中…', 'AI 文案剧本已生成并完成扫描', 'ai');
 };
-/* AI 爆款复刻：弹窗粘贴爆款原文（随项目保存可复用），AI 拆结构换产品重写，不照抄原文 */
+/* AI 爆款复刻：弹窗粘贴爆款原文 + 设「原创复刻比例」（均随项目保存可复用），AI 按强度拆结构换产品重写 */
 document.getElementById('btn-replicate').onclick = () => {
   if (doc.archived) { UI.toast('项目已归档（只读）：如需修改请先在列表取消归档', 'error'); return; }
+  const rv = Number(doc.script.hitRatio);
+  const ratioVal = Number.isFinite(rv) ? Core.clamp(Math.round(rv), 0, 100) : 60; // 与落库 / 提示词口径一致，缺省 60
   UI.modal(`
     <div class="mb-2 flex items-center gap-2 text-sm font-bold text-slate-800" data-name="hit-modal-title"><i data-lucide="flame" class="h-4 w-4 text-rose-500" data-name="hit-modal-icon"></i>AI 爆款复刻</div>
-    <p class="mb-3 text-xs leading-5 text-slate-500" data-name="hit-modal-hint">粘贴已验证的爆款文案原文。AI 只复刻它的爆款结构（钩子 / 冲突 / 节奏 / 反转 / 句式），产品与事实用本项目「核心卖点」，台词全部重写不照抄；原文随项目保存，可反复复刻。</p>
+    <p class="mb-3 text-xs leading-5 text-slate-500" data-name="hit-modal-hint">粘贴已验证的爆款文案原文，用「原创复刻比例」控制贴近程度：100 近乎逐句复刻，0 尽量原创。无论比例多少，产品与事实都只用本项目「核心卖点」，不照搬原文的产品信息；原文与比例随项目保存，可反复复刻。</p>
     <textarea id="hit-ref-text" rows="10" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm leading-6 focus:border-rose-300 focus:outline-none" placeholder="粘贴爆款文案原文（台词 / 口播全文）" data-name="hit-ref-input">${Core.esc(doc.script.hitReference || '')}</textarea>
+    <label class="mt-3 block" data-name="hit-ratio-label"><span class="mb-1 block text-xs font-medium text-slate-600">原创复刻比例（0 = 尽量原创，100 = 100% 复刻）</span>
+      <input id="hit-ratio" type="number" min="0" max="100" step="5" value="${ratioVal}" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-rose-300 focus:outline-none" data-name="hit-ratio-input">
+      <span class="mt-1 block text-[11px] leading-4 text-slate-400" data-name="hit-ratio-hint">100 时逐句对齐原文语序、句式与节奏，只把产品、事实、人名、场景换成本项目；数值越低改写幅度越大。任何比例下片中产品与卖点都只用本项目「核心卖点」。</span></label>
     <p class="mt-2 text-[11px] text-slate-400" data-name="hit-chars-hint">文案字数跟随第 1 步「文案字数」目标（${API.scriptTargetChars(doc)} 字，允许 ±10% 浮动）</p>
     <div class="mt-3 flex justify-end gap-2" data-name="hit-modal-actions">
       <button type="button" id="hit-cancel" class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600 hover:border-sky-300" data-name="hit-cancel-btn">取消</button>
@@ -296,7 +301,10 @@ document.getElementById('btn-replicate').onclick = () => {
   document.getElementById('hit-go').onclick = () => {
     const text = document.getElementById('hit-ref-text').value.trim();
     if (text.length < 20) { UI.toast('请先粘贴爆款文案原文（至少 20 字）', 'error'); return; }
-    try { doc = Core.saveScriptHitRef(doc, text); } catch (e) { UI.toast(e.message, 'error'); return; }
+    const ratioRaw = String(document.getElementById('hit-ratio').value || '').trim();
+    const ratio = ratioRaw === '' ? 60 : Number(ratioRaw);
+    if (!Number.isFinite(ratio) || ratio < 0 || ratio > 100) { UI.toast('原创复刻比例需为 0–100 的数字', 'error'); return; }
+    try { doc = Core.saveScriptHitRef(doc, text, ratio); } catch (e) { UI.toast(e.message, 'error'); return; }
     UI.closeModal();
     genScript(document.getElementById('btn-replicate'), API.replicatePrompt(doc), '爆款复刻中…', '爆款复刻剧本已生成并完成扫描', 'replicate');
   };

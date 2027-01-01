@@ -2783,9 +2783,17 @@ const Core = {
     brief.characters = names.map(nm => old.find(c => c && String(c.name || '').trim() === nm) || { name: nm, role: '配角', desc: '' });
     return doc;
   },
-  /* 爆款复刻原文：随项目保存供反复复刻 / 换产品复用；只作结构参考，不进剧本正文。
+  /* 爆款复刻原文 + 复刻比例：随项目保存供反复复刻 / 换产品复用；原文只作结构参考，不进剧本正文。
+   * hitRatio ∈ [0,100]，100 = 100% 复刻（逐句贴近原文，仅换产品/事实/人设），0 = 尽量原创；缺省 60 保持原有「结构同构 + 台词重写」行为。
+   * 无论比例多少，产品事实一律以 basics 卖点为准（见 API.replicatePrompt 的【产品锁定】）。
    * 文案字数统一走第 1 步 basics.targetChars（按目标生成、允许 ±10% 浮动），旧的 hitMinChars 随保存清理 */
-  saveScriptHitRef(doc, text) { doc.script.hitReference = String(text || '').trim().slice(0, 5000); delete doc.script.hitMinChars; return this.save(doc); },
+  saveScriptHitRef(doc, text, ratio) {
+    doc.script.hitReference = String(text || '').trim().slice(0, 5000);
+    const rv = Number(ratio);
+    doc.script.hitRatio = Number.isFinite(rv) ? this.clamp(Math.round(rv), 0, 100) : 60;
+    delete doc.script.hitMinChars;
+    return this.save(doc);
+  },
   /* AI 选角推荐结果（第三步角色建档），持久化便于重开页面继续采纳 */
   saveCharRecos(doc, list) { doc.charRecos = Array.isArray(list) ? list.slice(0, 30) : []; return this.save(doc); },
   /* 追加一批推荐：多次生成累积候选池；同名推荐以最新为准（原位更新），上限 30 条保留最新
