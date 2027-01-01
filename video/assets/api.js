@@ -104,11 +104,22 @@ const API = {
       if (to) clearTimeout(to);
       const aborted = !!(e && (e.name === 'AbortError' || e.name === 'TimeoutError'));
       const cancelled = !!(ext && ext.aborted);
+      /* 同源地址 / 自有 Worker 端点（/api/ai/chat、/api/kv、/api/media/*）本身已带 CORS 或不需要预检，
+       * 此时「多为跨域被拦截」是误导；改给连接层排查方向（网络抖动、部署瞬间、上游长连接被网关掐断）。
+       * 只有第三方 API 直连才保留跨域提示；前缀「网络请求失败」不变，testProfile 的文案匹配仍生效 */
+      const ownEndpoint = (() => {
+        const s = String(url || '');
+        const origin = (typeof location !== 'undefined' && location.origin) || '';
+        const path = s.replace(/^https?:\/\/[^/]+/i, '');
+        return /^\//.test(s) || (!!origin && (s === origin || s.indexOf(origin + '/') === 0)) || /^\/api\/(ai\/chat|kv|media)\b/.test(path);
+      })();
       const msg = cancelled
         ? '已取消请求'
         : aborted
           ? '请求超时（' + Math.round(ms / 1000) + ' 秒无响应）：上游可能拥堵或地址不通，请稍后重试；若已提交生成任务，先到对应页面查看任务状态，不要重复提交'
-          : '网络请求失败：' + e.message + '（多为跨域被拦截，请确认该接口允许浏览器直连）';
+          : '网络请求失败：' + e.message + (ownEndpoint
+            ? '（同源/自有 Worker 端点，不是跨域问题：多为网络抖动、服务端部署瞬间或上游长连接被网关断开，请检查网络后重试）'
+            : '（多为跨域被拦截，请确认该接口允许浏览器直连）');
       if (!cancelled) Core.logError('API请求', msg, url);
       const err = new Error(msg);
       if (cancelled) err.cancelled = true;
@@ -661,6 +672,7 @@ const API = {
     if (/\/api\/ai\/chat$/.test(url) && profile.upstream && profile.upstream.trim()) payload.upstream = profile.upstream.trim();
     let b, ch, c, reason = '';
     let maxCap = this.AI_MAX_TOKENS, clampTries = 0; // 模型硬上限自动降档后的有效上限，避免后续重试又把预算抬回去
+    let netRetry = false; // 连接层瞬断补发标记：全局最多一次，不放大等待
     const onStatus = (opts && opts.onStatus) || null; // 页面实时进度回调（重试 / 提高预算等事件）
     const signal = (opts && opts.signal) || null; // 页面取消信号
     const baseMessages = messages; // 原始提示词：格式重试时在其后追加「纠正指令」，不改动调用方传入的数组
@@ -684,6 +696,18 @@ const API = {
         b = await this.http(url, { method: 'POST', headers, body, timeout: 300000, signal });
       } catch (e) {
         if (e.cancelled) throw e;
+        /* 连接层瞬断（Failed to fetch）：http() 不会给它 httpStatus，上面 502/503/504/524 与 400 分支都命中不了，
+         * 旧逻辑直接抛错 → 同一批并发段一起退化成本地骨架。这类失败是即时的（不是等满 300 秒超时），
+         * 给一次 2 秒后重试就能救回部署瞬间 / 网络抖动；attempt-- 不占 3 次正常重试额度，
+         * 且全局最多一次、只在 attempt<3 时补，链路真断了也不会被放大成多倍等待。 */
+        if (e.httpStatus == null && /网络请求失败/.test(e.message) && !netRetry && attempt < 3) {
+          netRetry = true;
+          Core.logNotice('AI对话', '网络请求被中断，2 秒后自动重试一次，不占正常重试次数（model=' + profile.model + '）', e.message.slice(0, 200));
+          if (onStatus) onStatus('网络连接中断，2 秒后重试');
+          await new Promise(r => setTimeout(r, 2000));
+          attempt--;
+          continue;
+        }
         if (attempt === 1 && [502, 503, 504, 524].includes(e.httpStatus)) {
           /* 524 = 生成超过网关约 100 秒时限：重试时压低思考强度（若未设置），缩短思考避免原样重发再次超时；
            * 上游不认该参数会报 400，由下方去参数分支兜底 */
@@ -722,28 +746,32 @@ const API = {
       reason = (ch && ch.message && ch.message.reasoning_content) || '';
       if (c && String(c).trim()) {
         /* ④ JSON 结构保真校验：结构损坏或需要会改写/截断文案的修复，一律重发而不采用本次正文；
-         * 重试过程记诊断日志（不弹横幅），3 次都失败才升级为真异常并丢弃结果 */
+         * 重试过程记诊断日志（不弹横幅），用尽该档上限才升级为真异常并丢弃结果。
+         * 分级上限：纯文字 / 无结构输出纠正后恢复率极低 → 最多 2 次快速兜底，避免占用并发位；
+         * 已有结构但损坏 / 需改写式修复 → 保留 3 次，纠正后恢复率高，值得多给一次机会。 */
         if (jsonShape) {
           const verdict = this.checkJSONShape(String(c), jsonShape);
           if (!verdict.ok) {
-            if (attempt < 3) {
-              /* 原样重发对「稳定不按格式输出」的模型无效（同一提示词同一模型，3 次只是重复同样的失败）。
-               * 逐次升级格式纠正指令：第 2 次明确首末字符 + 禁止说明文字，第 3 次给出最强约束；
-               * 每次只保留一条最新的 user 纠正消息，不改原始提示词内容、不碰剧本 / 台词文案。 */
+            const limit = verdict.missing ? 2 : 3;
+            if (attempt < limit) {
+              /* 原样重发对「稳定不按格式输出」的模型无效（同一提示词同一模型，只是重复同样的失败）。
+               * 逐次升级格式纠正指令：常规档明确首末字符 + 禁止说明文字，最后一档给出最强约束；
+               * 只有一次纠正机会（limit=2）时直接上最强档。每次只保留一条最新的 user 纠正消息，
+               * 不改原始提示词内容、不碰剧本 / 台词文案。 */
               const isObjShape = jsonShape === 'object';
               const label = isObjShape ? 'JSON 对象' : 'JSON 数组';
               const open = isObjShape ? '{' : '[', close = isObjShape ? '}' : ']';
-              /* 用 attempt 而非格式失败次数判定：若前面被网关异常 / 空正文占过重试，最后一次仍必须给最强约束 */
-              const tighten = attempt === 1
+              /* 用 attempt-limit 判定强弱：若前面被网关异常 / 空正文占过重试，最后一档仍必须给最强约束 */
+              const tighten = attempt < limit - 1
                 ? `【格式纠正】上一次回复不是${label}。请严格按原始提示词的字段与格式，只输出一个${label}：回复第一个字符必须是 ${open}，最后一个字符必须是 ${close}；禁止输出任何说明文字、思考过程、分析、前后缀或 Markdown 代码块。`
-                : `【格式纠正·最后一次】仍不是可直接解析的${label}。现在直接以 ${open} 开头输出，按原始提示词示例把每个字段按顺序写全，并以 ${close} 结尾；除这个${label}外不输出任何字符。`;
+                : `【格式纠正·最后一次】仍不是可直接解析的${label}。现在直接以 ${open} 开头输出（回复第一个字符必须是 ${open}、最后一个字符必须是 ${close}），按原始提示词示例把每个字段按顺序写全，并以 ${close} 结尾；除这个${label}外不输出任何字符。`;
               payload.messages = baseMessages.concat([{ role: 'user', content: tighten }]);
-              Core.logNotice('AI对话', 'AI 输出 JSON 结构异常' + (verdict.lossy ? '（修复会改写/截断文案，已拒绝采用）' : '') + '，已加强格式约束后重试 ' + (attempt + 1) + '/3（model=' + profile.model + '）', verdict.reason);
-              if (onStatus) onStatus('格式异常·' + shortReason(verdict.reason) + '，带约束重试 ' + (attempt + 1) + '/3');
+              Core.logNotice('AI对话', 'AI 输出 JSON 结构异常' + (verdict.lossy ? '（修复会改写/截断文案，已拒绝采用）' : '') + (verdict.missing ? '（未输出结构，快速兜底档）' : '') + '，已加强格式约束后重试 ' + (attempt + 1) + '/' + limit + '（model=' + profile.model + '）', verdict.reason);
+              if (onStatus) onStatus('格式异常·' + shortReason(verdict.reason) + '，带约束重试 ' + (attempt + 1) + '/' + limit);
               continue;
             }
-            Core.logError('AI对话', 'AI 连续 3 次返回不可无损解析的 JSON，已丢弃本次结果以保护文案完整性（model=' + profile.model + '）', verdict.reason);
-            throw new Error('AI 返回的 JSON 结构损坏且自动重试 3 次未恢复；为避免改写或截断文案，本次结果已丢弃，请重试或更换模型');
+            Core.logError('AI对话', 'AI 连续 ' + attempt + ' 次返回不可无损解析的 JSON，已丢弃本次结果以保护文案完整性（model=' + profile.model + '）', verdict.reason);
+            throw new Error('AI 返回的 JSON 结构损坏且自动重试 ' + (attempt - 1) + ' 次未恢复；为避免改写或截断文案，本次结果已丢弃，请重试或更换模型');
           }
         }
         break;
@@ -795,7 +823,8 @@ const API = {
     try {
       return await this.http(url, { method: 'POST', headers, body });
     } catch (e) {
-      if (profile.accessToken && /网络请求失败/.test(e.message)) throw new Error(e.message + '。注意：已填 Access Token 会附加 X-Access-Token 自定义请求头，公网 API 的跨域白名单通常不含它，导致预检被拦；公网直连请清空 Access Token 后重试');
+      /* 自有 Worker 中转的 CORS 白名单已含 x-access-token，不是 Access Token 引发的跨域问题，别再误导用户去清空 */
+      if (profile.accessToken && /网络请求失败/.test(e.message) && !/\/api\/ai\/chat$/.test(url)) throw new Error(e.message + '。注意：已填 Access Token 会附加 X-Access-Token 自定义请求头，公网 API 的跨域白名单通常不含它，导致预检被拦；公网直连请清空 Access Token 后重试');
       throw e;
     }
   },
@@ -886,7 +915,9 @@ const API = {
     const m = isObj ? s.match(/\{[\s\S]*\}/) : s.match(/\[[\s\S]*\]/);
     /* 只说「未找到」无法判断模型到底吐了什么（思考过程 / 道歉 / Markdown / 空壳）：
      * 附压平后的正文前 120 字到诊断日志，本机可查，不参与解析、不改文案 */
-    if (!m) return { ok: false, lossy: false, reason: '未找到' + (isObj ? 'JSON 对象' : 'JSON 数组') + '；正文前 120 字：' + s.replace(/[\r\n\t]+/g, ' ').slice(0, 120) };
+    /* missing=true：正文连结构起止符都不成对（纯文字 / 思考过程 / 截断），格式纠正后恢复率极低，
+     * aiChat 据此把重试上限压到 2 次，避免同一个并发位被锁住 3 倍时长（有结构但损坏的仍给 3 次） */
+    if (!m) return { ok: false, lossy: false, missing: true, reason: '未找到' + (isObj ? 'JSON 对象' : 'JSON 数组') + '；正文前 120 字：' + s.replace(/[\r\n\t]+/g, ' ').slice(0, 120) };
     const fits = v => isObj ? (!!v && typeof v === 'object' && !Array.isArray(v)) : Array.isArray(v);
     try { const v = JSON.parse(m[0]); if (fits(v)) return { ok: true, lossy: false, reason: '' }; } catch (e) { /* 再试无损修复 */ }
     const diag = { lossy: false, reasons: [] };

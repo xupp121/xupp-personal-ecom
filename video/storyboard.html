@@ -21,11 +21,15 @@
     <h1 class="text-lg font-bold text-slate-800" data-name="page-title">分镜图生成 &amp; 逐镜确认</h1>
     <span id="proj-chip" class="text-xs text-slate-500" data-name="project-chip"></span>
     <button id="btn-gen-all" type="button" class="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-2 text-xs font-medium text-white hover:bg-sky-700" data-name="gen-all-btn"><i data-lucide="play" class="h-4 w-4" data-name="gen-all-icon"></i>顺序生成全部待生成分镜</button>
+    <button id="btn-gen-concurrent" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-medium text-white hover:bg-indigo-700" data-name="gen-concurrent-btn"><i data-lucide="zap" class="h-4 w-4" data-name="gen-concurrent-icon"></i>并发生成待生成分镜</button>
+    <label class="inline-flex items-center gap-1.5 text-[11px] text-slate-500" title="并发生成时同时出图的张数，1–10，仅存本机；过高可能触发图片厂商限流" data-name="sb-conc-label">并发数
+      <input id="f-sb-conc" type="number" min="1" max="10" step="1" class="w-14 rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-indigo-400 focus:outline-none" data-name="sb-conc-input">
+    </label>
     <button id="btn-stop" type="button" class="hidden inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs text-rose-600 hover:bg-rose-50" data-name="stop-btn"><i data-lucide="square" class="h-4 w-4" data-name="stop-icon"></i>停止</button>
   </div>
   <div class="mb-4 flex items-start gap-2 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3" data-name="hint-box">
     <i data-lucide="info" class="mt-0.5 h-4 w-4 shrink-0 text-sky-500" data-name="hint-icon"></i>
-    <p id="sb-hint" class="text-xs leading-5 text-sky-800" data-name="hint-text">分镜图按页面 5 的「分镜编排」逐段生成：一段一张，共几段就出几张；段内已按 1–2 秒拆成画面节拍，出图时定格该段标记的「关键拍」（可在页面 5 改选），按该拍的画面/景别/机位运镜/光影出图，携带角色定妆图保证人物一致；<b>产品只在画面确实讲产品（提到产品名/拿取/展示/特写/冲泡/服用等）的段才带产品参考图</b>，纯人物/场景段不会硬塞产品。视频生成时该镜头全部段图会一起作为构图参考下发。空画面的段会跳过，可回页面 5 补填。只保存返回 URL，过期可重新生成。</p>
+    <p id="sb-hint" class="text-xs leading-5 text-sky-800" data-name="hint-text">分镜图按页面 5 的「分镜编排」逐段生成：一段一张，共几段就出几张；段内已按 1–2 秒拆成画面节拍，出图时定格该段标记的「关键拍」（可在页面 5 改选），按该拍的画面/景别/机位运镜/光影出图，携带角色定妆图保证人物一致；<b>产品只在画面确实讲产品（提到产品名/拿取/展示/特写/冲泡/服用等）的段才带产品参考图</b>，纯人物/场景段不会硬塞产品。视频生成时该镜头全部段图会一起作为构图参考下发。空画面的段会跳过，可回页面 5 补填。只保存返回 URL，过期可重新生成。<b>批量出图可选「顺序生成」或「并发生成」：后者按右上并发数（1–10，仅存本机）同时请求多张，明显更快，但并发过高可能触发图片厂商限流；两种都可随时点「停止」，在途任务跑完即停。</b></p>
   </div>
   <div id="sb-grid" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-name="sb-grid"></div>
   <p id="sb-empty" class="hidden rounded-2xl border border-sky-100 bg-white px-4 py-10 text-center text-xs text-slate-400 shadow-sm" data-name="sb-empty">暂无镜头，请先到分镜编排添加。</p>
@@ -49,7 +53,19 @@
 <script src="assets/ui.js"></script>
 <script data-name="page-logic">
 let doc = UI.doc();
-let stopFlag = false, running = false, activeKey = '';
+let stopFlag = false, running = false;
+/* 批量生成状态：顺序视为并发=1，统一用 activeKeys 标记在途卡片；render() 会重建整张网格，
+ * 因此失败提示存进 failNotes 由 render() 回填，batchNote 挂在进度文案上显示本轮进度。 */
+const activeKeys = new Set(), failNotes = new Map();
+let batchNote = '';
+const setMsg = (key, text) => { const el = document.getElementById('sb-msg-' + key); if (el) el.textContent = text; };
+/* 并发生图数：仅存本机（不动项目数据结构），与页面 5 的 AI 并发数同口径 1–10，默认 3 */
+const clampConc = v => { const r = Core.aiConcRange(); const n = Number(v); return Core.clamp(Number.isFinite(n) ? Math.round(n) : r.def, r.min, r.max); };
+function sbConc() {
+  let v = null;
+  try { v = localStorage.getItem('alien:sb-conc'); } catch (e) { /* 隐私模式忽略 */ }
+  return v == null || v === '' ? Core.aiConcRange().def : clampConc(v);
+}
 /* 参考图下发唯一口径 Core.shotRefPlan（不含分镜图自身）：角色定妆图 + 过程阶段参考图 + 产品主参考。
  * 分镜图逐段生成：只有该段画面需要产品出镜时才带产品参考图，纯人物/场景段不带，避免每段都被塞进产品。 */
 function refsFor(s, seg) {
@@ -113,10 +129,10 @@ function render() {
   grid.querySelectorAll('[data-gen]').forEach(b => {
     const k = cardKey(b.dataset.gen, b.dataset.seg);
     if (running) {
-      /* 批量顺序生成期间：所有卡片按钮禁用防并发；当前正在生成的按钮显示「生成中…」 */
+      /* 批量期间所有卡片按钮禁用防重复触发；在途卡片（顺序 1 张 / 并发 N 张）显示「生成中…」 */
       b.onclick = null;
       b.disabled = true;
-      if (k === activeKey && !b.dataset.busy) { b.dataset.busy = '1'; UI.busy(b, true, '生成中…'); }
+      if (activeKeys.has(k) && !b.dataset.busy) { b.dataset.busy = '1'; UI.busy(b, true, '生成中…'); }
     } else {
       b.onclick = () => genOne(b.dataset.gen, b.dataset.seg, b);
     }
@@ -125,13 +141,14 @@ function render() {
     try { doc = Core.confirmSegStoryboard(doc, b.dataset.confirm, b.dataset.seg); render(); UI.stepper(doc, 7); UI.toast(b.dataset.confirm + ' ' + b.dataset.seg + ' 分镜已确认', 'success'); } catch (e) { UI.toast(e.message, 'error'); }
   });
   const ok = doc.shots.reduce((a, s) => a + (Array.isArray(s.storyboards) ? s.storyboards.filter(x => x && x.confirmed && x.url).length : 0), 0);
-  document.getElementById('sb-progress').textContent = '已确认 ' + ok + ' / ' + total + ' 张分镜图（按分镜编排段数）';
+  document.getElementById('sb-progress').textContent = '已确认 ' + ok + ' / ' + total + ' 张分镜图（按分镜编排段数）' + (batchNote ? ' · ' + batchNote : '');
   const all = total > 0 && ok === total;
   const banner = document.getElementById('ready-banner');
   banner.classList.toggle('hidden', !all); banner.classList.toggle('flex', all);
+  failNotes.forEach((text, k) => setMsg(k, text)); // 并发生成时其它任务触发 render 重建 DOM 后仍保留失败提示
   UI.icons();
 }
-async function genOne(sid, segId, btn) {
+async function genOne(sid, segId, btn, batch) {
   if (!UI.needFdaiKey()) return;
   const s = Core.shotById(doc, sid);
   if (!s) return;
@@ -139,70 +156,103 @@ async function genOne(sid, segId, btn) {
   if (!seg) return;
   if (!String(seg.scene || seg.dialogue || s.scene || s.dialogue || '').trim()) { UI.toast(sid + ' ' + segId + ' 画面/台词为空，请先到页面 5 补填', 'error'); return; }
   const key = cardKey(sid, segId);
-  const msg = document.getElementById('sb-msg-' + key);
-  /* 错误日志带上具体调用；批量循环里逐段覆盖、结束后还原批量标记 */
+  /* 单卡模式独占 action 便于日志定位；批量模式由入口统一设一次，避免并发任务互相覆盖 / finally 里清掉 */
   const prevAction = Core.action;
-  Core.setAction('分镜图生成 ' + sid + '-' + segId);
+  if (!batch) Core.setAction('分镜图生成 ' + sid + '-' + segId);
+  failNotes.delete(key);
   if (btn) UI.busy(btn, true, '生成中…');
-  if (msg) msg.textContent = '生成中（约 10-60 秒）…';
+  setMsg(key, '生成中（约 10-60 秒）…');
   try {
     const b = sbItem(s, segId);
     const needProduct = Core.segNeedsProduct(doc, s, seg);
     const refs = refsFor(s, seg);
     const prompt = API.segmentStoryboardPrompt(doc, s, seg, needProduct);
     const url = await API.genImage(prompt, refs, doc.basics.ratio);
-    if (msg) msg.textContent = '转存 R2 中…';
+    setMsg(key, '转存 R2 中…');
     const m = await Core.transferMedia(url, { projectId: doc.id, kind: 'storyboard' });
+    /* 所有并发任务共享同一个 doc 对象并全量序列化保存（SaveQ 按项目合并只留最新），不会互相覆盖 */
     doc = Core.setSegStoryboard(doc, sid, segId, m.url, { transferred: m.ok, srcUrl: m.srcUrl || '' });
-    render(); UI.stepper(doc, 7);
+    failNotes.delete(key);
+    if (!batch) { render(); UI.stepper(doc, 7); } // 批量由并发池统一重绘、结束时统一刷步骤条
     if (!m.ok && !m.skipped) UI.toast(sid + ' ' + segId + ' 转存 R2 失败，已保留原链接：' + m.error + '（可在设置→数据管理补转存）', 'error');
     return true;
   } catch (e) {
-    /* 失败留痕时镜头可能已被其它流程删掉：空对象上再抛异常会让批量 for 循环整体中断、running 卡死 */
+    /* 失败留痕时镜头可能已被其它流程删掉：空对象上再抛异常会让批量循环整体中断、running 卡死 */
     const s2 = Core.shotById(doc, sid);
     if (s2) { const b2 = sbItem(s2, segId); b2.attempts++; try { Core.save(doc); } catch (e2) { /* 留痕失败不影响错误提示 */ } }
-    if (msg) msg.textContent = '失败：' + e.message.slice(0, 60);
+    const note = '失败：' + e.message.slice(0, 60);
+    failNotes.set(key, note); setMsg(key, note);
     UI.toast(sid + ' ' + segId + ' 生成失败：' + e.message, 'error');
+    /* 批量模式日志 action 是统一的「分镜图并发生成」，补一条带段号便于回看定位 */
+    if (batch) Core.logError('分镜图生成', sid + ' ' + segId + ' 生成失败：' + e.message);
     if (btn) UI.busy(btn, false);
     return false;
-  } finally { Core.setAction(prevAction); }
+  } finally { if (!batch) Core.setAction(prevAction); }
 }
-document.getElementById('btn-gen-all').onclick = async () => {
+/* 并发池：起 min(limit, 任务数) 个 runner 依次领任务；stopFlag 只阻止派发新任务，在途任务自然跑完 */
+const runPool = async (items, limit, worker) => {
+  let idx = 0;
+  const runners = Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, async () => {
+    while (!stopFlag && idx < items.length) {
+      const my = idx++;
+      await worker(items[my], my);
+    }
+  });
+  await Promise.all(runners);
+};
+/* 顺序 = 并发 1：两个按钮共用同一套队列、停止、复位与进度逻辑，避免两份实现分叉 */
+async function runBatch(btnId, concurrent) {
   if (running) return;
   if (!UI.needFdaiKey()) return;
-  const btn = document.getElementById('btn-gen-all');
+  const conc = concurrent ? sbConc() : 1;
+  const btn = document.getElementById(btnId);
+  const other = document.getElementById(btnId === 'btn-gen-all' ? 'btn-gen-concurrent' : 'btn-gen-all');
   const queue = [];
   doc.shots.forEach(s => shotSegs(s).forEach(g => {
     const b = sbItem(s, g.id);
     if (!b.confirmed && String(g.scene || g.dialogue || s.scene || s.dialogue || '').trim()) queue.push({ sid: s.id, segId: g.id });
   }));
   if (!queue.length) { UI.toast('没有待生成的分镜段（画面/台词为空会跳过）', 'error'); return; }
-  running = true; stopFlag = false; activeKey = '';
-  Core.setAction('分镜图批量生成');
+  running = true; stopFlag = false; activeKeys.clear(); failNotes.clear(); batchNote = '';
+  Core.setAction(concurrent ? '分镜图并发生成' : '分镜图批量生成');
   UI.busy(btn, true, '生成中…');
+  if (other) other.disabled = true;
   document.getElementById('btn-stop').classList.remove('hidden');
-  UI.toast('开始顺序生成 ' + queue.length + ' 张分镜图', 'success');
+  UI.toast((concurrent ? '开始并发生成 ' : '开始顺序生成 ') + queue.length + ' 张分镜图' + (concurrent ? '（并发 ' + conc + '）' : ''), 'success');
+  let done = 0;
+  const note = () => '本轮 ' + done + '/' + queue.length + (concurrent ? '（并发 ' + conc + '）' : '（顺序）');
+  const worker = async (it) => {
+    const key = cardKey(it.sid, it.segId);
+    activeKeys.add(key); batchNote = note(); render(); setMsg(key, '生成中…');
+    try { await genOne(it.sid, it.segId, null, true); }
+    finally { activeKeys.delete(key); done++; batchNote = note(); render(); }
+  };
   /* try/finally 保证任何未预期异常都能复位 running / 按钮 / 卡片禁用，不让页面卡在「生成中」 */
   try {
-    for (const it of queue) {
-      if (stopFlag) break;
-      activeKey = cardKey(it.sid, it.segId);
-      render();
-      await genOne(it.sid, it.segId, null);
-      activeKey = '';
-      render();
-    }
+    await runPool(queue, conc, worker);
     UI.toast(stopFlag ? '已停止' : '本轮生成结束，请逐张确认', 'success');
   } catch (e) {
     UI.toast('批量生成中断：' + e.message, 'error');
     Core.logError('分镜图批量生成', '批量循环异常中断：' + e.message);
   } finally {
-    running = false; activeKey = '';
+    running = false; activeKeys.clear(); batchNote = '';
     Core.setAction('');
     UI.busy(btn, false);
+    if (other) other.disabled = !!(doc && doc.archived); // 归档项目仍由归档锁保持禁用
     document.getElementById('btn-stop').classList.add('hidden');
+    UI.stepper(doc, 7);
     render();
   }
+}
+document.getElementById('btn-gen-all').onclick = () => runBatch('btn-gen-all', false);
+document.getElementById('btn-gen-concurrent').onclick = () => runBatch('btn-gen-concurrent', true);
+const concInput = document.getElementById('f-sb-conc');
+concInput.value = sbConc();
+concInput.onchange = () => {
+  const v = clampConc(concInput.value);
+  concInput.value = v;
+  try { localStorage.setItem('alien:sb-conc', String(v)); } catch (e) { /* 隐私模式忽略 */ }
+  UI.toast('并发生成数已设为 ' + v, 'success');
 };
 document.getElementById('btn-stop').onclick = () => { stopFlag = true; UI.toast('将在当前分镜完成后停止', 'success'); };
 if (doc) {
