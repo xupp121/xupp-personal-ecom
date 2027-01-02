@@ -235,13 +235,13 @@ function render() {
   ln.innerHTML = (next ? '下一镜头 ' + next.id : '去分镜图生成') + '<i data-lucide="arrow-right" class="h-4 w-4" data-name="next-link-icon"></i>';
   renderSegs(); renderStatus(); renderRefs(); UI.icons();
 }
-/* 视频阶段参考图口径唯一来源 Core.videoRefPlan：只带本镜分镜图（分镜图已含角色长相/产品外观），与实际下发编号严格一致 */
+/* 视频阶段参考图口径唯一来源 Core.videoRefPlan：只带本镜分镜图（分镜图已含角色长相/产品外观），按生效模型额度自动裁剪，与实际下发编号严格一致 */
 function renderRefs() {
   const el = document.getElementById('refs-list');
   if (!el) return;
   const s = shot();
   const process = Core.isProcess(doc);
-  const plan = s ? Core.videoRefPlan(doc, s) : [];
+  const plan = s ? Core.videoRefPlan(doc, s, Core.videoRefLimit(doc, s)) : [];
   /* videoRefPlan 只返回已有公网 URL 的项，无需「待生成」占位后缀 */
   const lines = plan.map((it, i) => '· @图片' + (i + 1) + ' = ' + it.label);
   if (!plan.length) lines.push('· 本镜暂无分镜图，请先到页面 7 生成；视频阶段只带分镜图作参考');
@@ -250,7 +250,7 @@ function renderRefs() {
   audPlan.forEach((it, i) => lines.push('· @音频' + (i + 1) + ' = ' + it.label + '（第八步生成时，该镜生效模型「音频数量上限」>0 才随请求下发；不支持或未设样本时仅用文字音色描述）'));
   if (process) lines.unshift('· 本镜无人出镜（产品/过程画面，允许手部操作特写）');
   else if (s && !Core.shotCast(doc, s).length) lines.unshift('· 本镜无角色出镜（' + (Core.isKnowledge(doc) ? '科普主体/演示空镜' : '产品空镜') + '）');
-  lines.push('· 只带分镜图：角色长相/产品外观已在分镜图中，不再重复下发定妆图与产品图；编号与实际下发顺序一致');
+  lines.push('· 只带分镜图：角色长相/产品外观已在分镜图中，不再重复下发定妆图与产品图；编号与实际下发顺序一致；超出当前模型图片上限时自动裁剪，优先保留含角色出镜的分镜图');
   el.innerHTML = lines.map((t, i) => '<li data-name="ref-rule-' + (i + 1) + '">' + Core.esc(t) + '</li>').join('');
 }
 /* 查看聚合提示词：按段序聚合成一条完整镜头提示词（视频生成实际用的文本），只读预览 */

@@ -87,6 +87,7 @@
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">单价（¥/次，可选）</span><input id="imgf-price" type="number" min="0" step="0.001" placeholder="如 0.15，留空不计价" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none"><span class="mt-1 block text-[11px] leading-4 text-slate-400" data-name="imgf-price-hint">每次调用（生成一张图）的价格，仅作记录与展示，不影响请求；留空表示未知</span></label>
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">输出尺寸 / 清晰度（可选）</span><input id="imgf-size" type="text" placeholder="留空 = 按项目画幅比例自动映射" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="imgf-size-input"><span class="mt-1 block text-[11px] leading-4 text-slate-400" data-name="imgf-size-hint">对应文档 size 字段：1024x1024 / 1536x1024（横版）/ 1024x1536（竖版）/ auto，部分模型另支持 1K / 2K / 4K。留空则按项目画幅比例自动映射；仅 OpenAI 兼容协议生效</span></label>
           <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">画质档位 quality（可选）</span><select id="imgf-quality" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="imgf-quality-select"><option value="">不传（走上游默认）</option><option value="auto">auto</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option></select><span class="mt-1 block text-[11px] leading-4 text-slate-400" data-name="imgf-quality-hint">对应文档 quality 字段，文生图 generations 与参考图编辑 edits 都会下发；仅 OpenAI 兼容协议生效，留空不影响其它厂商</span></label>
+          <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">参考图数量上限（可选）</span><input id="imgf-maxImages" type="number" min="0" step="1" placeholder="留空 / 0 = 不限制（默认）" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none" data-name="imgf-maximages-input"><span class="mt-1 block text-[11px] leading-4 text-slate-400" data-name="imgf-maximages-hint">默认不限制，按项目实际参考图全量下发；仅当上游 /images/edits 报「参考图数量超过限制」时才按需填写具体张数，超出部分按「角色定妆图 &gt; 阶段图 &gt; 产品图」裁剪且提示词编号同步对齐。此项只影响图片生成，不影响第 8 步按所选视频模型上限校验参考图数量</span></label>
         </div>
         <div class="mt-3 flex gap-2">
           <button id="imgf-save" type="button" class="rounded-lg bg-sky-600 px-4 py-2 text-xs font-medium text-white hover:bg-sky-700">保存</button>
@@ -521,7 +522,7 @@ const IMG_PROTOCOL_LABEL = { 'json-url': 'JSON 直传', xw: 'JSON 直传', opena
 const VID_PROTOCOL_LABEL = { 'mixed-array': '混装数组', 'xw-v2': '混装数组', 'ref-arrays': '分类参考数组' };
 function renderImgProfiles() {
   renderList('img-profile-list', Core.imgProfiles(), Core.prefs().activeImgProfile, {
-    subFn: p => p.baseUrl + ' · ' + p.model + ' · ' + (IMG_PROTOCOL_LABEL[p.protocol || 'json-url'] || p.protocol) + (String(p.size || '').trim() ? ' · 尺寸 ' + String(p.size).trim() : '') + (API.imgQuality(p) ? ' · 画质 ' + API.imgQuality(p) : '') + (p.price != null && p.price !== '' ? ' · ¥' + p.price + '/次' : ''),
+    subFn: p => p.baseUrl + ' · ' + p.model + ' · ' + (IMG_PROTOCOL_LABEL[p.protocol || 'json-url'] || p.protocol) + (String(p.size || '').trim() ? ' · 尺寸 ' + String(p.size).trim() : '') + (API.imgQuality(p) ? ' · 画质 ' + API.imgQuality(p) : '') + (Core.imgRefMax(p) ? ' · 参考图 ≤' + Core.imgRefMax(p) + ' 张' : '') + (p.price != null && p.price !== '' ? ' · ¥' + p.price + '/次' : ''),
     activeClass: 'border-sky-300 bg-sky-50', badgeClass: 'bg-sky-600', activateClass: 'border-sky-200 text-sky-600 hover:bg-sky-100',
     activateFn: id => Core.activateImgProfile(id), deleteFn: id => Core.deleteImgProfile(id),
     editFn: id => openImgForm(id),
@@ -532,8 +533,8 @@ let imgEditId = null;
 function openImgForm(id) {
   imgEditId = id || null;
   document.getElementById('img-profile-form').classList.remove('hidden');
-  if (id) { const p = Core.imgProfiles().find(x => x.id === id); if (p) { document.getElementById('imgf-name').value = p.name; document.getElementById('imgf-baseUrl').value = p.baseUrl; document.getElementById('imgf-apiKey').value = p.apiKey; document.getElementById('imgf-model').value = p.model; document.getElementById('imgf-price').value = p.price != null ? p.price : ''; document.getElementById('imgf-size').value = p.size || ''; document.getElementById('imgf-quality').value = API.imgQuality(p); document.getElementById('imgf-protocol').value = p.protocol === 'openai' ? 'openai' : 'json-url'; } }
-  else { ['imgf-name','imgf-baseUrl','imgf-apiKey','imgf-model','imgf-price','imgf-size'].forEach(i => document.getElementById(i).value = ''); document.getElementById('imgf-quality').value = ''; document.getElementById('imgf-protocol').value = 'json-url'; }
+  if (id) { const p = Core.imgProfiles().find(x => x.id === id); if (p) { document.getElementById('imgf-name').value = p.name; document.getElementById('imgf-baseUrl').value = p.baseUrl; document.getElementById('imgf-apiKey').value = p.apiKey; document.getElementById('imgf-model').value = p.model; document.getElementById('imgf-price').value = p.price != null ? p.price : ''; document.getElementById('imgf-size').value = p.size || ''; document.getElementById('imgf-quality').value = API.imgQuality(p); document.getElementById('imgf-maxImages').value = p.maxImages != null ? String(p.maxImages) : ''; document.getElementById('imgf-protocol').value = p.protocol === 'openai' ? 'openai' : 'json-url'; } }
+  else { ['imgf-name','imgf-baseUrl','imgf-apiKey','imgf-model','imgf-price','imgf-size','imgf-maxImages'].forEach(i => document.getElementById(i).value = ''); document.getElementById('imgf-quality').value = ''; document.getElementById('imgf-protocol').value = 'json-url'; }
 }
 document.getElementById('btn-add-img').onclick = () => openImgForm(null);
 document.getElementById('imgf-cancel').onclick = () => { document.getElementById('img-profile-form').classList.add('hidden'); imgEditId = null; };
@@ -546,10 +547,13 @@ document.getElementById('imgf-save').onclick = () => {
   const protocol = document.getElementById('imgf-protocol').value === 'openai' ? 'openai' : 'json-url';
   const size = document.getElementById('imgf-size').value.trim();
   const quality = API.imgQuality({ quality: document.getElementById('imgf-quality').value });
+  const maxRaw = document.getElementById('imgf-maxImages').value.trim();
+  const maxImages = maxRaw === '' ? undefined : Math.round(Number(maxRaw));
   if (size.length > 40) { UI.toast('输出尺寸请填单个档位值（如 1024x1536 / auto / 2K）', 'error'); return; }
+  if (maxImages !== undefined && (!Number.isFinite(maxImages) || maxImages < 0)) { UI.toast('参考图数量上限需为 ≥ 0 的整数（0 = 不限，留空走协议默认）', 'error'); return; }
   if (protocol === 'openai' && !/\/images\/generations\/?$/.test(baseUrl)) { UI.toast('OpenAI 兼容协议请求地址须填 …/v1/images/generations（带参考图时自动改走 …/images/edits）', 'error'); return; }
   if (imgEditId) clearTestStatus(imgEditId); // 配置已修改，旧测试结果作废
-  Core.saveImgProfile({ id: imgEditId || Core.uid('img'), name, baseUrl, apiKey, model, price, protocol, size, quality });
+  Core.saveImgProfile({ id: imgEditId || Core.uid('img'), name, baseUrl, apiKey, model, price, protocol, size, quality, maxImages });
   document.getElementById('img-profile-form').classList.add('hidden'); imgEditId = null; fill(); UI.toast('图片配置已保存', 'success');
 };
 

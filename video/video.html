@@ -77,9 +77,22 @@ const V_META = {
   success: { label: '已生成', cls: 'bg-emerald-50 text-emerald-700' },
   failed: { label: '失败', cls: 'bg-rose-50 text-rose-700' }
 };
-/* 视频阶段参考图下发唯一口径 Core.videoRefPlan：只带本镜分镜图（分镜图已含角色长相/产品外观），与提示词 @图片N 编号严格一致 */
+/* 视频阶段参考图下发唯一口径 Core.videoRefPlan：只带本镜分镜图（分镜图已含角色长相/产品外观），与提示词 @图片N 编号严格一致；
+ * 超出生效模型图片上限时按「含角色出镜优先」自动裁剪 */
 function refsFor(s) {
-  return Core.videoRefPlan(doc, s).map(it => it.url).filter(u => /^https?:\/\//.test(u || ''));
+  return Core.videoRefPlan(doc, s, refLimit(s)).map(it => it.url).filter(u => /^https?:\/\//.test(u || ''));
+}
+/* 参考图数量额度：统一来源于 Core.videoRefLimit（与第 6 步预览、提示词 @图片N 口径一致） */
+function refLimit(s) { return Core.videoRefLimit(doc, s); }
+/* 超限自动裁剪的非阻塞提示：说明原始张数、保留张数与「含角色出镜优先」策略 */
+function refTrimNote(s) {
+  const limit = refLimit(s);
+  if (!limit) return '';
+  const all = Core.videoRefPlan(doc, s);
+  if (all.length <= limit) return '';
+  const kept = Core.videoRefPlan(doc, s, limit);
+  const castKept = kept.filter(x => x.hasCast).length;
+  return '本镜 ' + all.length + ' 张分镜图超出模型上限 ' + limit + ' 张，已优先保留含角色出镜的分镜图（' + castKept + ' 张），空镜/纯场景图已裁，@图片N 同步重排';
 }
 /* 音频参考下发口径：本镜生效模型「音频数量上限」>0 时，多人轮流对白按说话人各取 1 条样本并明确绑定角色，
  * 单人说话/旁白只发 1 条；均受 maxAudios 截断，超出部分回退文字声线描述。样本来自 Core.videoAudioPlan */
@@ -128,7 +141,7 @@ function promptFor(s) {
   const auds = audiosFor(s);
   if (injectRefMarks && auds.length) text = auds.map((it, i) => '@音频' + (i + 1) + ' 是' + it.label).join('，') + '。\n' + text;
   if (!injectRefMarks && auds.length) text = '【参考音频】参考音频按数组顺序绑定角色：' + auds.map((it, i) => '第' + (i + 1) + '条：' + it.label).join('；') + '。未列出的角色按【声线绑定】的文字声线发声，不要套用参考音频。\n' + text;
-  const refs = Core.videoRefPlan(doc, s);
+  const refs = Core.videoRefPlan(doc, s, refLimit(s));
   if (injectRefMarks && refs.length) text = refs.map((it, i) => '@图片' + (i + 1) + ' 是' + it.label).join('，') + '。\n' + text;
   return text;
 }
@@ -171,7 +184,8 @@ function resolveVendor(pick, modelId, groups) {
 function modelLabel(m) {
   return m.id + ' · ' + (m.minDuration === m.maxDuration ? '固定 ' + m.maxDuration + 's' : m.minDuration + '-' + m.maxDuration + 's') + ' · ¥' + m.price + '/' + (m.billing === 'second' ? '秒' : '次');
 }
-/* 目录模型约束校验（按本镜生效模型）：未选模型 / 厂商配置 / 区间模型时长上下限（固定时长不校验） / 画面比例 / 参考素材数量 / 仅图生视频；返回空串表示通过 */
+/* 目录模型约束校验（按本镜生效模型）：未选模型 / 厂商配置 / 区间模型时长上下限（固定时长不校验） / 画面比例 / 仅图生视频；
+ * 参考图超上限已按「含角色出镜优先」自动裁剪，不再阻塞；返回空串表示通过 */
 function modelIssue(s) {
   if (!shotModel(s)) return s.id + ' 未选择生成模型：请在上方选择默认模型，或在镜头卡片单独选择';
   const meta = shotMeta(s);
@@ -186,16 +200,9 @@ function modelIssue(s) {
   /* 模型声明了支持比例时，校验项目所选画面比例（aspect_ratio 始终取项目比例下发） */
   const pr = doc.basics && doc.basics.ratio;
   if (Array.isArray(meta.ratios) && meta.ratios.length && pr && !meta.ratios.includes(pr)) return s.id + '（' + meta.id + '）不支持项目画面比例 ' + pr + '（该模型支持：' + meta.ratios.join(' / ') + '），请调整项目比例或更换模型';
-  const refs = refsFor(s);
-  const auds = audiosFor(s);
-  /* 素材数量按协议校验：混装数组上游按总条数收（图+音频一起比 maxImages）；
-   * 分类参考数组图/音频分数组各有上限，分开比（音频条数已由 audiosFor 按 maxAudios 截断），合并比会误拦 */
-  if (prof.protocol === 'ref-arrays') {
-    if (meta.maxImages && refs.length > meta.maxImages) return s.id + '（' + meta.id + '）' + refs.length + ' 张分镜图超出该模型参考图上限 ' + meta.maxImages + ' 张，请减少分镜图';
-  } else if (meta.maxImages && refs.length + auds.length > meta.maxImages) {
-    return s.id + '（' + meta.id + '）参考素材 ' + (refs.length + auds.length) + ' 条（' + refs.length + ' 张分镜图 + ' + auds.length + ' 条音频）超出该模型上限 ' + meta.maxImages + ' 条，请减少分镜图或停用音色样本';
-  }
-  if (meta.requiresImage && !refs.length) return s.id + '（' + meta.id + '）仅支持图生视频，请先在第 7 步生成本镜分镜图';
+  /* 分镜图超出 maxImages 时已由 Core.videoRefPlan 按「含角色出镜优先」自动裁剪，不再硬拦截；
+   * 仅保留「仅支持图生视频」的必填校验 */
+  if (meta.requiresImage && !refsFor(s).length) return s.id + '（' + meta.id + '）仅支持图生视频，请先在第 7 步生成本镜分镜图';
   return '';
 }
 /* 提示词长度预警：不阻塞生成，提交前按节拍感知压缩；拍数被迫省略时明确提醒拆分镜头 */
@@ -240,6 +247,8 @@ function cardHtml(s) {
   const shareWarn = shared.length
     ? '（注意：' + shared.map(it => Core.esc(it.sharedWith.join('、')) + ' 共用音色「' + Core.esc(it.type) + '」').join('；') + '，无法区分声线，建议在第 3 步给其中一位换用不同音色）' : '';
   const warn = capWarn + shareWarn;
+  const refNote = refTrimNote(s);
+  const refHint = refNote ? '<p class="mx-4 pt-0.5 text-[10px] text-amber-600" data-name="vg-ref-' + s.id + '">⚠ ' + Core.esc(refNote) + '</p>' : '';
   const audioHint = auds.length
     ? '<p class="mx-4 pt-0.5 text-[10px] ' + (shareWarn ? 'text-amber-600' : 'text-emerald-600') + '" data-name="vg-audio-' + s.id + '">♪ 音色参考随素材下发：' + auds.map((it, i) => '@音频' + (i + 1) + '（' + (it.who ? Core.esc(it.who) + '·' : '') + Core.esc(it.type) + '）').join('、') + warn + '</p>'
     : (sm && sm.maxAudios > 0 && String(s.dialogue || '').trim()
@@ -264,6 +273,7 @@ function cardHtml(s) {
     </div>
     <p class="mx-4 min-h-[0.875rem] pt-0.5 text-[10px] ${issue ? 'text-amber-600' : 'text-slate-300'}" data-name="vg-issue-${s.id}">${Core.esc(issue)}</p>
     ${fitWarn ? '<p class="mx-4 pt-0.5 text-[10px] ' + (fitWarn.includes('均匀省略') ? 'text-rose-600' : 'text-amber-600') + '" data-name="vg-fit-' + s.id + '">⚠ ' + Core.esc(fitWarn) + '</p>' : ''}
+    ${refHint}
     ${audioHint}
     <div class="flex flex-wrap items-center gap-2 px-4 py-3" data-name="vg-ops-${s.id}">
       ${mainBtn}

@@ -955,6 +955,13 @@ const Core = {
   },
 
   /* ---------- 图片配置管理 ---------- */
+  /* 图片接口参考图数量上限（可选）：默认 0 = 不限制，绝不隐式裁剪。
+   * 仅当在图片配置里显式填了正整数时才按上限裁剪，用于适配对 /images/edits 张数有硬限制的上游。
+   * 视频阶段的参考图数量按所选视频模型 maxImages 自动裁剪（Core.videoRefLimit），与此处互不影响。 */
+  imgRefMax(p) {
+    const n = Number(p && p.maxImages);
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  },
   imgProfiles() { return this.prefs().imgProfiles || []; },
   activeImgProfile() {
     const p = this.prefs();
@@ -2200,7 +2207,10 @@ const Core = {
   storyboardLabel(doc, shot, ref, single) {
     const segs = Array.isArray(shot && shot.segments) ? shot.segments : [];
     const seg = segs[ref.segIndex - 1] || null;
-    const cast = seg ? this.segCast(doc, shot, seg).map(c => c.name || '角色').filter(Boolean) : [];
+    /* 段级显式出镜角色（含空选=空镜）时以勾选为准，与 videoRefPlan 的角色优先裁剪口径一致 */
+    const cast = seg && Array.isArray(seg.characterIds)
+      ? (doc.characters || []).filter(c => seg.characterIds.includes(c.id)).map(c => c.name || '角色').filter(Boolean)
+      : (seg ? this.segCast(doc, shot, seg).map(c => c.name || '角色').filter(Boolean) : []);
     const who = cast.length ? '（出镜：' + cast.join('、') + '）' : this.isProcess(doc) ? '（无人出镜）' : '';
     /* 多段镜头只出了 1 张也要写真实段号：否则模型不知道这张画面对应时间轴哪一段 */
     return (single && segs.length <= 1 ? '分镜构图参考' : '第' + ref.segIndex + '段分镜构图参考') + who;
@@ -2639,28 +2649,68 @@ const Core = {
    * includeStoryboard=false 用于分镜图生成自身（不能引用自己）；
    * includeProduct=false 用于分镜图逐段生成时按段剔除产品图（该段画面不需要产品出镜）；
    * castOverride 用于分镜图逐段生成时只带该段真正出镜角色的定妆图（与段提示词顺序严格一致）。 */
-  shotRefPlan(doc, s, includeStoryboard = true, includeProduct = true, castOverride = null) {
+  shotRefPlan(doc, s, includeStoryboard = true, includeProduct = true, castOverride = null, maxImages = 0) {
     const items = [];
-    (castOverride || this.shotCast(doc, s)).forEach(c => { const u = this.charPick(c); if (u) items.push({ url: u, label: '角色「' + (c.name || '角色') + '」的定妆参考图' }); });
+    (castOverride || this.shotCast(doc, s)).forEach(c => {
+      const u = this.charPick(c);
+      if (u) items.push({ url: u, label: '角色「' + (c.name || '角色') + '」的定妆参考图', kind: 'character', role: c.name || '' });
+    });
     const st = this.stageRef(doc, s);
-    if (st) items.push({ url: st, label: '本镜「' + this.stageLabel(s.stage) + '」阶段参考图' });
+    if (st) items.push({ url: st, label: '本镜「' + this.stageLabel(s.stage) + '」阶段参考图', kind: 'stage' });
     /* 只 push 真正有公网 URL 的项：空占位会让 @图片N 编号与实际下发错位（调用方不再需要二次过滤） */
     if (includeProduct && !this.isKnowledge(doc)) {
       const pu = this.httpRefs(doc)[0];
-      if (pu) items.push({ url: pu, label: '产品参考图' }); // 科普流量无产品图
+      if (pu) items.push({ url: pu, label: '产品参考图', kind: 'product' }); // 科普流量无产品图
     }
     if (includeStoryboard) {
       const refs = this.storyboardRefs(s);
-      refs.forEach(r => items.push({ url: r.url, label: this.storyboardLabel(doc, s, r, refs.length === 1) }));
+      refs.forEach(r => items.push({ url: r.url, label: this.storyboardLabel(doc, s, r, refs.length === 1), kind: 'storyboard' }));
     }
-    return items;
+    /* 仅当图片配置显式填写了上限（maxImages > 0）时才按「角色定妆图 > 阶段图 > 产品图 > 分镜图」优先级截断；默认全量下发。
+     * 每项带 kind/role，调用方据此同步修正提示词中的「第 N 张＝角色」编号，保证编号与实际下发严格一致 */
+    return maxImages > 0 && items.length > maxImages ? items.slice(0, maxImages) : items;
+  },
+  /* 视频阶段参考图数量额度（唯一口径）：按本镜生效模型 maxImages；混装数组协议图+音频共比上限，先给音频留位置；
+   * 分类参考数组协议图片独立计数。0 = 模型未注明上限，不裁剪。video.html / prompt.html / api.js 共用 */
+  videoRefLimit(doc, s) {
+    const mid = (s && s.video && s.video.model) || (doc && doc.generation && doc.generation.videoModel) || '';
+    const meta = this.videoModelMeta(mid);
+    if (!meta || !meta.maxImages) return 0;
+    const prof = this.videoProfileForModel(mid);
+    if (prof && prof.protocol !== 'ref-arrays') {
+      const auds = meta.maxAudios > 0 ? this.videoAudioPlan(doc, s).slice(0, meta.maxAudios) : [];
+      return Math.max(0, meta.maxImages - auds.length);
+    }
+    return meta.maxImages;
   },
   /* 视频生成参考图口径（第八步）：只带本镜分镜图。
    * 分镜图已把角色长相 / 产品外观画进去，视频阶段不再重复下发角色定妆图 / 产品主参考 / 阶段图，
-   * 既避免超模型图片上限，也让 @图片N 编号只对应分镜图。无分镜图时返回空数组（由 modelIssue 提示先生成分镜图）。 */
-  videoRefPlan(doc, s) {
+   * 也让 @图片N 编号只对应分镜图。无分镜图时返回空数组（由 modelIssue 提示先生成分镜图）。
+   * maxImages 为生效视频模型的图片额度（混装数组协议已扣掉音频条数）：超出时自动裁剪，
+   * 优先保留「含角色出镜」的分镜图（角色一致性优先），空镜 / 纯场景 / 纯产品图先裁，同优先级按段序保留；
+   * 返回仍按段序排列，确保 @图片N 与时间轴严格一致。 */
+  videoRefPlan(doc, s, maxImages = 0) {
     const refs = this.storyboardRefs(s);
-    return refs.map(r => ({ url: r.url, label: this.storyboardLabel(doc, s, r, refs.length === 1) }));
+    const segs = Array.isArray(s && s.segments) ? s.segments : [];
+    const items = refs.map(r => {
+      const seg = segs[r.segIndex - 1] || null;
+      /* 段级显式勾选过出镜角色（含空选 = 空镜）时以勾选为准，否则回退 segCast 推断 */
+      const explicitCast = seg && Array.isArray(seg.characterIds);
+      return {
+        url: r.url,
+        label: this.storyboardLabel(doc, s, r, refs.length === 1),
+        kind: 'storyboard',
+        segIndex: r.segIndex,
+        hasCast: explicitCast ? seg.characterIds.length > 0 : !!(seg && this.segCast(doc, s, seg).length)
+      };
+    });
+    if (!(maxImages > 0) || items.length <= maxImages) return items;
+    const kept = items.map((it, i) => ({ it, i, rank: it.hasCast ? 0 : 1 }))
+      .sort((a, b) => a.rank - b.rank || a.i - b.i)
+      .slice(0, maxImages)
+      .sort((a, b) => a.i - b.i)
+      .map(x => x.it);
+    return kept;
   },
   /* 视频生成参考视频口径（第八步，分类参考数组协议专用）：
    * 来源为视频生成页手动填写的项目级公网 URL 清单 doc.generation.refVideos（每行 / 逗号 / 空格分隔均可），

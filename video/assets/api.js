@@ -143,6 +143,9 @@ const API = {
           : 'API Key 无效或已过期（401）：' + msg;
       }
       if (r.status === 402) msg = '账户额度不足（402），请到厂商控制台充值后再试；本次未扣费、不会自动重试：' + msg;
+      if (r.status === 400 && /参考图|图片数量|图片数|too many images|image count|maximum.*images/i.test(msg)) {
+        msg = '参考图数量超过上游限制（HTTP 400，本次未扣费）：可减少角色定妆图 / 产品参考图，或到「设置 → 服务配置 → 图片配置」为该厂商填写「参考图数量上限」按需裁剪（留空/0 为不限制）。上游原文：' + msg;
+      }
       if (r.status === 429) msg = '请求过于频繁（429），请稍后重试';
       /* 网关级 5xx 且响应非 JSON（如 Cloudflare 纯文本 error code: 502）：多为中转站/上游网关瞬时故障，翻译为可读提示 */
       if ([502, 503, 504].includes(r.status) && typeof body === 'string') msg = '上游网关异常（HTTP ' + r.status + '）：中转站/上游服务暂时不可用，多为对方瞬时故障，请稍后重试或更换 AI 配置';
@@ -180,13 +183,21 @@ const API = {
     const s = String((p && p.size) || '').trim();
     return s || this.openaiImageSize(size);
   },
+  /* 参考图裁剪（可选）：所有图片生成调用点统一入口，仅当图片配置显式填写 maxImages > 0 时截断；
+   * 默认不限制、全量下发，由用户按上游实际能力决定 */
+  capImgRefs(p, refs) {
+    const urls = this.httpUrls(refs);
+    const max = Core.imgRefMax(p);
+    return max > 0 && urls.length > max ? urls.slice(0, max) : urls;
+  },
   async genImage(prompt, refs, size) {
     const p = Core.activeImgProfile();
     if (!p) throw new Error('请先在设置页添加并启用一个图片配置');
-    if (this.imgProtocol(p) === 'openai') return this.genImageOpenAI(p, prompt, refs, size);
+    const urls = this.capImgRefs(p, refs);
+    if (this.imgProtocol(p) === 'openai') return this.genImageOpenAI(p, prompt, urls, size);
     const b = await this.http(p.baseUrl, {
       method: 'POST', headers: this.imgHeaders(),
-      body: JSON.stringify({ prompt, model: p.model, size: size || '9:16', image: this.httpUrls(refs) })
+      body: JSON.stringify({ prompt, model: p.model, size: size || '9:16', image: urls })
     });
     const d = (b.data && b.data[0]) || {};
     const url = d.url || (/^https?:\/\//.test(d.b64_json || '') ? d.b64_json : '');
@@ -200,7 +211,7 @@ const API = {
     return ({ '1:1': '1024x1024', '16:9': '1536x1024', '9:16': '1024x1536', '4:3': '1536x1024', '3:4': '1024x1536', '21:9': '1536x1024' })[s] || '1024x1024';
   },
   async genImageOpenAI(p, prompt, refs, size) {
-    const urls = this.httpUrls(refs);
+    const urls = this.capImgRefs(p, refs);
     const px = this.imgSize(p, size);
     const quality = this.imgQuality(p);
     const auth = { 'Authorization': 'Bearer ' + (p.apiKey || '') };
@@ -1583,7 +1594,7 @@ ${compactReq}
   /* 单段分镜图提示词（页面7按分镜编排逐段出图）：把该段的画面/景别/运镜起幅/光影转成一张静态构图参考图。
    * 只描述"这一段的定格画面"，不写整镜头连续叙事；带角色定妆图/产品主参考一致性约束（hasRefs 表示随图已下发）。
    * 无编排段时由调用方传镜头级字段伪装的单段，退化为兼容旧镜头的一张图。 */
-  segmentStoryboardPrompt(doc, shot, seg, needProduct) {
+  segmentStoryboardPrompt(doc, shot, seg, needProduct, refPlan = null) {
     const process = Core.isProcess(doc);
     const knowledge = Core.isKnowledge(doc);
     const g = seg || {};
@@ -1652,7 +1663,11 @@ ${compactReq}
     if (dir.length) lines.push('镜头语言：' + dir.join('；') + '。');
     /* 多角色分镜图最容易把两人画成同一张脸：必须把随附定妆图按 shotCast 顺序逐一绑定到角色名，
      * 并显式要求两人外貌明显不同。视频阶段只以分镜图为视觉参考，这里一旦合并，成片必然同脸。 */
-    const refCast = cast.filter(c => Core.charPick(c));
+    /* 传入实际下发清单（已按图片配置上限裁剪）时，「第 N 张＝角色」只认真正下发的定妆图，避免编号与实际文件错位 */
+    const hasProductRef = refPlan ? refPlan.some(it => it && it.kind === 'product') : needProduct;
+    const refCast = refPlan
+      ? cast.filter(c => Core.charPick(c) && refPlan.some(it => it && it.kind === 'character' && (it.role === (c.name || '') || it.url === Core.charPick(c))))
+      : cast.filter(c => Core.charPick(c));
     if (refCast.length) {
       const map = refCast.map((c, i) => '第 ' + (i + 1) + ' 张＝角色「' + (c.name || '角色') + '」').join('；');
       lines.push('随附的角色定妆参考图按以下顺序一一对应：' + map + '。');
@@ -1676,7 +1691,7 @@ ${compactReq}
     const missing = cast.filter(c => !Core.charPick(c) && (c.name || '角色')).map(c => c.name || '角色');
     if (missing.length && names.length !== 1) lines.push('本镜角色「' + missing.join('、') + '」尚未上传公网定妆图，请按角色档案外貌描述画出，并与已出镜角色明显区分；建议回第 3 步补齐定妆图。');
     if (process) lines.push('本镜无人出镜（允许手部与工具操作特写），画面主体为' + (Core.stageLabel(shot.stage) || '产品/工艺') + '画面。');
-    if (needProduct && !knowledge && pname) lines.push('产品「' + pname + '」外观、包装、配色与产品参考图一致，产品中文字样清晰可辨。');
+    if (needProduct && !knowledge && pname) lines.push('产品「' + pname + '」外观、包装、配色与' + (hasProductRef ? '产品参考图' : '产品档案描述') + '一致，产品中文字样清晰可辨。');
     /* 特写主体不靠关键词猜题材：交给关键拍画面描述决定（人物面部/手部/神情，或产品局部如标签/包装/材质细节）。
      * 旧逻辑只要「特写 + 本段提到产品」就断言产品充满画面，人物特写时与构图硬约束打架，
      * 模型两头不讨好退化成半身摆拍。改为中性指令：主体以画面描述为准、产品不强行抢主体，适配任意题材文案。 */
@@ -1685,7 +1700,7 @@ ${compactReq}
       : '产品按本段画面需要自然出镜即可，不强行作为画面主体，人物/动作才是本段视觉重点。');
     else lines.push('本段为纯人物/场景画面，画面中不要出现任何产品实物、容器、包装或商品元素。');
     if (knowledge) lines.push('科普演示画面与讲解内容一致，不出现商品推销元素。');
-    if (refCast.length || needProduct) lines.push('参考图仅用于锁定人物五官长相与产品外观包装，严禁复制参考图的构图、景别、机位、背景、姿势与光影；本图必须按本段景别与关键拍动作瞬间重新构图。');
+    if (refCast.length || hasProductRef) lines.push('参考图仅用于锁定人物五官长相与产品外观包装，严禁复制参考图的构图、景别、机位、背景、姿势与光影；本图必须按本段景别与关键拍动作瞬间重新构图。');
     lines.push('画面为上述关键拍的定格瞬间：严格服从本段景别与动作（是动作进行中的定格，不是摆拍肖像），主体清晰、干净不杂乱，除产品包装自带标签外无额外文字、水印、Logo。');
     return lines.join('\n');
   },
@@ -1821,7 +1836,7 @@ ${compactReq}
   },
   /* 模块五：AI 视频生成提示词转换（顶级 AI 视频提示词架构师 skill）
    * 视频阶段参考图唯一口径 Core.videoRefPlan：只带本镜分镜图（分镜图已含角色长相 / 产品外观），@图片N 与实际下发严格一致；
-   * 不再重复下发角色定妆图 / 产品主参考，避免超模型图片上限
+   * 不再重复下发角色定妆图 / 产品主参考；超模型图片上限时按「含角色出镜优先」自动裁剪
    * 导演分镜字段（景别/运镜/光影/转场）自动融入；一镜一核心动作；含负面约束；商品过程模式无人出镜（允许手部操作）
    * overrideSegTexts: 第六步按段编辑后的段提示词数组；传入时【分镜序列】用它注入（空段仍回退模板），保证用户编辑生效。 */
   shotVideoPrompt(doc, shot, useAtRefs, overrideSegTexts) {
@@ -1836,7 +1851,7 @@ ${compactReq}
     const pname = doc.product.name || doc.basics.productName;
     let prefix = '';
     if (useAtRefs) {
-      prefix = Core.videoRefPlan(doc, shot).map((it, i) => '@图片' + (i + 1) + ' 是' + it.label).join('，') + '。\n';
+      prefix = Core.videoRefPlan(doc, shot, Core.videoRefLimit(doc, shot)).map((it, i) => '@图片' + (i + 1) + ' 是' + it.label).join('，') + '。\n';
     }
     const stageName = process ? Core.stageLabel(shot.stage) : '';
     const noFront = namedCast.filter(c => !Core.charPick(c)).map(c => '「' + c.name + '」' + (c.profile && c.profile.appearance ? '（' + String(c.profile.appearance).slice(0, 40) + '）' : '（按角色档案外貌）'));

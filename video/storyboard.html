@@ -29,7 +29,7 @@
   </div>
   <div class="mb-4 flex items-start gap-2 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3" data-name="hint-box">
     <i data-lucide="info" class="mt-0.5 h-4 w-4 shrink-0 text-sky-500" data-name="hint-icon"></i>
-    <p id="sb-hint" class="text-xs leading-5 text-sky-800" data-name="hint-text">分镜图按页面 5 的「分镜编排」逐段生成：一段一张，共几段就出几张；段内已按 1–2 秒拆成画面节拍，出图时定格该段标记的「关键拍」（可在页面 5 改选），按该拍的画面/景别/机位运镜/光影出图，携带角色定妆图保证人物一致；<b>产品只在画面确实讲产品（提到产品名/拿取/展示/特写/冲泡/服用等）的段才带产品参考图</b>，纯人物/场景段不会硬塞产品。视频生成时该镜头全部段图会一起作为构图参考下发。空画面的段会跳过，可回页面 5 补填。只保存返回 URL，过期可重新生成。<b>批量出图可选「顺序生成」或「并发生成」：后者按右上并发数（1–10，仅存本机）同时请求多张，明显更快，但并发过高可能触发图片厂商限流；两种都可随时点「停止」，在途任务跑完即停。</b></p>
+    <p id="sb-hint" class="text-xs leading-5 text-sky-800" data-name="hint-text">分镜图按页面 5 的「分镜编排」逐段生成：一段一张，共几段就出几张；段内已按 1–2 秒拆成画面节拍，出图时定格该段标记的「关键拍」（可在页面 5 改选），按该拍的画面/景别/机位运镜/光影出图，携带角色定妆图保证人物一致；<b>产品只在画面确实讲产品（提到产品名/拿取/展示/特写/冲泡/服用等）的段才带产品参考图</b>，纯人物/场景段不会硬塞产品。视频生成时该镜头全部段图会一起作为构图参考下发（超出模型图片上限时自动裁剪，优先保留含角色出镜的分镜图）。空画面的段会跳过，可回页面 5 补填。只保存返回 URL，过期可重新生成。<b>批量出图可选「顺序生成」或「并发生成」：后者按右上并发数（1–10，仅存本机）同时请求多张，明显更快，但并发过高可能触发图片厂商限流；两种都可随时点「停止」，在途任务跑完即停。</b></p>
   </div>
   <div id="sb-grid" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-name="sb-grid"></div>
   <p id="sb-empty" class="hidden rounded-2xl border border-sky-100 bg-white px-4 py-10 text-center text-xs text-slate-400 shadow-sm" data-name="sb-empty">暂无镜头，请先到分镜编排添加。</p>
@@ -67,11 +67,14 @@ function sbConc() {
   return v == null || v === '' ? Core.aiConcRange().def : clampConc(v);
 }
 /* 参考图下发唯一口径 Core.shotRefPlan（不含分镜图自身）：角色定妆图 + 过程阶段参考图 + 产品主参考。
- * 分镜图逐段生成：只有该段画面需要产品出镜时才带产品参考图，纯人物/场景段不带，避免每段都被塞进产品。 */
+ * 分镜图逐段生成：只有该段画面需要产品出镜时才带产品参考图，纯人物/场景段不带，避免每段都被塞进产品。
+ * 如图片配置显式设置了上限，则按「角色定妆图 > 阶段图 > 产品图」裁剪（默认不限制）；同一份清单传给提示词生成，保证「第 N 张」编号不错位。 */
 function refsFor(s, seg) {
   const need = Core.segNeedsProduct(doc, s, seg);
   const cast = Core.segCast(doc, s, seg);
-  return Core.shotRefPlan(doc, s, false, need, cast).map(it => it.url).filter(u => /^https?:\/\//.test(u || ''));
+  const max = Core.imgRefMax(Core.activeImgProfile());
+  return Core.shotRefPlan(doc, s, false, need, cast, max)
+    .filter(it => /^https?:\/\//.test(it.url || ''));
 }
 /* 把镜头展开成"段"列表：有编排段就逐段，无编排段的旧镜头退化为单段（用镜头级字段伪装） */
 function shotSegs(s) {
@@ -165,8 +168,9 @@ async function genOne(sid, segId, btn, batch) {
   try {
     const b = sbItem(s, segId);
     const needProduct = Core.segNeedsProduct(doc, s, seg);
-    const refs = refsFor(s, seg);
-    const prompt = API.segmentStoryboardPrompt(doc, s, seg, needProduct);
+    const refPlan = refsFor(s, seg);
+    const refs = refPlan.map(it => it.url);
+    const prompt = API.segmentStoryboardPrompt(doc, s, seg, needProduct, refPlan);
     const url = await API.genImage(prompt, refs, doc.basics.ratio);
     setMsg(key, '转存 R2 中…');
     const m = await Core.transferMedia(url, { projectId: doc.id, kind: 'storyboard' });
@@ -260,8 +264,8 @@ if (doc) {
   document.getElementById('link-back').href = 'prompt.html' + q;
   document.getElementById('link-video').href = 'video.html' + q;
   document.getElementById('link-video-top').href = 'video.html' + q;
-  if (Core.isProcess(doc)) document.getElementById('sb-hint').textContent = '分镜图按页面 5 的分镜编排逐段生成：一段一张，定格该段 1–2 秒画面节拍中的关键拍。过程展示模式自动携带本镜阶段参考图（原材料/制作过程），成品主参考图只在画面确实讲到成品/产品的段才带，纯原料/工艺段不带；视频生成时该镜头全部段图一起作为构图参考下发。空画面的段会跳过。';
-  if (Core.isKnowledge(doc)) document.getElementById('sb-hint').textContent = '分镜图按页面 5 的分镜编排逐段生成：一段一张，定格该段 1–2 秒画面节拍中的关键拍。科普流量模式自动携带本镜出场角色定妆图保证人物一致，无产品参考图；视频生成时该镜头全部段图一起作为构图参考下发。空画面的段会跳过。';
+  if (Core.isProcess(doc)) document.getElementById('sb-hint').textContent = '分镜图按页面 5 的分镜编排逐段生成：一段一张，定格该段 1–2 秒画面节拍中的关键拍。过程展示模式自动携带本镜阶段参考图（原材料/制作过程），成品主参考图只在画面确实讲到成品/产品的段才带，纯原料/工艺段不带；视频生成时该镜头全部段图一起作为构图参考下发（超出模型图片上限时自动裁剪，优先保留含角色出镜的分镜图）。空画面的段会跳过。';
+  if (Core.isKnowledge(doc)) document.getElementById('sb-hint').textContent = '分镜图按页面 5 的分镜编排逐段生成：一段一张，定格该段 1–2 秒画面节拍中的关键拍。科普流量模式自动携带本镜出场角色定妆图保证人物一致，无产品参考图；视频生成时该镜头全部段图一起作为构图参考下发（超出模型图片上限时自动裁剪，优先保留含角色出镜的分镜图）。空画面的段会跳过。';
   UI.header(); UI.stepper(doc, 7); render();
 }
 </script>
