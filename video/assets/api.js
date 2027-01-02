@@ -133,10 +133,19 @@ const API = {
     if (/text\/event-stream/i.test(ct) || /^\s*data:/.test(txt)) body = sseToCompletion(txt); // 流式响应聚合为 completion
     else { try { body = JSON.parse(txt); } catch (e) { body = txt; } }
     if (!r.ok) {
-      /* 两套错误信封：提交类常见 {error:{message,code}}，查询类可能是 {error:"文案"}（字符串），统一取文案 */
+      /* 多套错误信封：{error:{message,code}} / {error:"文案"} / {message|msg|detail|error_msg} / 纯文本；
+       * 部分中转站只回状态文本（如 "HTTP 400"），此时如实标注无可读详情并附响应原文，
+       * 避免「HTTP 400：HTTP 400」这种看不出原因的日志 */
       const errObj = body && body.error;
       const errText = errObj && typeof errObj === 'object' ? (errObj.message || errObj.code) : (errObj != null ? String(errObj) : '');
-      let msg = errText || (typeof body === 'string' ? body.slice(0, 160) : 'HTTP ' + r.status);
+      const topText = (body && typeof body === 'object')
+        ? (['message', 'msg', 'detail', 'error_msg', 'errmsg'].map(k => body[k]).find(v => typeof v === 'string' && v.trim()) || '')
+        : '';
+      const rawText = typeof body === 'string' ? body.trim().slice(0, 160) : '';
+      const detail = String(errText || topText || rawText || '').trim();
+      let msg = detail && !/^HTTP\s+\d{3}\b/i.test(detail)
+        ? detail
+        : '上游未返回可读错误详情（' + (txt && txt.trim() ? '响应原文：' + txt.trim().slice(0, 160) : '响应体为空') + '）';
       if (r.status === 401) {
         /* 走自有 Worker 中转时，401「口令错误」是访问口令（Access Token）没填/填错，与厂商 API Key 无关，分开提示避免误导 */
         msg = /口令/.test(msg)
@@ -632,6 +641,12 @@ const API = {
        * 打 noRetry 让页面停止自动重提交（避免二次扣费）；400/401/404/429 属明确未提交，仍按原策略可重试 */
       const st = e && e.httpStatus;
       if (e && e.noRetry) throw e; // 402 额度不足：明确未扣费、未建单，只停重试，不提示核对任务
+      if (st === 400 && e && !e.tooManyImages) {
+        /* 上游 400 常只回状态文本，把本次提交参数一并留痕，便于判断是时长 / 画幅 / 参考素材 / 提示词还是通道问题 */
+        const brief = '模型 ' + mid + '、时长 ' + dur + 's、画幅 ' + (ratio || '16:9') + '、参考图 ' + urls.length + ' 张、参考音频 ' + auds.length + ' 条、参考视频 ' + vids.length + ' 段、提示词 ' + prompt.length + ' 字';
+        e.message += '（提交参数：' + brief + '；HTTP 400 属明确未建单、未扣费）';
+        Core.logError('视频提交', 'HTTP 400 提交参数：' + brief, p.baseUrl);
+      }
       if (st === 0 || st === undefined || (typeof st === 'number' && st >= 500)) {
         if (e) { e.noRetry = true; e.submitted = true; }
       }
