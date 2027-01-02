@@ -120,7 +120,7 @@ const API = {
           ? '请求超时（' + Math.round(ms / 1000) + ' 秒无响应）：上游可能拥堵或地址不通，请稍后重试；若已提交生成任务，先到对应页面查看任务状态，不要重复提交'
           : '网络请求失败：' + e.message + (ownEndpoint
             ? '（同源/自有 Worker 端点，不是跨域问题：多为网络抖动、服务端部署瞬间或上游长连接被网关断开，请检查网络后重试）'
-            : '（多为跨域被拦截，请确认该接口允许浏览器直连）');
+            : '（多为网络抖动、连接被重置或跨域被拦截；若该接口此前能正常返回错误响应，通常是瞬时网络故障，稍后重试即可）');
       if (!cancelled) Core.logError('API请求', msg, url);
       const err = new Error(msg);
       if (cancelled) err.cancelled = true;
@@ -224,9 +224,28 @@ const API = {
     const kept = limit > 0 ? this.keepImgRefs(plan, limit) : plan;
     const urls = this.httpUrls(kept.map(x => x.url));
     const curPrompt = (limit > 0 && o.rebuildPrompt) ? o.rebuildPrompt(kept) : prompt;
+    /* 连接层瞬断（Failed to fetch）/ 网关瞬时故障与 AI 对话链路同口径：全局最多补发一次，
+     * 2 秒后重试，避免部署瞬间或网络抖动让整批并发卡片一起失败；不放大等待，也不重试 400/401/402/超时 */
+    let netRetry = false;
+    const callOnce = async (prompt2, urls2) => {
+      for (;;) {
+        try {
+          return await this.genImageOnce(p, prompt2, urls2, size, true);
+        } catch (e) {
+          const transient = (e.httpStatus == null && /网络请求失败/.test(e.message)) || [429, 502, 503, 504, 524].includes(e.httpStatus);
+          if (transient && !netRetry) {
+            netRetry = true;
+            Core.logNotice('图片生成', '网络连接中断或网关异常，2 秒后自动重试一次', e.message.slice(0, 200));
+            await new Promise(r => setTimeout(r, 2000));
+            continue;
+          }
+          throw e;
+        }
+      }
+    };
     let firstErr;
     try {
-      return await this.genImageOnce(p, curPrompt, urls, size, true);
+      return await callOnce(curPrompt, urls);
     } catch (e) {
       if (!e.tooManyImages || !urls.length) throw e;
       firstErr = e;
@@ -235,7 +254,7 @@ const API = {
         const u2 = this.httpUrls(k2.map(x => x.url));
         const p2 = o.rebuildPrompt ? o.rebuildPrompt(k2) : prompt;
         try {
-          const url = await this.genImageOnce(p, p2, u2, size, true);
+          const url = await callOnce(p2, u2);
           if (cap === 0) this.imgRefProbe[this.imgRefProbeKey(p)] = n;
           if (o.onFallback) o.onFallback({ from: urls.length, to: n, truncated: n < plan.length });
           return url;
