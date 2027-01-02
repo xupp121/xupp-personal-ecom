@@ -414,7 +414,7 @@ async function runShot(s) {
     setMsg(sid, '任务 ' + s.video.taskId);
     /* 超时上限按本镜生效模型单镜时长放宽：每秒视频 30 秒轮询预算，最低 10 分钟（45s 长视频约 22.5 分钟） */
     const t = await API.pollTask(s.video.taskId, {
-      onProgress: t => setProg(sid, t.status === 'pending' ? '排队中…' : '生成中 ' + (t.progress ? t.progress + '%' : '…')),
+      onProgress: t => setProg(sid, t.status === 'pending' ? '排队中…' : t.queryError ? '生成中（查询异常，续查中…）' : '生成中 ' + (t.progress ? t.progress + '%' : '…')),
       interval: 5000, timeout: Math.max(600000, (shotMeta(s) ? shotMeta(s).maxDuration : 15) * 30000),
       model: s.video.taskModel || shotModel(s) /* 续查用提交时的模型解析 Key（模型级独立 Key），旧任务无记录时回退当前生效模型 */
     });
@@ -430,13 +430,15 @@ async function runShot(s) {
     if (t.status === 'timeout') {
       /* 超时不算失败：保留 generating + taskId，卡片显示「恢复查询」续等原任务，不重新提交扣费 */
       render();
-      setMsg(sid, '轮询超时：任务可能仍在服务端生成，点「恢复查询」续等原任务（不重新提交）');
+      setMsg(sid, '轮询超时：' + (t.queryError ? '最近一次查询异常：' + String(t.queryError).slice(0, 60) + '；' : '') + '任务可能仍在服务端生成，点「恢复查询」续等原任务（不重新提交）');
       UI.toast(sid + ' 轮询超时：任务未失败，可稍后「恢复查询」原任务，不重复扣费');
       return 'timeout';
     }
     doc = Core.setVideoFailed(doc, sid);
     render();
-    setMsg(sid, '失败：' + String((t.raw && (t.raw.error || t.raw.message)) || t.status).slice(0, 80));
+    const failMsg = String(t.error || (t.raw && (t.raw.error || t.raw.message)) || t.status).slice(0, 80);
+    setMsg(sid, '失败：' + failMsg);
+    UI.toast(sid + ' 任务已失败：' + failMsg, 'error');
     return false;
   } catch (e) {
     if (e && e.noRetry) {

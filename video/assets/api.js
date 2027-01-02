@@ -158,6 +158,10 @@ const API = {
       const err = new Error(msg);
       err.httpStatus = r.status;
       if (tooManyImages) err.tooManyImages = true;
+      if (errObj && typeof errObj === 'object') {
+        if (errObj.code || errObj.type) err.code = String(errObj.code || errObj.type);
+        err.errObj = errObj;
+      }
       if (r.status === 402 || (errObj && typeof errObj === 'object' && Number(errObj.code) === 402)) err.noRetry = true;
       throw err;
     }
@@ -166,7 +170,11 @@ const API = {
       const msg = typeof eo === 'string' ? eo : ((eo.code ? eo.code + '：' : '') + (eo.message || '上游返回错误'));
       Core.logError('API请求', msg, url);
       const err = new Error(msg);
-      if (typeof eo === 'object' && Number(eo.code) === 402) err.noRetry = true;
+      if (typeof eo === 'object') {
+        if (eo.code || eo.type) err.code = String(eo.code || eo.type);
+        err.errObj = eo;
+        if (Number(eo.code) === 402) err.noRetry = true;
+      }
       throw err;
     }
     return body;
@@ -653,14 +661,31 @@ const API = {
     return t;
   },
   normalizeTask(b) {
-    const s = String((b && b.status) || '').toLowerCase();
+    const s = String((b && (b.status || b.state)) || '').toLowerCase();
+    const code = String((b && (b.code || (b.error && typeof b.error === 'object' && b.error.code))) || '').toUpperCase();
     let status = 'running';
     if (['success', 'succeeded', 'completed', 'complete', 'finished', 'done'].includes(s)) status = 'success';
-    else if (['failed', 'failure', 'error', 'cancelled', 'canceled', 'timeout'].includes(s)) status = 'failed';
+    else if (['failed', 'failure', 'fail', 'error', 'cancelled', 'canceled', 'timeout'].includes(s) || this.taskQueryFatal({ code })) status = 'failed';
     else if (['pending', 'queued', 'queueing', 'waiting'].includes(s)) status = 'pending';
     const url = this.findVideoUrl(b);
     if (url && status !== 'failed') status = 'success';
-    return { status, progress: Number((b && b.progress) || 0), url, raw: b };
+    const eo = b && b.error;
+    const error = (typeof eo === 'string' ? eo : (eo && typeof eo === 'object' ? (eo.message || eo.code) : '')) || (b && b.message) || (status === 'failed' ? code : '');
+    return { status, progress: Number((b && b.progress) || 0), url, error, raw: b };
+  },
+  /* 任务详情接口返回的「明确业务失败」判定：
+   * 如 MODEL_PROVIDER_ERROR：当前模型负载较高，暂时无法完成请求 —— 原任务在服务端已失败，
+   * 不能再当成「仍在生成中」无限轮询（点「恢复查询」时也必须立刻显示失败原因）；
+   * 网络层失败 / 超时 / 429 / 网关 5xx 属瞬时查询故障，仍按 running 续等，避免误判。 */
+  taskQueryFatal(e) {
+    if (!e) return false;
+    const code = String(e.code || '').toUpperCase();
+    const msg = String(e.message || '');
+    const st = e.httpStatus;
+    if (/^(MODEL_PROVIDER_ERROR|PROVIDER_ERROR|MODEL_ERROR|TASK_FAILED|GENERATION_FAILED|VIDEO_GENERATION_FAILED|INVALID_TASK|TASK_NOT_FOUND|MODEL_NOT_FOUND|CONTENT_FILTERED|SAFETY_CHECK_FAILED)$/.test(code)) return true;
+    if (/当前模型负载较高|暂时无法完成请求|该任务已失败|任务生成失败|视频生成失败|任务不存在|已取消|cancelled|generation failed|task failed/i.test(msg)) return true;
+    if (st === 401 || st === 402 || st === 403) return true; // 鉴权 / 额度：续等也不会成功
+    return false;
   },
   findVideoUrl(obj) {
     const seen = new Set(); let found = '';
@@ -684,10 +709,16 @@ const API = {
     let wait = interval;
     for (;;) {
       let t;
-      try { t = await this.queryTask(taskId, model); } catch (e) { t = { status: 'running', progress: 0, url: '', raw: { error: e.message } }; }
+      try { t = await this.queryTask(taskId, model); }
+      catch (e) {
+        /* 上游明确判失败（如 MODEL_PROVIDER_ERROR / 负载过高）直接结束轮询，不再等超时；
+         * 网络瞬断 / 429 / 5xx 才按 running 续等，并把查询异常带给页面展示 */
+        if (this.taskQueryFatal(e)) return { status: 'failed', progress: 0, url: '', error: e.message, raw: { error: e.message, code: e.code || '' } };
+        t = { status: 'running', progress: 0, url: '', error: '', queryError: e.message, raw: { error: e.message } };
+      }
       if (onProgress) onProgress(t);
       if (t.status === 'success' || t.status === 'failed') return t;
-      if (Date.now() - t0 > timeout) return { status: 'timeout', progress: t.progress || 0, url: '', raw: { error: '轮询超时，任务可能仍在服务端生成，可恢复查询原任务' } };
+      if (Date.now() - t0 > timeout) return { status: 'timeout', progress: t.progress || 0, url: '', error: t.queryError || '', raw: { error: t.queryError || '轮询超时，任务可能仍在服务端生成，可恢复查询原任务' } };
       await new Promise(r => setTimeout(r, wait));
       wait = Math.min(maxInterval, wait * 2);
     }
