@@ -251,7 +251,7 @@ function cardHtml(s) {
   /* 图片下发明细：与 refsFor 同一口径 Core.videoRefPlan(doc, s, refLimit(s))，@图片N 与实际上传文件严格一致 */
   const refPlan = Core.videoRefPlan(doc, s, refLimit(s)).filter(it => /^https?:\/\//.test(it.url || ''));
   const imgHint = refPlan.length
-    ? '<p class="mx-4 pt-0.5 text-[10px] text-slate-500" data-name="vg-img-' + s.id + '">▸ 图片参考随素材下发：' + refPlan.map((it, i) => '@图片' + (i + 1) + '（' + Core.esc(it.label.replace(/（(出镜：[^）]+|无人出镜)）$/, ' · $1')) + '）').join('、') + '</p>'
+    ? '<p class="mx-4 pt-0.5 text-[10px] text-emerald-600" data-name="vg-img-' + s.id + '">▸ 图片参考随素材下发：' + refPlan.map((it, i) => '@图片' + (i + 1) + '（' + Core.esc(it.label.replace(/（(出镜：[^）]+|无人出镜)）$/, ' · $1')) + '）').join('、') + '</p>'
     : '';
   const refHint = refNote ? '<p class="mx-4 pt-0.5 text-[10px] text-amber-600" data-name="vg-ref-' + s.id + '">⚠ ' + Core.esc(refNote) + '</p>' : '';
   const audioHint = auds.length
