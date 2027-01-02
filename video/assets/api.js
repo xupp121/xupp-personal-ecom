@@ -89,6 +89,7 @@ const API = {
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const reqOpts = Object.assign({}, opts);
     delete reqOpts.timeout;
+    delete reqOpts.silent;
     /* 外部取消信号与超时兜底并联：任一触发都打断 fetch / 流读取 */
     const ext = opts.signal || null;
     if (ctrl) {
@@ -143,16 +144,20 @@ const API = {
           : 'API Key 无效或已过期（401）：' + msg;
       }
       if (r.status === 402) msg = '账户额度不足（402），请到厂商控制台充值后再试；本次未扣费、不会自动重试：' + msg;
+      let tooManyImages = false;
       if (r.status === 400 && /参考图|图片数量|图片数|too many images|image count|maximum.*images/i.test(msg)) {
-        msg = '参考图数量超过上游限制（HTTP 400，本次未扣费）：可减少角色定妆图 / 产品参考图，或到「设置 → 服务配置 → 图片配置」为该厂商填写「参考图数量上限」按需裁剪（留空/0 为不限制）。上游原文：' + msg;
+        tooManyImages = true;
+        msg = '参考图数量超过上游限制（HTTP 400，本次未扣费）：已自动按角色定妆图优先逐级减少参考图重试；也可到「设置 → 服务配置 → 图片配置」为该厂商填写「参考图数量上限」直接裁剪（留空/0 为不限制）。上游原文：' + msg;
       }
       if (r.status === 429) msg = '请求过于频繁（429），请稍后重试';
       /* 网关级 5xx 且响应非 JSON（如 Cloudflare 纯文本 error code: 502）：多为中转站/上游网关瞬时故障，翻译为可读提示 */
       if ([502, 503, 504].includes(r.status) && typeof body === 'string') msg = '上游网关异常（HTTP ' + r.status + '）：中转站/上游服务暂时不可用，多为对方瞬时故障，请稍后重试或更换 AI 配置';
       if (r.status === 524) msg = '上游响应超时（HTTP 524）：AI 生成超过网关时限（约 100 秒）。请缩短文案 / 减少镜头数，或在「配置管理」换更快的模型后重试';
-      Core.logError('API请求', 'HTTP ' + r.status + '：' + msg, url);
+      /* silent 只抑制「参考图超限」这类预期内降级重试的 400 日志，其它错误照常留痕 */
+      if (!(opts && opts.silent && tooManyImages)) Core.logError('API请求', 'HTTP ' + r.status + '：' + msg, url);
       const err = new Error(msg);
       err.httpStatus = r.status;
+      if (tooManyImages) err.tooManyImages = true;
       if (r.status === 402 || (errObj && typeof errObj === 'object' && Number(errObj.code) === 402)) err.noRetry = true;
       throw err;
     }
@@ -190,14 +195,64 @@ const API = {
     const max = Core.imgRefMax(p);
     return max > 0 && urls.length > max ? urls.slice(0, max) : urls;
   },
-  async genImage(prompt, refs, size) {
+  /* 会话内探测缓存：仅当上游明确报「参考图数量超过限制」并自动降级成功时记下该厂商+模型可成功的最大张数，
+   * 避免同一接口反复撞 400。只存内存、不落盘、不改变用户配置，刷新页面即失效 */
+  imgRefProbe: {},
+  imgRefProbeKey(p) { return String(p.baseUrl || '') + '|' + String(p.model || ''); },
+  /* 按「角色定妆图 > 阶段图 > 产品图 > 分镜图」排序后取前 n 张，再按原序返回，保证降级时角色图优先且编号稳定 */
+  keepImgRefs(plan, n) {
+    const order = { character: 0, stage: 1, product: 2, storyboard: 3 };
+    return plan.map((it, idx) => ({ it, idx }))
+      .sort((a, b) => (order[a.it && a.it.kind] ?? 9) - (order[b.it && b.it.kind] ?? 9) || a.idx - b.idx)
+      .slice(0, Math.max(0, n))
+      .sort((a, b) => a.idx - b.idx)
+      .map(x => x.it);
+  },
+  /* opts: { plan: 与 refs 一一对应的参考图清单（含 kind/role）, rebuildPrompt(keptPlan), onFallback({from,to}) }
+   * 默认全量下发；只有上游明确报「参考图数量超过限制」时才自动降级重试（角色定妆图优先），
+   * 提示词通过 rebuildPrompt 随实际下发清单重建，保证「第 N 张＝角色」不错位。 */
+  async genImage(prompt, refs, size, opts) {
     const p = Core.activeImgProfile();
     if (!p) throw new Error('请先在设置页添加并启用一个图片配置');
-    const urls = this.capImgRefs(p, refs);
-    if (this.imgProtocol(p) === 'openai') return this.genImageOpenAI(p, prompt, urls, size);
+    const o = opts || {};
+    const cap = Core.imgRefMax(p);
+    const probe = this.imgRefProbe[this.imgRefProbeKey(p)] || 0;
+    const limit = cap > 0 ? cap : probe;
+    const plan = Array.isArray(o.plan) && o.plan.length === (refs || []).length
+      ? o.plan
+      : (refs || []).map(u => ({ url: u }));
+    const kept = limit > 0 ? this.keepImgRefs(plan, limit) : plan;
+    const urls = this.httpUrls(kept.map(x => x.url));
+    const curPrompt = (limit > 0 && o.rebuildPrompt) ? o.rebuildPrompt(kept) : prompt;
+    let firstErr;
+    try {
+      return await this.genImageOnce(p, curPrompt, urls, size, true);
+    } catch (e) {
+      if (!e.tooManyImages || !urls.length) throw e;
+      firstErr = e;
+      for (let n = urls.length - 1; n >= 0; n--) {
+        const k2 = this.keepImgRefs(plan, n);
+        const u2 = this.httpUrls(k2.map(x => x.url));
+        const p2 = o.rebuildPrompt ? o.rebuildPrompt(k2) : prompt;
+        try {
+          const url = await this.genImageOnce(p, p2, u2, size, true);
+          if (cap === 0) this.imgRefProbe[this.imgRefProbeKey(p)] = n;
+          if (o.onFallback) o.onFallback({ from: urls.length, to: n, truncated: n < plan.length });
+          return url;
+        } catch (e2) {
+          /* 非「参考图超限」错误立即停止，不做无意义重试 */
+          if (!e2.tooManyImages) throw e2;
+        }
+      }
+      throw firstErr;
+    }
+  },
+  async genImageOnce(p, prompt, urls, size, silent) {
+    if (this.imgProtocol(p) === 'openai') return this.genImageOpenAIRaw(p, prompt, urls, size, silent);
     const b = await this.http(p.baseUrl, {
       method: 'POST', headers: this.imgHeaders(),
-      body: JSON.stringify({ prompt, model: p.model, size: size || '9:16', image: urls })
+      body: JSON.stringify({ prompt, model: p.model, size: size || '9:16', image: urls }),
+      silent: !!silent
     });
     const d = (b.data && b.data[0]) || {};
     const url = d.url || (/^https?:\/\//.test(d.b64_json || '') ? d.b64_json : '');
@@ -211,14 +266,16 @@ const API = {
     return ({ '1:1': '1024x1024', '16:9': '1536x1024', '9:16': '1024x1536', '4:3': '1536x1024', '3:4': '1024x1536', '21:9': '1536x1024' })[s] || '1024x1024';
   },
   async genImageOpenAI(p, prompt, refs, size) {
-    const urls = this.capImgRefs(p, refs);
+    return this.genImageOpenAIRaw(p, prompt, this.capImgRefs(p, refs), size, false);
+  },
+  async genImageOpenAIRaw(p, prompt, urls, size, silent) {
     const px = this.imgSize(p, size);
     const quality = this.imgQuality(p);
     const auth = { 'Authorization': 'Bearer ' + (p.apiKey || '') };
     let b;
     if (!urls.length) {
       const payload = Object.assign({ model: p.model, prompt, size: px, n: 1 }, quality ? { quality } : {});
-      b = await this.http(p.baseUrl, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, auth), body: JSON.stringify(payload), timeout: 300000 });
+      b = await this.http(p.baseUrl, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, auth), body: JSON.stringify(payload), timeout: 300000, silent: !!silent });
     } else {
       /* 编辑接口只收 multipart 文件，不收图片外链：请求地址按 generations → edits 推导；
        * 参考图先经同源 Worker 代理取回 blob（规避 R2/图床跨域），失败再尝试浏览器直连 */
@@ -234,7 +291,7 @@ const API = {
         const ext = ({ 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' })[blob.type] || 'png';
         fd.append('image', blob, 'ref-' + (i + 1) + '.' + ext);
       }
-      b = await this.http(editUrl, { method: 'POST', headers: auth, body: fd, timeout: 300000 });
+      b = await this.http(editUrl, { method: 'POST', headers: auth, body: fd, timeout: 300000, silent: !!silent });
     }
     /* 异步兜底：部分网关图片编辑返回任务号而非图片，按任务号轮询取图（5 分钟预算） */
     if (!this.openaiImageData(b) && b && (b.task_id || b.id)) {

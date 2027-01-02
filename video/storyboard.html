@@ -56,7 +56,7 @@ let doc = UI.doc();
 let stopFlag = false, running = false;
 /* 批量生成状态：顺序视为并发=1，统一用 activeKeys 标记在途卡片；render() 会重建整张网格，
  * 因此失败提示存进 failNotes 由 render() 回填，batchNote 挂在进度文案上显示本轮进度。 */
-const activeKeys = new Set(), failNotes = new Map();
+const activeKeys = new Set(), failNotes = new Map(), fallbackNotes = new Map();
 let batchNote = '';
 const setMsg = (key, text) => { const el = document.getElementById('sb-msg-' + key); if (el) el.textContent = text; };
 /* 并发生图数：仅存本机（不动项目数据结构），与页面 5 的 AI 并发数同口径 1–10，默认 3 */
@@ -68,7 +68,8 @@ function sbConc() {
 }
 /* 参考图下发唯一口径 Core.shotRefPlan（不含分镜图自身）：角色定妆图 + 过程阶段参考图 + 产品主参考。
  * 分镜图逐段生成：只有该段画面需要产品出镜时才带产品参考图，纯人物/场景段不带，避免每段都被塞进产品。
- * 如图片配置显式设置了上限，则按「角色定妆图 > 阶段图 > 产品图」裁剪（默认不限制）；同一份清单传给提示词生成，保证「第 N 张」编号不错位。 */
+ * 默认全量下发不限制；仅当图片配置显式设置了上限，或上游 /images/edits 报「参考图数量超过限制」触发自动降级时，
+ * 才按「角色定妆图 > 阶段图 > 产品图」裁剪，同一份清单同步传给提示词生成，保证「第 N 张」编号不错位。 */
 function refsFor(s, seg) {
   const need = Core.segNeedsProduct(doc, s, seg);
   const cast = Core.segCast(doc, s, seg);
@@ -149,6 +150,7 @@ function render() {
   const banner = document.getElementById('ready-banner');
   banner.classList.toggle('hidden', !all); banner.classList.toggle('flex', all);
   failNotes.forEach((text, k) => setMsg(k, text)); // 并发生成时其它任务触发 render 重建 DOM 后仍保留失败提示
+  fallbackNotes.forEach((text, k) => { if (!failNotes.has(k)) setMsg(k, text); });
   UI.icons();
 }
 async function genOne(sid, segId, btn, batch) {
@@ -163,6 +165,7 @@ async function genOne(sid, segId, btn, batch) {
   const prevAction = Core.action;
   if (!batch) Core.setAction('分镜图生成 ' + sid + '-' + segId);
   failNotes.delete(key);
+  fallbackNotes.delete(key);
   if (btn) UI.busy(btn, true, '生成中…');
   setMsg(key, '生成中（约 10-60 秒）…');
   try {
@@ -171,7 +174,17 @@ async function genOne(sid, segId, btn, batch) {
     const refPlan = refsFor(s, seg);
     const refs = refPlan.map(it => it.url);
     const prompt = API.segmentStoryboardPrompt(doc, s, seg, needProduct, refPlan);
-    const url = await API.genImage(prompt, refs, doc.basics.ratio);
+    /* 上游若明确报「参考图数量超过限制」，API 自动按角色定妆图优先逐级降级并重建提示词编号；
+     * 默认仍全量下发、不做人为限制，只有撞到实际上限才裁剪 */
+    const url = await API.genImage(prompt, refs, doc.basics.ratio, {
+      plan: refPlan,
+      rebuildPrompt: keptPlan => API.segmentStoryboardPrompt(doc, s, seg, needProduct, keptPlan),
+      onFallback: info => {
+        const note = '上游参考图上限 ' + info.to + ' 张（原 ' + info.from + ' 张），已优先保留角色定妆图';
+        fallbackNotes.set(key, note);
+        setMsg(key, note);
+      }
+    });
     setMsg(key, '转存 R2 中…');
     const m = await Core.transferMedia(url, { projectId: doc.id, kind: 'storyboard' });
     /* 所有并发任务共享同一个 doc 对象并全量序列化保存（SaveQ 按项目合并只留最新），不会互相覆盖 */
