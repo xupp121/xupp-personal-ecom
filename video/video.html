@@ -248,6 +248,11 @@ function cardHtml(s) {
     ? '（注意：' + shared.map(it => Core.esc(it.sharedWith.join('、')) + ' 共用音色「' + Core.esc(it.type) + '」').join('；') + '，无法区分声线，建议在第 3 步给其中一位换用不同音色）' : '';
   const warn = capWarn + shareWarn;
   const refNote = refTrimNote(s);
+  /* 图片下发明细：与 refsFor 同一口径 Core.videoRefPlan(doc, s, refLimit(s))，@图片N 与实际上传文件严格一致 */
+  const refPlan = Core.videoRefPlan(doc, s, refLimit(s)).filter(it => /^https?:\/\//.test(it.url || ''));
+  const imgHint = refPlan.length
+    ? '<p class="mx-4 pt-0.5 text-[10px] text-slate-500" data-name="vg-img-' + s.id + '">▸ 图片参考随素材下发：' + refPlan.map((it, i) => '@图片' + (i + 1) + '（' + Core.esc(it.label.replace(/（(出镜：[^）]+|无人出镜)）$/, ' · $1')) + '）').join('、') + '</p>'
+    : '';
   const refHint = refNote ? '<p class="mx-4 pt-0.5 text-[10px] text-amber-600" data-name="vg-ref-' + s.id + '">⚠ ' + Core.esc(refNote) + '</p>' : '';
   const audioHint = auds.length
     ? '<p class="mx-4 pt-0.5 text-[10px] ' + (shareWarn ? 'text-amber-600' : 'text-emerald-600') + '" data-name="vg-audio-' + s.id + '">♪ 音色参考随素材下发：' + auds.map((it, i) => '@音频' + (i + 1) + '（' + (it.who ? Core.esc(it.who) + '·' : '') + Core.esc(it.type) + '）').join('、') + warn + '</p>'
@@ -273,6 +278,7 @@ function cardHtml(s) {
     </div>
     <p class="mx-4 min-h-[0.875rem] pt-0.5 text-[10px] ${issue ? 'text-amber-600' : 'text-slate-300'}" data-name="vg-issue-${s.id}">${Core.esc(issue)}</p>
     ${fitWarn ? '<p class="mx-4 pt-0.5 text-[10px] ' + (fitWarn.includes('均匀省略') ? 'text-rose-600' : 'text-amber-600') + '" data-name="vg-fit-' + s.id + '">⚠ ' + Core.esc(fitWarn) + '</p>' : ''}
+    ${imgHint}
     ${refHint}
     ${audioHint}
     <div class="flex flex-wrap items-center gap-2 px-4 py-3" data-name="vg-ops-${s.id}">
